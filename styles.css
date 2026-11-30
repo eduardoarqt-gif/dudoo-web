@@ -188,6 +188,10 @@ body.qd-aberto #abas{display:none}
 .esc-escolha{border:1px solid var(--borda);border-radius:10px;padding:9px 10px;margin-top:10px}
 .esc-escolha.marcada{border-color:var(--bronze);border-left-width:4px}
 .esc-selo{color:var(--bronze)}
+.esc-cabeca{align-items:flex-start}
+.esc-cabeca .btn{width:auto;margin:0;flex:none}
+.esc-tirar{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:14px}
+.esc-tirar span{display:flex;gap:8px;align-items:center}
 .esc-marcar{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px}
 .esc-visor{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.93);overflow:auto;display:flex}
 .esc-visor img{margin:auto;max-width:100%;max-height:100%}

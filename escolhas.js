@@ -1,7 +1,7 @@
 /* Dudoo Web — Escolhas (Projetos → o projeto → Escolhas). 26/11/2026, Eduardo: na loja, abrir as imagens, consultar as medidas e já anotar as escolhas (ainda não é
    compra; quem compra é, por exemplo, a marcenaria). A lista nasce no Dudoo do computador (Obra → Escolhas) e vive na pasta do projeto no Dropbox: o iPhone baixa
    `lista.json` e as fotos direto pela API (a mesma conexão do Revisar PDF, revisao.js), guarda tudo no aparelho pra abrir sem sinal e NUNCA grava no lista.json:
-   cada anotação sobe como arquivo novo em `recebidas/`, e o computador junta. Sem internet, a anotação fica na fila e sobe sozinha depois. */
+   cada anotação, item novo ou edição de item sobe como arquivo novo em `recebidas/`, e o computador junta. Sem internet, fica na fila e sobe sozinho depois. */
 "use strict";
 
 const CHAVE_ESCOLHAS = "dudoo_web_escolhas";
@@ -58,7 +58,9 @@ function escListaComFila(codigo) {
   if (!base) return null;
   const lista = JSON.parse(JSON.stringify(base));
   g.fila.filter((f) => f.codigo === codigo).forEach((f) => {
-    const item = (lista.itens || []).find((i) => i.id === f.item_id);
+    lista.itens = lista.itens || [];
+    let item = lista.itens.find((i) => i.id === f.item_id);
+    if (f.item) { escAplicarItem(lista, item, f); return; }
     if (!item) return;
     item.escolhas = item.escolhas || [];
     if (f.remover) { item.escolhas = item.escolhas.filter((e) => e.id !== f.remover); return; }
@@ -70,15 +72,29 @@ function escListaComFila(codigo) {
   return lista;
 }
 
+// Item criado ou editado aqui, por cima do que veio do computador (o que ele já juntou, ele marca em `aplicados` pelo nome do arquivo).
+const escJuntado = (lista, f) => (lista.aplicados || []).includes(f.op + ".json") || (lista.removidas || []).includes(f.item_id);
+function escAplicarItem(lista, item, f) {
+  if (escJuntado(lista, f)) return;
+  if (!item) { item = { id: f.item_id, fotos: [], escolhas: [] }; lista.itens.push(item); }
+  if (!(String(item.atualizado_em || "") > f.item.em)) { const campos = Object.assign({}, f.item); delete campos.em; Object.assign(item, campos); }
+  const menos = f.fotos_menos || [];
+  item.fotos = (item.fotos || []).filter((x) => !menos.includes(x));
+  (f.fotos_mais || []).forEach((x) => { if (!item.fotos.includes(x)) item.fotos.push(x); });
+  if (!f.enviado) item.esperando = true;
+}
+
 // Tira da fila o que o computador já juntou na lista.
 function escLimparFila(codigo, lista) {
   const g = escGuardado(), removidas = lista.removidas || [];
   g.fila = g.fila.filter((f) => {
     if (f.codigo !== codigo || !f.enviado) return true;
+    const item = (lista.itens || []).find((i) => i.id === f.item_id);
+    if (f.item) return !escJuntado(lista, f);
     if (f.remover) return !removidas.includes(f.remover);
     if (removidas.includes(f.escolha.id)) return false;
-    const item = (lista.itens || []).find((i) => i.id === f.item_id);
-    if (!item) return false;
+    // item criado aqui que o computador ainda não juntou: a anotação dele continua na tela
+    if (!item) return !removidas.includes(f.item_id) && g.fila.some((x) => x.codigo === codigo && x.item && x.item_id === f.item_id);
     const la = (item.escolhas || []).find((e) => e.id === f.escolha.id);
     return !la || String(la.em || "") < f.escolha.em;
   });
@@ -98,11 +114,12 @@ async function escEnviarFila() {
   estadoEsc.enviando = true;
   try {
     for (const f of pendentes) {
-      if (f.foto_nova) {
-        const bytes = await escLerFoto(f.pasta + "/" + f.foto_nova);
-        if (bytes) await escSubir(f.pasta + "/" + f.foto_nova, bytes);
+      for (const relativo of [f.foto_nova].concat(f.fotos_mais || []).filter(Boolean)) {
+        const bytes = await escLerFoto(f.pasta + "/" + relativo);
+        if (bytes) await escSubir(f.pasta + "/" + relativo, bytes);
       }
-      const pedido = f.remover ? { item_id: f.item_id, remover: f.remover } : { item_id: f.item_id, escolha: f.escolha };
+      const pedido = f.item ? { item_id: f.item_id, item: f.item, fotos_mais: f.fotos_mais || [], fotos_menos: f.fotos_menos || [] }
+        : f.remover ? { item_id: f.item_id, remover: f.remover } : { item_id: f.item_id, escolha: f.escolha };
       await escSubir(`${f.pasta}/recebidas/${f.op}.json`, new TextEncoder().encode(JSON.stringify(pedido)));
       const g = escGuardado(), eu = g.fila.find((x) => x.op === f.op);
       if (eu) { eu.enviado = true; escGravar(g); }
@@ -169,13 +186,15 @@ function telaEscolhas(codigo) {
   const grupos = {};
   (lista.itens || []).filter((i) => !atual || i.lista_id === atual.id).forEach((i) => { const a = i.ambiente || "Geral"; (grupos[a] = grupos[a] || []).push(i); });
   const nomes = Object.keys(grupos).sort((a, b) => (a === "Geral" ? -1 : b === "Geral" ? 1 : a.localeCompare(b, "pt-BR")));
-  const cartao = (i) => `<div class="card"><div class="t"><b>${esc(i.item)}</b>
+  const cartao = (i) => `<div class="card"><div class="linha esc-cabeca"><div class="t"><b>${esc(i.item)}</b>
     ${i.medidas ? `<div class="esc-medidas">${esc(i.medidas)}</div>` : ""}<div class="p">${esc([i.quantidade, i.comprador ? "Compra: " + i.comprador : ""].filter(Boolean).join(" · "))}</div>
-    ${i.observacao ? `<div class="p">${esc(i.observacao)}</div>` : ""}</div>
+    ${i.observacao ? `<div class="p">${esc(i.observacao)}</div>` : ""}${i.esperando ? '<div class="p">esperando internet pra subir</div>' : ""}</div>
+    <button class="btn o peq" data-esc-acao="editar-item" data-esc-item="${esc(i.id)}" data-esc-projeto="${esc(codigo)}">Editar item</button></div>
     ${(i.fotos || []).length ? `<div class="esc-fotos">${i.fotos.map((f) => escImagem(entrada.pasta, f, "esc-foto")).join("")}</div>` : ""}
     ${(i.escolhas || []).map((e) => escCartaoEscolha(codigo, entrada.pasta, i, e)).join("")}
     <button class="btn" data-esc-acao="anotar" data-esc-item="${esc(i.id)}" data-esc-projeto="${esc(codigo)}">+ Anotar escolha</button></div>`;
-  return conexao + topo + trocar + sobre + (nomes.map((a) => `<h2 class="sec">${esc(a)}</h2>${grupos[a].map(cartao).join("")}`).join("") || '<div class="vazio">A lista está vazia.</div>');
+  const novo = `<button class="btn o" data-esc-acao="novo-item" data-esc-projeto="${esc(codigo)}">+ Novo item</button>`;
+  return conexao + topo + trocar + sobre + novo + (nomes.map((a) => `<h2 class="sec">${esc(a)}</h2>${grupos[a].map(cartao).join("")}`).join("") || '<div class="vazio">A lista está vazia.</div>');
 }
 
 // ---------------------------------------------------------------- anotar
@@ -224,6 +243,36 @@ function escFormulario(codigo, itemId, escolhaId) {
     return true;
   });
 }
+// Item criado ou editado no iPhone (30/11/2026, Eduardo): nome, ambiente, quantidade, medidas, observação e fotos. Sobe como arquivo em `recebidas/`.
+function escFormularioItem(codigo, itemId) {
+  const entrada = escEntrada(codigo), lista = escListaComFila(codigo);
+  if (!entrada || !lista) return;
+  const atual = (lista.itens || []).find((i) => i.id === itemId) || null;
+  if (itemId && !atual) return;
+  const listas = lista.listas || [];
+  const daTela = listas.find((l) => l.id === estadoEsc.lista[codigo]) || listas.find((l) => (lista.itens || []).some((i) => i.lista_id === l.id)) || listas[0];
+  const v = atual || {};
+  const ambientes = [...new Set((lista.itens || []).map((i) => i.ambiente).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const campo = (id, rotulo, valor, dica, extra) => `<label class="rot">${rotulo}</label><input class="campo" id="${id}" value="${esc(valor || "")}" placeholder="${esc(dica || "")}" autocomplete="off" ${extra || ""}>`;
+  const fotos = (v.fotos || []).map((f) => `<label class="esc-tirar">${escImagem(entrada.pasta, f, "esc-mini")}<span><input type="checkbox" data-esc-tirar="${esc(f)}"> Tirar esta foto</span></label>`).join("");
+  abrirFolha(atual ? "Editar item" : "Novo item", `${campo("esc-item-nome", "O que precisa ser escolhido", v.item, "Ex.: tecido da cabeceira")}
+    ${campo("esc-item-ambiente", "Ambiente", v.ambiente, "Geral", 'list="esc-ambientes"')}<datalist id="esc-ambientes">${ambientes.map((a) => `<option value="${esc(a)}">`).join("")}</datalist>
+    ${campo("esc-item-quantidade", "Quantidade", v.quantidade, "Ex.: 6")}${campo("esc-item-medidas", "Medidas", v.medidas, "Ex.: 180 x 120 cm")}${campo("esc-item-obs", "Observação", v.observacao)}
+    ${fotos}<label class="btn o" style="margin-top:12px">Adicionar fotos<input type="file" id="esc-item-fotos" accept="image/*" multiple hidden></label><div class="mini" id="esc-item-fotos-nome"></div>`, "Salvar", () => {
+    const t = (id) => ($(id).value || "").trim();
+    if (!t("#esc-item-nome")) { avisar("Escreva o que precisa ser escolhido."); return false; }
+    const id = atual ? atual.id : escId();
+    const item = { id, lista_id: atual ? atual.lista_id : (daTela ? daTela.id : "inicial"), item: t("#esc-item-nome"), ambiente: t("#esc-item-ambiente") || "Geral", quantidade: t("#esc-item-quantidade"),
+      medidas: t("#esc-item-medidas"), observacao: t("#esc-item-obs"), comprador: v.comprador || "", em: escAgora() };
+    const menos = [...document.querySelectorAll("input[data-esc-tirar]")].filter((c) => c.checked).map((c) => c.dataset.escTirar);
+    const arquivos = [...$("#esc-item-fotos").files];
+    const mais = arquivos.map(() => `fotos/celular-${id}-${escId()}.jpg`);
+    const guardar = () => escPor({ codigo, pasta: entrada.pasta, item_id: id, item, fotos_mais: mais, fotos_menos: menos });
+    if (!arquivos.length) { guardar(); return true; }
+    Promise.all(arquivos.map((a, n) => escReduzir(a).then((bytes) => escGuardarFoto(entrada.pasta + "/" + mais[n], bytes)))).then(guardar).catch((e) => avisar(e.message || String(e)));
+    return true;
+  });
+}
 function escAmpliar(src) {
   const v = document.createElement("div");
   v.className = "esc-visor";
@@ -243,6 +292,7 @@ document.addEventListener("click", (e) => {
   if (acao === "lista") { estadoEsc.lista[codigo] = b.dataset.escLista; desenhar(); return; }
   if (acao === "atualizar") { if (!rvConectado()) { avisar("Conecte o Dropbox primeiro (botão acima)."); return; } escSincronizar(codigo, true); desenhar(); return; }
   if (acao === "anotar" || acao === "editar") { escFormulario(codigo, itemId, escolhaId); return; }
+  if (acao === "novo-item" || acao === "editar-item") { escFormularioItem(codigo, itemId); return; }
   const entrada = escEntrada(codigo), lista = escListaComFila(codigo);
   const item = lista && (lista.itens || []).find((i) => i.id === itemId), escolha = item && (item.escolhas || []).find((x) => x.id === escolhaId);
   if (!entrada || !escolha) return;
@@ -252,6 +302,7 @@ document.addEventListener("click", (e) => {
   escPor({ codigo, pasta: entrada.pasta, item_id: itemId, escolha: marcada });
 }, true);
 document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "esc-item-fotos") $("#esc-item-fotos-nome").textContent = e.target.files.length ? `${e.target.files.length} foto(s) pra adicionar` : "";
   if (e.target && e.target.id === "esc-foto-nova" && e.target.files[0]) $("#esc-foto-nome").textContent = "Foto escolhida: " + e.target.files[0].name;
 });
 window.addEventListener("online", () => escEnviarFila());
