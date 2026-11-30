@@ -273,18 +273,45 @@ function escFormularioItem(codigo, itemId) {
     return true;
   });
 }
-function escAmpliar(src) {
+// Visor (30/11/2026, Eduardo: "ir passando pro lado e ver as outras"): todas as fotos da tela (ou da folha aberta), arrastando pro lado; tocar na foto amplia.
+function escAmpliar(foto) {
+  const fotos = [];
+  (foto.closest("#folha") || document).querySelectorAll("img[data-esc-foto]").forEach((im) => {
+    if (fotos.some((f) => f.chave === im.dataset.escFoto)) return;
+    const cartao = im.closest(".card"), nome = cartao && cartao.querySelector(".t b");
+    fotos.push({ chave: im.dataset.escFoto, nome: nome ? nome.textContent : "" });
+  });
+  let atual = Math.max(0, fotos.findIndex((f) => f.chave === foto.dataset.escFoto));
   const v = document.createElement("div");
   v.className = "esc-visor";
-  v.innerHTML = '<img alt="foto"><button class="btn o peq">Fechar</button>';
-  v.querySelector("img").src = src;
-  v.addEventListener("click", (e) => { if (e.target.tagName === "IMG") v.classList.toggle("amplo"); else v.remove(); });
+  v.innerHTML = '<div class="esc-trilho">' + fotos.map(() => '<div class="esc-quadro"><img alt="foto"></div>').join("") + '</div><div class="esc-legenda"></div><button class="btn o peq">Fechar</button>';
+  const trilho = v.querySelector(".esc-trilho"), legenda = v.querySelector(".esc-legenda");
+  const escrever = () => { legenda.textContent = [fotos[atual].nome, fotos.length > 1 ? `${atual + 1} / ${fotos.length}` : ""].filter(Boolean).join(" · "); };
+  const ir = (n) => { atual = Math.max(0, Math.min(fotos.length - 1, n)); trilho.scrollLeft = atual * trilho.clientWidth; escrever(); };
+  [...trilho.children].forEach((q, n) => escMostrarFoto(fotos[n].chave).then(() => { const url = estadoEsc.urls[fotos[n].chave]; if (url) q.firstChild.src = url; }));
+  const acertar = () => ir(atual);
+  const fechar = () => { v.remove(); document.removeEventListener("keydown", tecla); window.removeEventListener("resize", acertar); };
+  const tecla = (e) => { if (e.key === "Escape") fechar(); else if (e.key === "ArrowRight") ir(atual + 1); else if (e.key === "ArrowLeft") ir(atual - 1); };
+  trilho.addEventListener("scroll", () => {
+    if (!trilho.clientWidth) return;
+    const n = Math.round(trilho.scrollLeft / trilho.clientWidth);
+    if (n !== atual && fotos[n]) { atual = n; escrever(); }
+  }, { passive: true });
+  v.addEventListener("click", (e) => {
+    if (e.target.tagName !== "IMG") { fechar(); return; }
+    const q = e.target.parentElement, amplo = q.classList.toggle("amplo");
+    trilho.classList.toggle("parado", amplo);                       // ampliada: o dedo passeia pela foto em vez de trocar
+    if (amplo) { q.scrollLeft = (q.scrollWidth - q.clientWidth) / 2; q.scrollTop = (q.scrollHeight - q.clientHeight) / 2; }
+  });
+  document.addEventListener("keydown", tecla);
+  window.addEventListener("resize", acertar);
   document.body.appendChild(v);
+  ir(atual);
 }
 
 document.addEventListener("click", (e) => {
   const foto = e.target.closest("img[data-esc-foto]");
-  if (foto) { e.stopPropagation(); if (foto.src) escAmpliar(foto.src); return; }
+  if (foto) { e.stopPropagation(); e.preventDefault(); if (foto.src) escAmpliar(foto); return; }
   const b = e.target.closest("[data-esc-acao]");
   if (!b) return;
   e.stopPropagation();
