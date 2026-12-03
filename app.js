@@ -4,8 +4,8 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '48';
-const VERSAO_WEB_DATA = '30/11/2026';
+const VERSAO_WEB = '49';
+const VERSAO_WEB_DATA = '03/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
 const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
@@ -228,6 +228,13 @@ function agendaHojeAmanha(dias) {
   return bloco("Hoje", h) + bloco("Amanhã", a);
 }
 
+// Atalho rápido na Home (03/12/2026): um cardzinho por projeto ativo; tocar abre o projeto direto.
+function atalhosDeProjetos(d) {
+  const ativos = (d.projetos || []).filter((p) => p.estado === "ativo");
+  if (!ativos.length) return "";
+  return `<div class="proj-rapidos">${ativos.map((p) => `<button class="proj-rapido" data-ir-projeto="${esc(p.id)}"><b>${esc(p.codigo)}</b><span>${esc(p.nome)}</span></button>`).join("")}</div>`;
+}
+
 function telaHoje() {
   const d = estado.dados, hoje = new Date();
   const dias = d.hoje.agenda.reduce((m, e) => { (m[e.dia] = m[e.dia] || []).push(e); return m; }, {});
@@ -244,6 +251,7 @@ function telaHoje() {
     <form class="perg" data-form="pergunta"><input id="pergunta" placeholder="Pergunte ou peça algo ao Dudoo…" autocomplete="off"><button>Enviar</button></form>
     <div class="atalhos"><button class="btn o atalho" data-acao="nova-tarefa">+ Nova tarefa</button>
     <button class="btn o atalho" data-acao="cadastro-lead">Cadastro de leads</button></div>
+    ${atalhosDeProjetos(d)}
     ${agendaHojeAmanha(dias)}
     ${estado.demo ? '<div class="card toque" data-aba-ir="mais"><div class="t"><b>Conectar ao Dudoo</b><div class="p">Você está vendo dados de exemplo. Toque para colar o link de conexão.</div></div></div>' : ""}
     ${estado.erroConexao ? `<div class="card pendente"><div class="p" style="margin:0">${esc(estado.erroConexao)} Mostrando os últimos dados.</div></div>` : ""}
@@ -267,7 +275,7 @@ function telaProjetos() {
     if (estado.subProjeto === "resumo") {
       corpo = `<h2 class="sec">Andamento</h2><div class="card">${p.frentes.map((f) => `<div class="linha" style="margin-bottom:10px"><div class="t">${esc(f.nome)}<div class="barra"><i style="width:${f.pct}%"></i></div></div><span class="val dir">${f.pct}%</span></div>`).join("")}</div>
         <h2 class="sec">Próximo prazo</h2><div class="card"><div class="t" style="color:${p.atrasado ? "var(--verm)" : "inherit"}">${esc(p.prazo)}</div></div>
-        <h2 class="sec">Atalhos</h2><button class="btn o peq" data-acao="whatsapp-projeto">WhatsApp do cliente</button><button class="btn o peq" data-subprojeto="portal">Ver no portal</button>`;
+        <h2 class="sec">Atalhos</h2><button class="btn o peq" data-acao="whatsapp-projeto">WhatsApp do cliente</button><button class="btn o peq" data-acao="medida-foto">Medida na foto</button><button class="btn o peq" data-subprojeto="portal">Ver no portal</button>`;
     } else if (estado.subProjeto === "tarefas") {
       corpo = `<h2 class="sec">Tarefas · ${p.tarefas.filter((t) => !t.feita).length} abertas</h2><button class="btn o atalho" data-acao="nova-tarefa">+ Nova tarefa</button>` +
         (p.tarefas.map((t) => `<div class="card"><div class="linha"><button class="check ${t.feita ? "ok" : ""}" data-tarefa="${esc(t.id)}" aria-label="Concluir"></button><div class="t ${t.feita ? "feita" : ""}">${esc(t.titulo)}</div></div></div>`).join("") || '<div class="vazio">Sem tarefas.</div>');
@@ -952,6 +960,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if ((el = q("[data-arquivado]"))) { estado.arquivado = el.dataset.arquivado; desenhar(); window.scrollTo(0, 0); return; }
+  if ((el = q("[data-ir-projeto]"))) { estado.aba = "projetos"; estado.projeto = el.dataset.irProjeto; estado.subProjeto = "resumo"; estado.subPortal = "entregas"; desenhar(); window.scrollTo(0, 0); return; }
   if ((el = q("[data-projeto]"))) { estado.projeto = el.dataset.projeto; estado.subProjeto = "resumo"; estado.subPortal = "entregas"; desenhar(); window.scrollTo(0, 0); return; }
   if ((el = q("[data-subprojeto]"))) { estado.subProjeto = el.dataset.subprojeto; desenhar(); return; }
   if ((el = q("[data-obra-item]"))) { abrirItemObra(el.dataset.obraItem); return; }
