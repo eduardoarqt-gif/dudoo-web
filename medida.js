@@ -160,10 +160,63 @@ function medSalvar() {
   if (!p || !med.cotas.length) return;
   const { data, hora } = medDataLocal(), ambiente = (($("#med-ambiente") || {}).value || med.ambiente || "").trim();
   const imagem = medGerarJpeg(), id = Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
-  comando("medida_foto", { projeto: p.codigo, ambiente, data, hora, medidas: med.cotas.map((c) => String(c.texto || "").trim()).filter(Boolean), local_id: id, imagem }, null);
+  const medidas = med.cotas.map((c) => String(c.texto || "").trim()).filter(Boolean);
+  comando("medida_foto", { projeto: p.codigo, ambiente, data, hora, medidas, local_id: id, imagem }, null);
+  medGuardarNoCelular({ id, projeto: med.projeto, ambiente, data, medidas }, imagem);
   medFechar();
-  avisar("Foto com a medida enviada. O Dudoo guarda na pasta de fotos de obra do projeto.");
+  avisar("Foto com a medida enviada. Ela fica na lista do projeto, aqui no celular, e entra na pasta de fotos de obra quando o Dudoo do computador abrir.");
 }
+
+// Lista das fotos com medida feitas neste celular (03/12/2026, Eduardo: "tem como ela ficar listada ali... para eu poder abrir?"): guarda uma cópia
+// reduzida no aparelho (as 8 mais recentes) e mostra no Resumo do projeto; tocar abre a foto grande, com Compartilhar/Salvar.
+const CHAVE_MEDIDAS = "dudoo_medidas_enviadas", MAX_MEDIDAS_NO_CELULAR = 8;
+
+function medGuardarNoCelular(info, jpeg) {
+  const img = new Image();
+  img.onload = () => {
+    const f = Math.min(1, 800 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * f)); c.height = Math.max(1, Math.round(img.height * f));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const lista = ler(CHAVE_MEDIDAS, []);
+    lista.unshift({ ...info, imagem: c.toDataURL("image/jpeg", 0.7) });
+    while (lista.length > MAX_MEDIDAS_NO_CELULAR) lista.pop();
+    gravar(CHAVE_MEDIDAS, lista);
+    if (estado.aba === "projetos" && estado.projeto === info.projeto) desenhar();
+  };
+  img.src = jpeg;
+}
+
+function listaDeMedidas(projetoId) {
+  const lista = ler(CHAVE_MEDIDAS, []).filter((m) => m.projeto === projetoId);
+  if (!lista.length) return "";
+  const data = (iso) => String(iso || "").split("-").reverse().join("/");
+  return `<h2 class="sec">Medidas na foto · ${lista.length}</h2><div class="med-lista">${lista.map((m) => `<button class="med-item" data-med-ver="${esc(m.id)}"><img src="${m.imagem}" alt=""><span>${esc(m.medidas.join(" · ") || "sem texto")}</span><i>${esc(data(m.data))}${m.ambiente ? " · " + esc(m.ambiente) : ""}</i></button>`).join("")}</div>`;
+}
+
+function medVerFoto(id) {
+  const m = ler(CHAVE_MEDIDAS, []).find((x) => x.id === id);
+  if (!m) return;
+  const el = document.createElement("div");
+  el.id = "med-ver";
+  el.innerHTML = `<div class="med-topo"><button class="btn o peq" data-med-fechar-ver>Fechar</button><b>${esc(m.medidas.join(" · ") || "Medida")}</b><button class="btn o peq" data-med-compartilhar>Salvar / enviar</button></div><img src="${m.imagem}" alt="">`;
+  document.body.appendChild(el); document.body.style.overflow = "hidden";
+  el._m = m;
+}
+
+document.addEventListener("click", async (e) => {
+  const ver = e.target.closest && e.target.closest("[data-med-ver]");
+  if (ver) { e.preventDefault(); e.stopPropagation(); medVerFoto(ver.dataset.medVer); return; }
+  const aberto = document.getElementById("med-ver");
+  if (!aberto) return;
+  if (e.target.closest("[data-med-fechar-ver]")) { aberto.remove(); document.body.style.overflow = ""; return; }
+  if (e.target.closest("[data-med-compartilhar]")) {
+    try {
+      const blob = await (await fetch(aberto._m.imagem)).blob(), arquivo = new File([blob], `medida ${aberto._m.data}.jpg`, { type: "image/jpeg" });
+      if (navigator.canShare && navigator.canShare({ files: [arquivo] })) await navigator.share({ files: [arquivo] });
+      else avisar("Segure o dedo na foto para salvar.");
+    } catch (_) { /* cancelou */ }
+  }
+}, true);
 
 function medFechar() { const el = document.getElementById("medida"); if (el) el.remove(); med.aberto = false; med.base = null; med.cotas = []; document.body.style.overflow = ""; }
 
@@ -178,7 +231,7 @@ function medAbrir(projetoId) {
     <div class="med-projeto mini">${esc(p.codigo)} ${esc(p.nome)}</div>
     <input class="campo" id="med-ambiente" autocomplete="off" placeholder="Ambiente (opcional): cozinha, banho suíte…">
     <div id="med-corpo"><div class="med-botoes"><button class="btn" id="med-camera">Tirar foto</button><button class="btn o" id="med-galeria">Escolher da galeria</button></div>
-      <div class="mini">A foto marcada vai para a pasta de fotos de obra do projeto no computador.</div></div>
+      <div class="mini">A foto marcada fica na lista do projeto aqui no celular e vai para a pasta de fotos de obra no computador.</div></div>
     <input type="file" id="med-arq-camera" accept="image/*" capture="environment" hidden><input type="file" id="med-arq-galeria" accept="image/*" hidden>`;
   document.body.appendChild(el); document.body.style.overflow = "hidden";
 }
