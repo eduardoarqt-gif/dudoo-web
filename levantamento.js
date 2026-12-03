@@ -1,0 +1,535 @@
+/* Dudoo Web — LEVANTAMENTO DE OBRA (03/12/2026): Projetos → o projeto → Resumo → "Levantamento de obra". Para o iPad (tela larga) e o iPhone.
+   Estrutura: Pavimento → Ambiente (os do projeto no Dudoo + os que a pessoa cria aqui, que viram pavimento/ambiente REAIS no Arq). Cada ambiente tem DOIS modos:
+   desenhar o contorno no iPad (levantamentodesenho.js) ou marcar as cotas sobre a FOTO do croqui (levantamentofoto.js). A página do pavimento junta os ambientes e deixa arrastar/encaixar.
+   O modelo e a geometria repetem os de `app/core/nucleo_arq/levantamentoobra.py` (mudou lá, mude aqui). Envia pelo canal de comandos (`levantamento_obra`). */
+"use strict";
+
+const LEV_ESPESSURA = 15, LEV_PE_DIREITO = 260, LEV_TOLERANCIA = 2;
+const LEV_VAOS = { porta: "Porta", janela: "Janela", porta_janela: "Porta-janela", vao_livre: "Vão livre" };
+const LEV_PADROES = { porta: [80, 210, 0], janela: [120, 120, 110], porta_janela: [200, 210, 0], vao_livre: [90, 210, 0] };
+const LEV_SIGLAS = { TB: "Tomada baixa", TM: "Tomada média", TL: "Tomada alta", IS: "Interruptor", AF: "Água fria", AQ: "Água quente", EG: "Esgoto", GS: "Gás", EVH: "Ar-condicionado", QD: "Quadro", OUT: "Outro" };
+const LEV_FOLHAS = { abrir: "Abrir", correr: "Correr", maxim_ar: "Maxim-ar", fixa: "Fixa" };
+const lev = { proj: null, doc: null, local: null, tela: "inicio", pav: "", amb: "", sel: "", vista: null };
+
+const levId = () => Math.random().toString(36).slice(2, 10);
+const levNum = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
+const levFmt = (v) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
+const levClone = (o) => JSON.parse(JSON.stringify(o));
+const levAgora = () => new Date().toISOString();
+
+function levNovoDoc() { return { versao: 1, atualizado_em: "", espessura_parede: LEV_ESPESSURA, pavimentos: [], removidos: [] }; }
+function levNovoAmb(nome) {
+  return { id: "a" + levId(), nome, modo: "desenho", foto: { cotas: [] }, cantos: [], paredes: [], geral_x: null, geral_y: null, pe_direito: null, vaos: [], pinos: [], escadas: [], zonas_pd: [], ficha: {}, estimadas: {},
+    diagonais: { ativo: false, d1: null, d2: null }, pos: { x: 0, y: 0, giro: 0 } };
+}
+function levNovaParede() { return { medida: null, obs: "", pontos: [], angulo: null, angular: null }; }
+function levNovoPav(nome, tipo) { return { id: "p" + levId(), nome, tipo: tipo === "externo" ? "externo" : "interno", pe_direito: LEV_PE_DIREITO, ambientes: [] }; }
+
+// ------------------------------------------------------------------ geometria (igual à do Arq)
+function levOrientCroqui(c) { let d = 0; for (let i = 0; i < c.length; i++) { const a = c[i], b = c[(i + 1) % c.length]; d += a[0] * b[1] - b[0] * a[1]; } return d >= 0 ? 1 : -1; }
+function levGiroVet(u, g) { const r = (g * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return [u[0] * c - u[1] * s, u[0] * s + u[1] * c]; }
+// Parede em ângulo (igual a `trecho_angular` do Arq): catetos | triangulo | angulo. Devolve {ux, uy, c, angulo} ou null.
+function levTrecho(amb, i, uPrev, uNext, cPrev, orient) {
+  const p = amb.paredes[i], ang = p && p.angular;
+  if (ang && ang.metodo === "catetos") {
+    if (!(ang.a && ang.b)) return null;
+    const vx = ang.a * uPrev[0] + ang.b * uNext[0], vy = ang.a * uPrev[1] + ang.b * uNext[1], c = Math.hypot(vx, vy);
+    if (c < 1e-9) return null;
+    return { ux: vx / c, uy: vy / c, c, angulo: Math.round((180 - (Math.atan2(Math.abs(uPrev[0] * vy - uPrev[1] * vx), uPrev[0] * vx + uPrev[1] * vy) * 180) / Math.PI) * 100) / 100 };
+  }
+  let interno = null;
+  if (ang && ang.metodo === "triangulo") {
+    const c = p.medida, d = ang.d, a = cPrev;
+    if (!(c && d && a)) return null;
+    const k = (a * a + c * c - d * d) / (2 * a * c);
+    if (k < -1 || k > 1) return null;
+    interno = (Math.acos(k) * 180) / Math.PI;
+  } else if (p.angulo) interno = p.angulo;
+  else if (ang && ang.metodo === "angulo") interno = ang.angulo;
+  if (!interno || !p.medida) return null;
+  const u = levGiroVet(uPrev, (180 - interno) * orient);
+  return { ux: u[0], uy: u[1], c: p.medida, angulo: Math.round(interno * 100) / 100 };
+}
+function levVetores(amb) {
+  const c = amb.cantos, n = c.length, base = c.map((p, i) => {
+    const q = c[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], croqui = Math.hypot(dx, dy), medida = amb.paredes[i] && amb.paredes[i].medida;
+    return { ux: croqui > 1e-9 ? dx / croqui : 1, uy: croqui > 1e-9 ? dy / croqui : 0, c: medida || croqui };
+  });
+  const orient = n >= 3 ? levOrientCroqui(c) : 1, saida = [];
+  for (let i = 0; i < n; i++) {
+    let v = base[i];
+    const pa = amb.paredes[i];
+    if (pa && (pa.angulo || pa.angular)) {
+      const ant = i ? saida[i - 1] : base[n - 1], seg = base[(i + 1) % n], t = levTrecho(amb, i, [ant.ux, ant.uy], [seg.ux, seg.uy], ant.c, orient);
+      if (t) v = { ux: t.ux, uy: t.uy, c: t.c };
+    }
+    saida.push(v);
+  }
+  return saida;
+}
+function levGeo(amb) {
+  const n = amb.cantos.length;
+  if (n < 3) return { pontos: [], fecha: false, erro: 0, lacuna: [0, 0], area: 0, orient: 1 };
+  const v = levVetores(amb), pontos = [[0, 0]];
+  for (let i = 0; i < n - 1; i++) pontos.push([pontos[i][0] + v[i].ux * v[i].c, pontos[i][1] + v[i].uy * v[i].c]);
+  const fim = [pontos[n - 1][0] + v[n - 1].ux * v[n - 1].c, pontos[n - 1][1] + v[n - 1].uy * v[n - 1].c];
+  const erro = Math.hypot(fim[0], fim[1]);
+  let dobro = 0;
+  for (let i = 0; i < n; i++) { const a = pontos[i], b = pontos[(i + 1) % n]; dobro += a[0] * b[1] - b[0] * a[1]; }
+  return { pontos, fecha: erro <= LEV_TOLERANCIA, erro: Math.round(erro * 10) / 10, lacuna: fim, area: Math.round(Math.abs(dobro) / 2 / 100) / 100, orient: dobro >= 0 ? 1 : -1 };
+}
+const levNormal = (ux, uy, o) => (o > 0 ? [uy, -ux] : [-uy, ux]);
+function levIntervalo(vao, comp) {
+  const l = vao.largura;
+  const ini = vao.centralizado || vao.distancia == null ? (comp - l) / 2 : vao.ref === "fim" ? comp - vao.distancia - l : vao.distancia;
+  return [ini, ini + l];
+}
+function levPendentes(amb) {
+  const f = [];
+  if (amb.modo === "foto") {
+    (amb.foto.cotas || []).forEach((c) => { if (!c.medida) f.push({ id: "foto:" + c.id, rotulo: c.rotulo }); });
+    if (!amb.pe_direito) f.push({ id: "pe_direito", rotulo: "Pé-direito" });
+    return f;
+  }
+  const n = amb.cantos.length;
+  amb.paredes.forEach((p, i) => {
+    const a = p.angular, nome = `Parede ${i + 1}`;
+    if (a && a.metodo === "catetos") {
+      if (!a.a) f.push({ id: `parede:${i}:a`, rotulo: `${nome} em ângulo: avanço na parede anterior` });
+      if (!a.b) f.push({ id: `parede:${i}:b`, rotulo: `${nome} em ângulo: avanço na parede seguinte` });
+      return;
+    }
+    if (!p.medida) f.push({ id: "parede:" + i, rotulo: nome });
+    if (a && a.metodo === "triangulo" && !a.d) f.push({ id: `parede:${i}:diagonal`, rotulo: `${nome} em ângulo: diagonal entre as pontas` });
+    if (a && a.metodo === "angulo" && !a.angulo && !p.angulo) f.push({ id: `parede:${i}:angulo`, rotulo: `${nome} em ângulo: ângulo no canto` });
+  });
+  if (n >= 3) {
+    if (!amb.geral_x) f.push({ id: "geral_x", rotulo: "Geral na horizontal" });
+    if (!amb.geral_y) f.push({ id: "geral_y", rotulo: "Geral na vertical" });
+  }
+  if (n === 4 && amb.diagonais && amb.diagonais.ativo) [1, 2].forEach((k) => { if (!amb.diagonais["d" + k]) f.push({ id: "diagonal:" + k, rotulo: `Diagonal de conferência ${k}` }); });
+  if (!amb.pe_direito) f.push({ id: "pe_direito", rotulo: "Pé-direito" });
+  amb.vaos.forEach((v) => {
+    if (!v.confirmado) f.push({ id: `vao:${v.id}:medidas`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${v.parede + 1}: medidas` });
+    if (v.distancia == null && !v.centralizado) f.push({ id: `vao:${v.id}:distancia`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${v.parede + 1}: distância` });
+  });
+  (amb.escadas || []).forEach((e) => {
+    if (!e.largura) f.push({ id: `escada:${e.id}:largura`, rotulo: "Escada: largura do lance" });
+    if (!e.altura_total) f.push({ id: `escada:${e.id}:altura`, rotulo: "Escada: altura entre pisos" });
+    if (e.individual) (e.degraus_ind || []).forEach((d, k) => { if (!d.espelho) f.push({ id: `escada:${e.id}:degrau:${k + 1}:espelho`, rotulo: `Escada, degrau ${k + 1}: espelho` }); if (!d.piso) f.push({ id: `escada:${e.id}:degrau:${k + 1}:piso`, rotulo: `Escada, degrau ${k + 1}: pisada` }); });
+  });
+  (amb.zonas_pd || []).forEach((z) => { if (!z.altura) f.push({ id: "zona:" + z.id, rotulo: `Pé-direito da zona ${z.rotulo || "sem nome"}` }); });
+  amb.paredes.forEach((p, i) => (p.pontos || []).forEach((t) => {
+    if (t.x == null) f.push({ id: `ponto:${t.id}:x`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede ${i + 1}: distância do canto` });
+    if (t.altura == null) f.push({ id: `ponto:${t.id}:altura`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede ${i + 1}: altura do piso` });
+  }));
+  return f;
+}
+function levAvisos(amb) {
+  const s = [], g = levGeo(amb);
+  if (amb.modo === "foto") return s;
+  if (g.pontos.length && !g.fecha && !amb.paredes.some((p) => !p.medida)) s.push(`O contorno não fecha: sobram ${levFmt(g.erro)} cm entre a última parede e o 1º canto. Confira as medidas.`);
+  const dg = amb.diagonais, p = g.pontos;
+  if (dg && dg.ativo && dg.d1 && dg.d2 && p.length === 4) {
+    const c1 = Math.hypot(p[2][0] - p[0][0], p[2][1] - p[0][1]), c2 = Math.hypot(p[3][0] - p[1][0], p[3][1] - p[1][1]);
+    if (Math.abs(dg.d1 - dg.d2) > 3) s.push(`Fora de esquadro: as diagonais medem ${levFmt(dg.d1)} e ${levFmt(dg.d2)} cm (diferença de ${levFmt(Math.abs(dg.d1 - dg.d2))} cm).`);
+    else if (Math.abs(dg.d1 - c1) > 3 || Math.abs(dg.d2 - c2) > 3) s.push("As diagonais medidas diferem das calculadas pelas paredes: confira as medidas.");
+  }
+  const v = g.pontos.length ? levVetores(amb) : [];
+  amb.vaos.forEach((x) => { if (v[x.parede]) { const [a, b] = levIntervalo(x, v[x.parede].c); if (a < -0.5 || b > v[x.parede].c + 0.5) s.push(`${LEV_VAOS[x.tipo]} da parede ${x.parede + 1} passa do comprimento da parede.`); } });
+  return s;
+}
+const levFaltaDoPav = (p) => p.ambientes.reduce((t, a) => t + levPendentes(a).length, 0);
+const levTotalFalta = () => (lev.doc ? lev.doc.pavimentos.reduce((t, p) => t + levFaltaDoPav(p), 0) : 0);
+
+// ------------------------------------------------------------------ guardar no aparelho e enviar ao Arq
+const levChave = () => "dudoo_lev_" + lev.proj.id;
+function levGravar() { gravar(levChave(), { doc: lev.doc, sujo: !!lev.local.sujo, rasc: lev.local.rasc || {}, cron: lev.local.cron || null }); }
+function levMarcarSujo() { lev.local.sujo = true; levGravar(); }
+function levAchar(ambId) { for (const p of lev.doc.pavimentos) { const a = p.ambientes.find((x) => x.id === ambId); if (a) return { pav: p, amb: a }; } return null; }
+
+function levCarregar(proj) {
+  const local = ler("dudoo_lev_" + proj.id, null), servidor = proj.levantamento || null;
+  lev.proj = proj;
+  lev.local = { sujo: !!(local && local.sujo), rasc: (local && local.rasc) || {}, cron: (local && local.cron) || null };
+  if (!local || !local.doc) lev.doc = servidor ? levClone(servidor) : levNovoDoc();
+  else if (!local.sujo && servidor) lev.doc = levClone(servidor);                               // nada por enviar: vale o do Arq (que tem a estrutura real em dia)
+  else {
+    lev.doc = local.doc;
+    if (servidor) servidor.pavimentos.forEach((sp) => sp.ambientes.forEach((sa) => {            // o que o Arq tem e aqui falta
+      if (lev.doc.pavimentos.some((p) => p.ambientes.some((a) => (a.amb_id && a.amb_id === sa.amb_id) || a.id === sa.id))) return;
+      let pav = lev.doc.pavimentos.find((p) => p.nome.toLowerCase() === sp.nome.toLowerCase());
+      if (!pav) { pav = levNovoPav(sp.nome, sp.tipo); lev.doc.pavimentos.push(pav); }
+      if (!pav.ambientes.some((a) => a.nome.toLowerCase() === sa.nome.toLowerCase())) pav.ambientes.push(levClone(sa));
+    }));
+  }
+  lev.doc.removidos = lev.doc.removidos || [];
+  if (!lev.doc.pavimentos.length && !lev.doc.removidos.length) { /* projeto sem estrutura: a pessoa cria */ }
+}
+
+function levEnviar(silencioso) {
+  lev.doc.atualizado_em = levAgora();
+  const horas = levHorasParaEnviar(), corpo = levClone(lev.doc);
+  if (horas) corpo.horas = [horas];
+  comando("levantamento_obra", { projeto: lev.proj.codigo, levantamento: corpo }, null);
+  if (horas) levCronZerar();
+  lev.doc.removidos = []; lev.local.sujo = false; levGravar();
+  if (!silencioso) avisar("Levantamento enviado ao Dudoo. Os pavimentos e ambientes novos entram no projeto quando o computador abrir.");
+}
+
+// ------------------------------------------------------------------ tela do levantamento (estrutura)
+function levAbrir(projetoId) {
+  const proj = ((estado.dados && estado.dados.projetos) || []).find((x) => x.id === projetoId);
+  if (!proj) return;
+  levCarregar(proj);
+  lev.tela = "inicio"; lev.pav = ""; lev.amb = "";
+  let el = document.getElementById("lev");
+  if (!el) { el = document.createElement("div"); el.id = "lev"; document.body.appendChild(el); }
+  document.body.style.overflow = "hidden";
+  levCronIniciar(); levTelaLigada(true); levPersistir(); levFotosSoltar();
+  levDesenhar();
+}
+function levFechar() {
+  levFecharPavimentoCanvas(); levCronPausar(); levTelaLigada(false);
+  const el = document.getElementById("lev"); if (el) el.remove();
+  document.body.style.overflow = "";
+  if (lev.local && lev.local.sujo) levEnviar(true);
+}
+function levTopo(titulo, voltar, extra) {
+  return `<div class="lev-topo"><button class="btn o peq" data-lev="${voltar}">‹ Voltar</button><b>${esc(titulo)}</b><span class="lev-extra">${extra || ""}${levIndicadores()}</span></div>`;
+}
+function levIndicadores() {
+  const pend = levPendentesEnvio();
+  return `<span class="lev-ind ${navigator.onLine ? "" : "lev-off"}" id="lev-rede">${navigator.onLine ? "online" : "sem internet"}${pend ? " · " + pend + " a enviar" : ""}</span>` + `<button class="lev-ind" data-lev="cron-pausa" title="Pausar ou retomar o cronômetro"><span id="lev-cron-ind">${lev.cron.pausado ? "⏸" : "⏱"} ${levFmtHora(levCronSeg())}</span></button>${lev.tela_ligada ? '<span class="lev-ind" title="A tela não apaga enquanto o levantamento está aberto">☀ tela ligada</span>' : ""}`;
+}
+const levCor = (n) => (n ? "lev-falta" : "lev-ok");
+
+function levDesenhar() {
+  const el = document.getElementById("lev"); if (!el) return;
+  levFecharPavimentoCanvas();
+  if (lev.tela === "pav") return levTelaPavimento(el);
+  if (lev.tela === "amb") return levTelaAmbiente(el);
+  const faltam = levTotalFalta();
+  el.innerHTML = `${levTopo("Levantamento · " + lev.proj.codigo, "sair", faltam ? `<span class="lev-chip lev-falta">faltam ${faltam}</span>` : "")}
+    <div class="lev-corpo"><div class="mini">${esc(lev.proj.nome)}. Crie os pavimentos e os ambientes; cada ambiente tem a sua página de levantamento e o pavimento mostra todos juntos.</div>
+    ${lev.doc.pavimentos.map((p, i) => `<div class="card lev-card"><div class="linha"><div class="t toque" data-lev="pav" data-id="${p.id}"><b>${esc(p.nome)}</b>
+        <div class="p">${p.tipo === "externo" ? "Área externa" : "Interno"} · ${p.ambientes.length} ambiente(s)</div></div>
+        <span class="lev-chip ${levCor(levFaltaDoPav(p))}">${levFaltaDoPav(p) ? "faltam " + levFaltaDoPav(p) : "ok"}</span></div>
+      <div class="lev-acoes"><button class="btn o peq" data-lev="pav" data-id="${p.id}">Abrir</button>
+        <button class="btn o peq" data-lev="pav-sobe" data-id="${p.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="pav-desce" data-id="${p.id}" ${i === lev.doc.pavimentos.length - 1 ? "disabled" : ""}>↓</button>
+        <button class="btn o peq" data-lev="pav-nome" data-id="${p.id}">Renomear</button><button class="btn o peq" data-lev="pav-exclui" data-id="${p.id}">Excluir</button></div></div>`).join("")
+      || '<div class="vazio">Nenhum pavimento ainda. Comece criando o térreo.</div>'}
+    <button class="btn" data-lev="pav-novo">+ Pavimento</button>
+    <div class="mini" style="margin-top:12px">Espessura da parede (cm), para os desenhos e o DXF: <input class="campo lev-peq" id="lev-esp" inputmode="decimal" value="${levFmt(lev.doc.espessura_parede)}"></div>
+    <div class="mini lev-tempo">Tempo no levantamento: <b id="lev-tempo-txt">${levFmtHora(levCronSeg())}</b> <button class="btn o peq" data-lev="cron-pausa">${lev.cron.pausado ? "Retomar" : "Pausar"}</button> <button class="btn o peq" data-lev="cron-ajusta">Ajustar</button></div>
+    <button class="btn o" data-lev="offline">Preparar para trabalhar offline${lev.local.offlineOk ? " ✓" : ""}</button>
+    <button class="btn o" data-lev="enviar">Enviar ao Dudoo agora</button>${lev.local.sujo ? '<div class="mini">Há alterações ainda não enviadas ao computador.</div>' : ""}</div>`;
+}
+
+function levTelaPavimento(el) {
+  const pav = lev.doc.pavimentos.find((p) => p.id === lev.pav); if (!pav) { lev.tela = "inicio"; return levDesenhar(); }
+  el.innerHTML = `${levTopo(pav.nome, "inicio", `<span class="lev-chip ${levCor(levFaltaDoPav(pav))}">${levFaltaDoPav(pav) ? "faltam " + levFaltaDoPav(pav) : "ok"}</span>`)}
+    <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar.</div>
+      <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
+      <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button></div>
+      ${pav.ambientes.map((a, i) => `<div class="card lev-card"><div class="linha"><div class="t toque" data-lev="amb" data-id="${a.id}"><b>${esc(a.nome)}</b>
+        <div class="p">${a.modo === "foto" ? "Foto do croqui" : levGeo(a).pontos.length ? `${levGeo(a).area} m²` : "sem desenho ainda"}</div></div>
+        <span class="lev-chip ${levCor(levPendentes(a).length)}">${levPendentes(a).length ? "faltam " + levPendentes(a).length : "ok"}</span></div>
+        <div class="lev-acoes"><button class="btn o peq" data-lev="amb" data-id="${a.id}">Abrir</button>
+        <button class="btn o peq" data-lev="amb-sobe" data-id="${a.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="amb-desce" data-id="${a.id}" ${i === pav.ambientes.length - 1 ? "disabled" : ""}>↓</button></div></div>`).join("")
+        || '<div class="vazio">Nenhum ambiente neste pavimento.</div>'}
+      <button class="btn" data-lev="amb-novo">+ Ambiente</button></div>`;
+  levMontarPavimentoCanvas(pav);
+}
+
+function levTelaAmbiente(el) {
+  const f = levAchar(lev.amb); if (!f) { lev.tela = "inicio"; return levDesenhar(); }
+  const a = f.amb, falta = levPendentes(a), g = levGeo(a), rasc = !!lev.local.rasc[a.id];
+  const converte = a.modo === "foto" && (a.foto.cotas || []).filter((c) => c.tipo === "parede" && c.medida).length >= 3;
+  el.innerHTML = `${levTopo(a.nome, "pav", `<span class="lev-chip ${levCor(falta.length)}">${falta.length ? "faltam " + falta.length : "ok"}</span>`)}
+    <div class="lev-corpo"><div class="seg lev-seg"><button class="${a.modo === "desenho" ? "on" : ""}" data-lev="modo" data-modo="desenho">Desenhar no iPad</button><button class="${a.modo === "foto" ? "on" : ""}" data-lev="modo" data-modo="foto">Foto do croqui</button></div>
+      <div class="mini">${a.modo === "foto" ? "Tire ou escolha a foto do croqui feito à mão e trace cada cota sobre ela." : "Toque nos cantos das paredes; o Dudoo cria a lista de cotas para você preencher."}</div>
+      <button class="btn" data-lev="editar">${rasc ? "Continuar de onde parou" : a.modo === "foto" ? "Abrir a foto e as cotas" : g.pontos.length ? "Abrir o desenho" : "Começar o desenho"}</button>
+      ${converte ? '<button class="btn o" data-lev="converter">Converter as paredes medidas em desenho</button>' : ""}
+      <div class="lev-grade">
+        <button class="btn o peq" data-lev="ficha">Ficha de observações${Object.keys(a.ficha || {}).length ? " ✓" : ""}</button>
+        <button class="btn o peq" data-lev="vista" ${a.cantos.length < 3 ? "disabled" : ""}>Vista da parede</button>
+        <button class="btn o peq" data-lev="pdireito">Pé-direito e zonas${(a.zonas_pd || []).length ? " (" + a.zonas_pd.length + ")" : ""}</button>
+        <button class="btn o peq" data-lev="escadas">Escadas${(a.escadas || []).length ? " (" + a.escadas.length + ")" : ""}</button>
+        <button class="btn o peq" data-lev="pinos">Pinos de detalhe${(a.pinos || []).length ? " (" + a.pinos.length + ")" : ""}</button>
+        <button class="btn o peq" data-lev="angulos" ${a.cantos.length < 3 ? "disabled" : ""}>Paredes em ângulo e diagonais</button>
+      </div>
+      ${levAvisos(a).map((t) => `<div class="card pendente"><div class="p" style="margin:0">${esc(t)}</div></div>`).join("")}
+      <h2 class="sec">${falta.length ? "Falta medir · " + falta.length : "Tudo medido"}</h2>
+      ${falta.map((c) => `<div class="card lev-item lev-falta-borda" data-lev="digitar" data-cota="${esc(c.id)}"><div class="p" style="margin:0">${esc(c.rotulo)} <span class="mini">· tocar para digitar</span></div></div>`).join("")}
+      ${Object.keys(a.estimadas || {}).map((k) => `<div class="card lev-item lev-est-borda"><div class="p" style="margin:0">~ ${esc(levNomeCota(a, k))}: estimada pela foto (margem ~${levFmt(a.estimadas[k].margem_pct)}%). Confira com a trena.</div></div>`).join("")}
+      <div class="lev-acoes" style="margin-top:14px"><button class="btn o peq" data-lev="amb-nome">Renomear</button><button class="btn o peq" data-lev="amb-exclui">Excluir ambiente</button></div></div>`;
+}
+
+// ------------------------------------------------------------------ página do pavimento: ambientes no lugar, arrastar e encaixar
+const levPav = { cv: null, pav: null, arrasto: null, escala: 1, ox: 0, oy: 0, ajustado: false, sel: "" };
+
+function levMundo(a, geo) {
+  const g = a.pos.giro || 0, rot = ([x, y]) => (g === 90 ? [-y, x] : g === 180 ? [-x, -y] : g === 270 ? [y, -x] : [x, y]);
+  return (geo || levGeo(a)).pontos.map((p) => { const r = rot(p); return [r[0] + a.pos.x, r[1] + a.pos.y]; });
+}
+function levLimites(pav) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  pav.ambientes.forEach((a) => levMundo(a).forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }));
+  return x0 > x1 ? null : [x0, y0, x1, y1];
+}
+function levMontarPavimentoCanvas(pav) {
+  const cv = document.getElementById("lev-cv"); if (!cv) return;
+  levPav.cv = cv; levPav.pav = pav; levPav.ajustado = false;
+  if (pav.ambientes.length > 1 && pav.ambientes.every((a) => !a.pos.x && !a.pos.y)) levArrumarEmFila(pav, true);
+  levAjustarVista();
+  cv.addEventListener("pointerdown", levPavDown); cv.addEventListener("pointermove", levPavMove);
+  cv.addEventListener("pointerup", levPavUp); cv.addEventListener("pointercancel", levPavUp);
+  levPavDesenhar();
+}
+function levFecharPavimentoCanvas() { levPav.cv = null; levPav.arrasto = null; }
+function levAjustarVista() {
+  const cv = levPav.cv; if (!cv) return;
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(100, Math.round(r.width * dpr)); cv.height = Math.max(100, Math.round(r.height * dpr));
+  const b = levLimites(levPav.pav) || [0, 0, 400, 300], w = b[2] - b[0] + 160, h = b[3] - b[1] + 160;
+  levPav.escala = Math.min(cv.width / w, cv.height / h); levPav.ox = (cv.width - (b[2] - b[0]) * levPav.escala) / 2 - b[0] * levPav.escala; levPav.oy = (cv.height - (b[3] - b[1]) * levPav.escala) / 2 - b[1] * levPav.escala;
+}
+function levPavDesenhar() {
+  const cv = levPav.cv; if (!cv) return;
+  const ctx = cv.getContext("2d"), s = levPav.escala, esp = lev.doc.espessura_parede;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  levPav.pav.ambientes.forEach((a) => {
+    const m = levMundo(a); if (m.length < 3) return;
+    const sel = a.id === levPav.sel;
+    ctx.beginPath(); m.forEach(([x, y], i) => (i ? ctx.lineTo(x * s + levPav.ox, y * s + levPav.oy) : ctx.moveTo(x * s + levPav.ox, y * s + levPav.oy))); ctx.closePath();
+    ctx.fillStyle = sel ? "rgba(156,138,110,.35)" : "rgba(156,138,110,.18)"; ctx.fill();
+    ctx.lineWidth = Math.max(2, esp * s); ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.stroke();
+    const cx = m.reduce((t, p) => t + p[0], 0) / m.length, cy = m.reduce((t, p) => t + p[1], 0) / m.length;
+    ctx.fillStyle = "#222"; ctx.font = `600 ${Math.max(14, 34 * s)}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(a.nome, cx * s + levPav.ox, cy * s + levPav.oy);
+  });
+}
+function levPavPonto(e) { const r = levPav.cv.getBoundingClientRect(), k = levPav.cv.width / r.width; return [((e.clientX - r.left) * k - levPav.ox) / levPav.escala, ((e.clientY - r.top) * k - levPav.oy) / levPav.escala]; }
+function levDentro(p, poly) { let d = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) d = !d; } return d; }
+function levPavDown(e) {
+  const p = levPavPonto(e), achou = [...levPav.pav.ambientes].reverse().find((a) => { const m = levMundo(a); return m.length > 2 && levDentro(p, m); });
+  levPav.sel = achou ? achou.id : ""; levPav.arrasto = achou ? { id: achou.id, p0: p, x0: achou.pos.x, y0: achou.pos.y } : null;
+  if (levPav.arrasto) levPav.cv.setPointerCapture(e.pointerId);
+  levPavDesenhar();
+}
+function levPavMove(e) {
+  const a = levPav.arrasto; if (!a) return;
+  const amb = levPav.pav.ambientes.find((x) => x.id === a.id), p = levPavPonto(e);
+  amb.pos.x = a.x0 + p[0] - a.p0[0]; amb.pos.y = a.y0 + p[1] - a.p0[1];
+  levPavDesenhar();
+}
+function levPavUp() {
+  const a = levPav.arrasto; if (!a) return;
+  levPav.arrasto = null;
+  const amb = levPav.pav.ambientes.find((x) => x.id === a.id);
+  if (Math.hypot(amb.pos.x - a.x0, amb.pos.y - a.y0) > 1) { levEncaixar(levPav.pav, amb); levMarcarSujo(); }
+  levPavDesenhar();
+}
+function levArrumarEmFila(pav, silencioso) {
+  let x = 0;
+  pav.ambientes.forEach((a) => {
+    const g = levGeo(a); if (g.pontos.length < 3) return;
+    const xs = g.pontos.map((p) => p[0]), ys = g.pontos.map((p) => p[1]);
+    a.pos = { x: x - Math.min(...xs), y: -Math.min(...ys), giro: 0 }; x += Math.max(...xs) - Math.min(...xs) + lev.doc.espessura_parede * 3;
+  });
+  if (!silencioso) { levMarcarSujo(); levAjustarVista(); levPavDesenhar(); }
+}
+// Encaixe: parede do ambiente arrastado quase paralela e de frente para a de outro, a uma espessura de distância (parede em comum) → cola; as pontas alinham se estiverem perto.
+function levEncaixar(pav, amb) {
+  const esp = lev.doc.espessura_parede, limite = Math.max(40, esp * 3), meu = levMundo(amb);
+  let melhor = null;
+  pav.ambientes.forEach((o) => {
+    if (o.id === amb.id) return;
+    const outro = levMundo(o), og = levGeo(o);
+    for (let i = 0; i < meu.length; i++) {
+      const a = meu[i], b = meu[(i + 1) % meu.length], dx = b[0] - a[0], dy = b[1] - a[1], comp = Math.hypot(dx, dy); if (comp < 1) continue;
+      const ux = dx / comp, uy = dy / comp;
+      for (let j = 0; j < outro.length; j++) {
+        const c = outro[j], d = outro[(j + 1) % outro.length], ex = d[0] - c[0], ey = d[1] - c[1], cmp = Math.hypot(ex, ey); if (cmp < 1) continue;
+        const vx = ex / cmp, vy = ey / cmp;
+        if (Math.abs(ux * vx + uy * vy) < 0.98) continue;                                   // não são paralelas
+        const [nx, ny] = levNormal(vx, vy, og.orient * (((o.pos.giro || 0) % 180) ? 1 : 1));          // normal externa da parede do outro
+        const dist = (a[0] - c[0]) * nx + (a[1] - c[1]) * ny, falta = esp - dist;
+        if (Math.abs(falta) > limite) continue;
+        const t0 = (a[0] - c[0]) * vx + (a[1] - c[1]) * vy, t1 = (b[0] - c[0]) * vx + (b[1] - c[1]) * vy;
+        if (Math.min(Math.max(t0, t1), cmp) - Math.max(Math.min(t0, t1), 0) < 10) continue;      // sem trecho em comum
+        let alinha = 0; const ini = Math.min(t0, t1);
+        if (Math.abs(ini) < 15) alinha = -ini; else if (Math.abs(Math.max(t0, t1) - cmp) < 15) alinha = cmp - Math.max(t0, t1);
+        const custo = Math.abs(falta) + Math.abs(alinha);
+        if (!melhor || custo < melhor.custo) melhor = { custo, dx: nx * falta + vx * alinha, dy: ny * falta + vy * alinha };
+      }
+    }
+  });
+  if (melhor) { amb.pos.x += melhor.dx; amb.pos.y += melhor.dy; }
+}
+
+// ------------------------------------------------------------------ cliques da estrutura
+function levEstrutura(acao, el) {
+  const id = el.dataset.id || "", pavimentos = lev.doc.pavimentos, atual = () => pavimentos.find((p) => p.id === lev.pav);
+  const mover = (lista, i, d) => { const j = i + d; if (j < 0 || j >= lista.length) return; [lista[i], lista[j]] = [lista[j], lista[i]]; levMarcarSujo(); levDesenhar(); };
+  const pedirNome = (titulo, valor, ok, tipo) => abrirFolha(titulo, `<label class="rot">Nome</label><input class="campo" id="lev-nome" value="${esc(valor)}" autocomplete="off">` + (tipo ? `<label class="rot">Tipo</label><select class="campo" id="lev-tipo"><option value="interno">Interno</option><option value="externo">Área externa (jardim, piscina…)</option></select>` : ""), "Salvar", () => {
+    const nome = (($("#lev-nome") || {}).value || "").trim(); if (!nome) { avisar("Escreva o nome."); return false; }
+    ok(nome, ($("#lev-tipo") || {}).value); levMarcarSujo(); levDesenhar();
+  });
+  switch (acao) {
+    case "sair": levFechar(); break;
+    case "inicio": lev.tela = "inicio"; levDesenhar(); break;
+    case "pav": lev.tela = "pav"; lev.pav = id || lev.pav; levDesenhar(); break;
+    case "pav-sobe": mover(pavimentos, pavimentos.findIndex((p) => p.id === id), -1); break;
+    case "pav-desce": mover(pavimentos, pavimentos.findIndex((p) => p.id === id), 1); break;
+    case "pav-novo": pedirNome("Novo pavimento", "", (nome, tipo) => pavimentos.push(levNovoPav(nome, tipo)), true); break;
+    case "pav-nome": { const p = pavimentos.find((x) => x.id === id); pedirNome("Renomear pavimento", p.nome, (nome) => { p.nome = nome; }); break; }
+    case "pav-exclui": {
+      const p = pavimentos.find((x) => x.id === id), comDesenho = p.ambientes.filter((a) => levGeo(a).pontos.length || (a.foto.cotas || []).length).length;
+      if (!confirm(comDesenho ? `Excluir "${p.nome}" e os ${p.ambientes.length} ambiente(s), ${comDesenho} com levantamento feito? Isso apaga o levantamento deles. No projeto, ambientes com imagens ou itens só são arquivados.` : `Excluir "${p.nome}"${p.ambientes.length ? " e os " + p.ambientes.length + " ambiente(s)" : ""}?`)) break;
+      p.ambientes.forEach((a) => lev.doc.removidos.push({ amb_id: a.amb_id || "", nome: a.nome }));
+      lev.doc.pavimentos = pavimentos.filter((x) => x.id !== id); levMarcarSujo(); levDesenhar(); break;
+    }
+    case "amb-novo": pedirNome("Novo ambiente", "", (nome) => { const a = levNovoAmb(nome); atual().ambientes.push(a); }); break;
+    case "amb": lev.tela = "amb"; lev.amb = id || lev.amb; levDesenhar(); break;
+    case "amb-sobe": { const p = atual(); mover(p.ambientes, p.ambientes.findIndex((a) => a.id === id), -1); break; }
+    case "amb-desce": { const p = atual(); mover(p.ambientes, p.ambientes.findIndex((a) => a.id === id), 1); break; }
+    case "amb-nome": { const a = levAchar(lev.amb).amb; pedirNome("Renomear ambiente", a.nome, (nome) => { a.nome = nome; }); break; }
+    case "amb-exclui": {
+      const f = levAchar(lev.amb), a = f.amb, tem = levGeo(a).pontos.length || (a.foto.cotas || []).length;
+      if (!confirm(tem ? `"${a.nome}" já tem levantamento. Excluir mesmo? Isso apaga o desenho e as medidas (no projeto, se tiver imagens ou itens, o ambiente só é arquivado).` : `Excluir "${a.nome}"?`)) break;
+      lev.doc.removidos.push({ amb_id: a.amb_id || "", nome: a.nome }); f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== a.id); delete lev.local.rasc[a.id];
+      lev.tela = "pav"; levMarcarSujo(); levDesenhar(); break;
+    }
+    case "modo": { const a = levAchar(lev.amb).amb; a.modo = el.dataset.modo; levMarcarSujo(); levDesenhar(); break; }
+    case "converter": {
+      const a = levAchar(lev.amb).amb, ps = (a.foto.cotas || []).filter((c) => c.tipo === "parede" && c.medida).map((c) => c.medida);
+      if (!confirm(`Montar o desenho com as ${ps.length} paredes medidas na foto (cada uma vira à direita)? Dá para ajustar os cantos depois.`)) break;
+      const cantos = [[0, 0]]; let x = 0, y = 0, d = [1, 0];
+      ps.slice(0, -1).forEach((m) => { x += d[0] * m; y += d[1] * m; cantos.push([x, y]); d = [-d[1], d[0]]; });
+      a.cantos = cantos; a.paredes = ps.map((m) => ({ medida: m })); a.vaos = []; a.modo = "desenho"; levMarcarSujo(); levDesenhar(); break;
+    }
+    case "enviar": levEnviar(false); levFotosSoltar(); levDesenhar(); break;
+    case "offline": levPrepararOffline().then(() => levDesenhar()); break;
+    case "girar": { const a = levAchar(levPav.sel); if (!a) { avisar("Toque num ambiente primeiro."); break; } a.amb.pos.giro = ((a.amb.pos.giro || 0) + 90) % 360; levEncaixar(a.pav, a.amb); levMarcarSujo(); levPavDesenhar(); break; }
+    case "enquadrar": levAjustarVista(); levPavDesenhar(); break;
+    case "arrumar": levArrumarEmFila(levPav.pav); break;
+    case "editar": { const a = levAchar(lev.amb).amb; if (a.modo === "foto") levFotoAbrir(a); else levDesAbrir(a); break; }
+    case "cron-pausa": if (lev.cron.pausado) levCronRetomar(); else levCronPausar(); levCronMostrar(); if (lev.tela === "inicio") levDesenhar(); break;
+    case "cron-ajusta": {
+      abrirFolha("Ajustar o tempo", `<label class="rot">Minutos gastos no levantamento (antes de enviar)</label><input class="campo" id="lev-min" inputmode="numeric" value="${Math.round(levCronSeg() / 60)}">`, "Salvar", () => {
+        const m = levNum(($("#lev-min") || {}).value); if (m == null) { avisar("Digite os minutos."); return false; }
+        lev.cron.seg = m * 60; levCronGuardar(); levDesenhar();
+      });
+      break;
+    }
+    default: if (typeof levExtra === "function") levExtra(acao, el); break;
+  }
+}
+
+document.addEventListener("click", (e) => {
+  const abrir = e.target.closest && e.target.closest("[data-acao='levantamento']");
+  if (abrir) { e.preventDefault(); e.stopPropagation(); levAbrir(estado.projeto); return; }
+  const el = e.target.closest && e.target.closest("#lev [data-lev]");
+  if (!el) return;
+  e.stopPropagation(); levEstrutura(el.dataset.lev, el);
+}, true);
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "lev-esp") { lev.doc.espessura_parede = levNum(e.target.value) || LEV_ESPESSURA; levMarcarSujo(); }
+}, true);
+window.addEventListener("resize", () => { if (levPav.cv) { levAjustarVista(); levPavDesenhar(); } });
+
+// ------------------------------------------------------------------ cronômetro (tempo gasto no levantamento → relatório de horas do projeto no Arq)
+const LEV_OCIOSO_S = 300;
+lev.cron = { seg: 0, ultimo: 0, pausado: true, toque: 0, id: "", timer: 0 };
+function levFmtHora(seg) { const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), s = Math.floor(seg % 60); return `${h ? h + ":" : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(s).padStart(2, "0")}`; }
+function levCronSeg() { return Math.floor(lev.cron.seg); }
+// Conta do cronômetro: soma o intervalo desde o último tick, no máximo 5 s por tick (o aparelho dormiu, o app ficou em segundo plano: o buraco não conta).
+function levCronSomar(agora) { const c = lev.cron; if (c.pausado || !c.ultimo) return; c.seg += Math.min(5, Math.max(0, (agora - c.ultimo) / 1000)); c.ultimo = agora; }
+function levCronIniciar() {
+  const c = lev.cron, salvo = lev.local.cron;
+  c.seg = salvo ? salvo.seg || 0 : 0; c.id = (salvo && salvo.id) || levId() + Date.now().toString(36); c.dia = (salvo && salvo.dia) || levHoje();
+  c.ultimo = Date.now(); c.pausado = false; c.toque = Date.now();
+  clearInterval(c.timer); c.timer = setInterval(levCronTick, 1000);
+}
+function levHoje() { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+function levCronTick() {
+  const c = lev.cron, agora = Date.now();
+  if (!document.getElementById("lev")) return levCronPausar();
+  if (!c.pausado && (document.hidden || agora - c.toque > LEV_OCIOSO_S * 1000)) { c.pausado = true; c.ultimo = 0; levCronGuardar(); levCronMostrar(); return; }
+  levCronSomar(agora);
+  if (Math.floor(c.seg) % 15 === 0) levCronGuardar();
+  levCronMostrar();
+}
+function levCronMostrar() {
+  const a = document.getElementById("lev-cron-ind"), b = document.getElementById("lev-tempo-txt");
+  if (a) a.textContent = `${lev.cron.pausado ? "⏸" : "⏱"} ${levFmtHora(levCronSeg())}`;
+  if (b) b.textContent = levFmtHora(levCronSeg());
+}
+function levCronGuardar() { if (!lev.local) return; lev.local.cron = { seg: lev.cron.seg, id: lev.cron.id, dia: lev.cron.dia }; levGravar(); }
+function levCronPausar() { levCronSomar(Date.now()); lev.cron.pausado = true; lev.cron.ultimo = 0; clearInterval(lev.cron.timer); if (lev.proj) levCronGuardar(); }
+function levCronRetomar() { lev.cron.pausado = false; lev.cron.ultimo = Date.now(); lev.cron.toque = Date.now(); clearInterval(lev.cron.timer); lev.cron.timer = setInterval(levCronTick, 1000); }
+function levCronZerar() { lev.cron.seg = 0; lev.cron.id = levId() + Date.now().toString(36); lev.cron.dia = levHoje(); lev.cron.ultimo = lev.cron.pausado ? 0 : Date.now(); levCronGuardar(); }
+function levHorasParaEnviar() {
+  levCronSomar(Date.now());
+  const seg = Math.round(lev.cron.seg);
+  if (seg < 60) return null;
+  const f = lev.amb ? levAchar(lev.amb) : null;
+  return { id: lev.cron.id, data: lev.cron.dia || levHoje(), segundos: seg, ambiente: f ? f.amb.nome : "", pavimento: f ? f.pav.nome : "" };
+}
+["pointerdown", "keydown", "touchstart"].forEach((t) => document.addEventListener(t, () => { lev.cron.toque = Date.now(); if (lev.cron.pausado && lev.cron.auto && document.getElementById("lev")) { lev.cron.auto = false; levCronRetomar(); } }, true));
+
+// ------------------------------------------------------------------ tela sempre ligada (Screen Wake Lock) enquanto o levantamento está aberto
+let levTrava = null;
+async function levTelaLigada(ligar) {
+  if (!ligar) { lev.querTela = false; lev.tela_ligada = false; try { if (levTrava) await levTrava.release(); } catch (e) { /* já liberada */ } levTrava = null; return; }
+  lev.querTela = true;
+  if (!("wakeLock" in navigator)) { if (!lev.avisouTela) { lev.avisouTela = true; avisar("Este aparelho não deixa manter a tela ligada: ela pode apagar durante o levantamento."); } return; }
+  try {
+    levTrava = await navigator.wakeLock.request("screen"); lev.tela_ligada = true;
+    levTrava.addEventListener("release", () => { lev.tela_ligada = false; levTrava = null; });
+  } catch (e) { lev.tela_ligada = false; }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { if (lev.querTela) levCronPausar(); return; }
+  if (lev.querTela && document.getElementById("lev")) { levTelaLigada(true); lev.cron.auto = true; lev.cron.toque = Date.now(); levCronRetomar(); }
+});
+
+// ------------------------------------------------------------------ offline: armazenamento persistente, fila de fotos e envio automático ao voltar a internet
+// O levantamento funciona sem internet e sem o Arq: o documento e os rascunhos ficam no aparelho (localStorage, pequeno: sem fotos), as FOTOS ficam no IndexedDB e só entram na fila de envio
+// quando há rede (uma por comando, já reduzidas), para não encher o localStorage da fila de comandos. Tudo reenvia sozinho ao voltar a internet; o Arq importa quando abrir.
+function levPersistir() { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* sem suporte */ } }
+function levPendentesEnvio() { return (typeof pendentes === "function" ? pendentes() : 0) + ((lev.local && lev.local.fotosPend) || []).length + (lev.local && lev.local.sujo ? 1 : 0); }
+async function levFilaFoto(meta, dataUrl) {
+  await levFotoGuardar("pend:" + meta.id, dataUrl);
+  lev.local.fotosPend = (lev.local.fotosPend || []).concat([meta]); levGravar(); levFotosSoltar();
+}
+async function levFotosSoltar() {
+  if (!lev.proj || !lev.local || !navigator.onLine) return;
+  const lista = (lev.local.fotosPend || []).slice();
+  for (const m of lista) {
+    const img = await levFotoLer("pend:" + m.id); if (!img) { lev.local.fotosPend = lev.local.fotosPend.filter((x) => x.id !== m.id); continue; }
+    comando("medida_foto", { projeto: lev.proj.codigo, ambiente: m.ambiente, data: m.data, hora: m.hora, medidas: m.medidas || [], local_id: m.id, imagem: img, ...(m.tipo_foto ? { tipo_foto: m.tipo_foto } : {}) }, null);
+    lev.local.fotosPend = lev.local.fotosPend.filter((x) => x.id !== m.id); levGravar();
+  }
+}
+function levRedeMudou() {
+  const el = document.getElementById("lev-rede"); if (el) { el.textContent = (navigator.onLine ? "online" : "sem internet") + (levPendentesEnvio() ? ` · ${levPendentesEnvio()} a enviar` : ""); el.classList.toggle("lev-off", !navigator.onLine); }
+  if (navigator.onLine && lev.proj && lev.local) { if (lev.local.sujo) levEnviar(true); levFotosSoltar(); }
+}
+window.addEventListener("online", levRedeMudou); window.addEventListener("offline", levRedeMudou);
+// "Preparar para trabalhar offline": confere que o app está guardado no aparelho e que os dados do projeto (estrutura, ambientes) estão em cache; avisa se faltar algo.
+async function levPrepararOffline() {
+  const falhas = [];
+  if (navigator.onLine && typeof carregar === "function") { try { await carregar(true); lev.proj = ((estado.dados && estado.dados.projetos) || []).find((x) => x.id === lev.proj.id) || lev.proj; } catch (e) { falhas.push("não consegui atualizar os dados do projeto"); } }
+  try {
+    const chaves = await caches.keys(), nome = chaves.find((k) => k.startsWith("dudoo-web-")), c = nome ? await caches.open(nome) : null;
+    const faltam = [];
+    for (const f of ["index.html", "app.js", "levantamento.js", "levantamentodesenho.js", "levantamentoficha.js", "levantamentofoto.js", "styles.css"]) if (!c || !(await c.match(f))) faltam.push(f);
+    if (faltam.length) falhas.push("o app ainda não foi guardado no aparelho (" + faltam.join(", ") + "): abra uma vez com internet e feche e abra de novo");
+  } catch (e) { falhas.push("este navegador não guarda o app para uso sem internet"); }
+  if (!lev.doc.pavimentos.length) falhas.push("o projeto ainda não tem pavimentos/ambientes: crie aqui mesmo, funciona sem internet");
+  levPersistir();
+  lev.local.offlineOk = falhas.length ? "" : levAgora(); levGravar();
+  avisar(falhas.length ? "Atenção: " + falhas.join("; ") + "." : "Pronto para trabalhar offline: o app, o projeto e a estrutura estão neste aparelho.");
+}

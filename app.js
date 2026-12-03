@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '51';
+const VERSAO_WEB = '52';
 const VERSAO_WEB_DATA = '03/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
@@ -69,6 +69,7 @@ async function carregar(forcar) {
     const j = await r.json();
     if (j.vazio || !j.hoje) throw new Error("O Dudoo ainda não publicou os dados. Abra o Dudoo no computador.");
     estado.dados = normalizarFinanceiro(j);
+    levarSobrepor(estado.dados);                                       // checklist do levantamento: o que ainda não chegou ao Dudoo continua marcado
     gravar(CHAVE_DADOS, estado.dados);
     if (typeof processarPlantasRecebidas === "function") processarPlantasRecebidas(j);          // prévias de planta pedidas pelo Quadro
     estado.ultimaAtualizacao = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -224,20 +225,57 @@ function botaoLevar(e) {
   return ` <button class="btn o peq" data-levar="${esc(e.levar.visita)}" style="margin-left:6px">O que levar ${feitos}/${e.levar.itens.length}</button>`;
 }
 
+// Offline: cada mudança vai para a fila (localStorage) e para o cache dos dados; ao atualizar com internet, o que ainda não chegou ao Dudoo é reaplicado por cima do snapshot.
+function levarAplicar(ev, tipo, p) {
+  const lev = ev.levar;
+  if (tipo === "levar_marcar") { const it = lev.itens.find((x) => x.id === p.item); if (it) it.feito = !!p.feito; }
+  else if (tipo === "levar_add") { if (!lev.itens.some((x) => x.id === p.item)) lev.itens.push({ id: p.item, texto: p.texto, feito: false }); }
+  else if (tipo === "levar_remover") lev.itens = lev.itens.filter((x) => x.id !== p.item);
+}
+function levarSobrepor(dados) {
+  const recentes = estado.fila.filter((i) => i.tipo.startsWith("levar_") && (i.status === "pendente" || Date.now() - Date.parse(i.criado) < 900000));
+  if (!recentes.length || !dados || !dados.hoje) return;
+  for (const f of recentes) {
+    if (f.tipo === "levar_modelo") { dados.hoje.agenda.forEach((e) => { if (e.levar) e.levar.modelo = f.payload.itens; }); continue; }
+    const ev = dados.hoje.agenda.find((e) => e.levar && e.levar.visita === f.payload.visita);
+    if (ev) levarAplicar(ev, f.tipo, f.payload);
+  }
+}
+
 function abrirLevar(visita) {
   const ev = estado.dados.hoje.agenda.find((x) => x.levar && x.levar.visita === visita);
   if (!ev) return;
   const lev = ev.levar;
-  const corpo = () => lev.itens.map((i) => `<label class="linha" style="padding:8px 0"><input type="checkbox" data-levar-item="${esc(i.id)}" ${i.feito ? "checked" : ""}> <span class="t" style="margin-left:8px">${esc(i.texto)}</span></label>`).join("");
-  abrirFolha(`O que levar · ${lev.itens.filter((i) => i.feito).length}/${lev.itens.length}`, `<div class="mini" style="margin-bottom:6px">${esc(ev.titulo)}</div><div id="levar-lista">${corpo()}</div>`, "Fechar", () => true);
+  const titulo = () => `O que levar · ${lev.itens.filter((i) => i.feito).length}/${lev.itens.length}`;
+  const corpo = () => lev.itens.map((i) => `<div class="linha" style="padding:6px 0"><label style="flex:1;display:flex;align-items:center"><input type="checkbox" data-levar-item="${esc(i.id)}" ${i.feito ? "checked" : ""}> <span class="t" style="margin-left:8px">${esc(i.texto)}</span></label><button class="btn o peq" data-levar-tirar="${esc(i.id)}" aria-label="Tirar">×</button></div>`).join("");
+  const salvar = (tipo, p) => { comando(tipo, { projeto: lev.projeto, visita: lev.visita, ...p }, () => { levarAplicar(ev, tipo, p); gravar(CHAVE_DADOS, estado.dados); }); };
+  const redesenhar = () => { $("#levar-lista").innerHTML = corpo(); document.querySelector("#folha h2").textContent = titulo(); };
+  abrirFolha(titulo(), `<div class="mini" style="margin-bottom:6px">${esc(ev.titulo)}</div><div id="levar-lista">${corpo()}</div>
+    <form class="perg" id="levar-novo"><input id="levar-texto" placeholder="Mais um item só deste levantamento…" autocomplete="off"><button>+</button></form>
+    <button class="btn o peq" id="levar-modelo" style="margin-bottom:8px">Editar modelo padrão</button>
+    <div class="mini">Funciona sem internet: sincroniza com o Dudoo quando voltar a conexão.</div>`, "Fechar", () => true);
   $("#levar-lista").addEventListener("change", (x) => {
     const c = x.target.closest("[data-levar-item]");
-    if (!c) return;
-    const item = lev.itens.find((i) => i.id === c.dataset.levarItem);
-    if (!item) return;
-    comando("levar_marcar", { projeto: lev.projeto, visita: lev.visita, item: item.id, feito: c.checked }, () => { item.feito = c.checked; });
-    const h2 = document.querySelector("#folha h2");
-    if (h2) h2.textContent = `O que levar · ${lev.itens.filter((i) => i.feito).length}/${lev.itens.length}`;
+    if (c) { salvar("levar_marcar", { item: c.dataset.levarItem, feito: c.checked }); document.querySelector("#folha h2").textContent = titulo(); }
+  });
+  $("#levar-lista").addEventListener("click", (x) => {
+    const b = x.target.closest("[data-levar-tirar]");
+    if (b) { salvar("levar_remover", { item: b.dataset.levarTirar }); redesenhar(); }
+  });
+  $("#levar-novo").addEventListener("submit", (x) => {
+    x.preventDefault();
+    const t = $("#levar-texto").value.trim();
+    if (!t || lev.itens.some((i) => i.texto.toLowerCase() === t.toLowerCase())) { $("#levar-texto").value = ""; return; }
+    salvar("levar_add", { item: Math.random().toString(36).slice(2, 10), texto: t.slice(0, 200) });
+    $("#levar-texto").value = "";
+    redesenhar();
+  });
+  $("#levar-modelo").addEventListener("click", () => {
+    abrirFolha("Modelo padrão do levantamento", `<div class="mini" style="margin-bottom:6px">Um item por linha. Vale para os próximos levantamentos.</div><textarea class="campo" id="levar-modelo-txt" style="min-height:300px">${esc((lev.modelo || []).join("\n"))}</textarea>`, "Salvar modelo", () => {
+      const itens = $("#levar-modelo-txt").value.split("\n").map((t) => t.trim()).filter(Boolean);
+      if (!itens.length) { avisar("A lista não pode ficar vazia."); return false; }
+      comando("levar_modelo", { itens }, () => { estado.dados.hoje.agenda.forEach((e) => { if (e.levar) e.levar.modelo = itens; }); gravar(CHAVE_DADOS, estado.dados); });
+    });
   });
 }
 
@@ -299,7 +337,7 @@ function telaProjetos() {
     if (estado.subProjeto === "resumo") {
       corpo = `<h2 class="sec">Andamento</h2><div class="card">${p.frentes.map((f) => `<div class="linha" style="margin-bottom:10px"><div class="t">${esc(f.nome)}<div class="barra"><i style="width:${f.pct}%"></i></div></div><span class="val dir">${f.pct}%</span></div>`).join("")}</div>
         <h2 class="sec">Próximo prazo</h2><div class="card"><div class="t" style="color:${p.atrasado ? "var(--verm)" : "inherit"}">${esc(p.prazo)}</div></div>
-        <h2 class="sec">Atalhos</h2><button class="btn o peq" data-acao="whatsapp-projeto">WhatsApp do cliente</button><button class="btn o peq" data-acao="medida-foto">Medida na foto</button><button class="btn o peq" data-subprojeto="portal">Ver no portal</button>${typeof listaDeMedidas === "function" ? listaDeMedidas(p.id) : ""}`;
+        <h2 class="sec">Atalhos</h2><button class="btn o peq" data-acao="whatsapp-projeto">WhatsApp do cliente</button><button class="btn o peq" data-acao="medida-foto">Medida na foto</button><button class="btn o peq" data-acao="levantamento">Levantamento de obra</button><button class="btn o peq" data-subprojeto="portal">Ver no portal</button>${typeof listaDeMedidas === "function" ? listaDeMedidas(p.id) : ""}`;
     } else if (estado.subProjeto === "tarefas") {
       corpo = `<h2 class="sec">Tarefas · ${p.tarefas.filter((t) => !t.feita).length} abertas</h2><button class="btn o atalho" data-acao="nova-tarefa">+ Nova tarefa</button>` +
         (p.tarefas.map((t) => `<div class="card"><div class="linha"><button class="check ${t.feita ? "ok" : ""}" data-tarefa="${esc(t.id)}" aria-label="Concluir"></button><div class="t ${t.feita ? "feita" : ""}">${esc(t.titulo)}</div></div></div>`).join("") || '<div class="vazio">Sem tarefas.</div>');
