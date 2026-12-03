@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '50';
+const VERSAO_WEB = '51';
 const VERSAO_WEB_DATA = '03/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
@@ -217,13 +217,37 @@ function listaDoDia() {
     ${linhas || '<div class="vazio">Nada na lista de hoje. Anote acima ou puxe de outras listas.</div>'}`;
 }
 
+// Checklist "o que levar" do levantamento de projeto (03/12/2026): toque no compromisso abre a lista; cada marca vai ao Dudoo.
+function botaoLevar(e) {
+  if (!e.levar) return "";
+  const feitos = e.levar.itens.filter((i) => i.feito).length;
+  return ` <button class="btn o peq" data-levar="${esc(e.levar.visita)}" style="margin-left:6px">O que levar ${feitos}/${e.levar.itens.length}</button>`;
+}
+
+function abrirLevar(visita) {
+  const ev = estado.dados.hoje.agenda.find((x) => x.levar && x.levar.visita === visita);
+  if (!ev) return;
+  const lev = ev.levar;
+  const corpo = () => lev.itens.map((i) => `<label class="linha" style="padding:8px 0"><input type="checkbox" data-levar-item="${esc(i.id)}" ${i.feito ? "checked" : ""}> <span class="t" style="margin-left:8px">${esc(i.texto)}</span></label>`).join("");
+  abrirFolha(`O que levar · ${lev.itens.filter((i) => i.feito).length}/${lev.itens.length}`, `<div class="mini" style="margin-bottom:6px">${esc(ev.titulo)}</div><div id="levar-lista">${corpo()}</div>`, "Fechar", () => true);
+  $("#levar-lista").addEventListener("change", (x) => {
+    const c = x.target.closest("[data-levar-item]");
+    if (!c) return;
+    const item = lev.itens.find((i) => i.id === c.dataset.levarItem);
+    if (!item) return;
+    comando("levar_marcar", { projeto: lev.projeto, visita: lev.visita, item: item.id, feito: c.checked }, () => { item.feito = c.checked; });
+    const h2 = document.querySelector("#folha h2");
+    if (h2) h2.textContent = `O que levar · ${lev.itens.filter((i) => i.feito).length}/${lev.itens.length}`;
+  });
+}
+
 // Compromissos de hoje e amanhã logo abaixo dos atalhos (03/11/2026); a agenda da semana continua no fim da tela.
 function agendaHojeAmanha(dias) {
   const iso = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
   const h = new Date(), a = new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1);
   const bloco = (rotulo, dt) => {
     const lista = (dias[iso(dt)] || []).slice().sort((x, y) => String(x.hora).localeCompare(String(y.hora)));
-    return `<div class="card"><div class="p" style="margin:0 0 4px"><b>${rotulo}</b> · ${dataBr(iso(dt))}</div>${lista.map((e) => `<div class="t">${e.hora ? esc(e.hora) : "Dia todo"} ${esc(e.titulo)}</div>`).join("") || '<div class="p">Nada marcado.</div>'}</div>`;
+    return `<div class="card"><div class="p" style="margin:0 0 4px"><b>${rotulo}</b> · ${dataBr(iso(dt))}</div>${lista.map((e) => `<div class="t">${e.hora ? esc(e.hora) : "Dia todo"} ${esc(e.titulo)}${botaoLevar(e)}</div>`).join("") || '<div class="p">Nada marcado.</div>'}</div>`;
   };
   return bloco("Hoje", h) + bloco("Amanhã", a);
 }
@@ -261,7 +285,7 @@ function telaHoje() {
     <h2 class="sec">Tarefas · ${(d.hoje.tarefas || []).length}</h2>
     ${(d.hoje.tarefas || []).map((t) => `<div class="card"><div class="linha"><button class="check" data-tarefa-hoje="${esc(t.id)}" aria-label="Concluir"></button><div class="t">${esc(t.titulo)}<div class="p">${t.projeto ? esc(t.projeto) : "Sem projeto"}${t.prazo ? ` · <span style="color:${t.atrasada ? "var(--verm)" : "inherit"}">${t.atrasada ? "atrasada · " : ""}${dataBr(t.prazo)}</span>` : ""}</div></div></div></div>`).join("") || '<div class="vazio">Sem tarefas abertas.</div>'}
     ${diasDepois.length ? '<h2 class="sec">Próximos dias</h2>' : ""}
-    ${diasDepois.map((dia) => { const dt = new Date(dia + "T12:00"); return `<div class="card"><div class="p" style="margin:0 0 4px">${sem[dt.getDay()]} ${dataBr(dia)}${dia === hojeIso ? " · hoje" : ""}</div>${dias[dia].map((e) => `<div class="t">${esc(e.hora)} ${esc(e.titulo)}</div>`).join("")}</div>`; }).join("") || '<div class="vazio">Sem compromissos nesta semana.</div>'}`;
+    ${diasDepois.map((dia) => { const dt = new Date(dia + "T12:00"); return `<div class="card"><div class="p" style="margin:0 0 4px">${sem[dt.getDay()]} ${dataBr(dia)}${dia === hojeIso ? " · hoje" : ""}</div>${dias[dia].map((e) => `<div class="t">${esc(e.hora)} ${esc(e.titulo)}${botaoLevar(e)}</div>`).join("")}</div>`; }).join("") || '<div class="vazio">Sem compromissos nesta semana.</div>'}`;
 }
 
 function telaProjetos() {
@@ -964,6 +988,7 @@ document.addEventListener("click", async (e) => {
   if ((el = q("[data-projeto]"))) { estado.projeto = el.dataset.projeto; estado.subProjeto = "resumo"; estado.subPortal = "entregas"; desenhar(); window.scrollTo(0, 0); return; }
   if ((el = q("[data-subprojeto]"))) { estado.subProjeto = el.dataset.subprojeto; desenhar(); return; }
   if ((el = q("[data-obra-item]"))) { abrirItemObra(el.dataset.obraItem); return; }
+  if ((el = q("[data-levar]"))) { abrirLevar(el.dataset.levar); return; }
   if ((el = q("[data-copiar-nota]"))) {
     const nota = todasNotas().find((x) => x.id === el.dataset.copiarNota);
     const campo = $("#nota-ed");                                           // na folha de edição copia o que está no campo agora
