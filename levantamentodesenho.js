@@ -189,7 +189,7 @@ function levDesToque(cx, cy) {
     if (n >= 3 && Math.hypot(pts[0][0] - w[0], pts[0][1] - w[1]) < raio) { const antes = levDesSnap(); a.fechado = true; levDesMudou(antes); levDesEnquadrar(); return; }
     let q = [Math.round(w[0]), Math.round(w[1])];
     if (n && !ed.livre) { const u = a.cantos[n - 1]; if (Math.abs(q[0] - u[0]) >= Math.abs(q[1] - u[1])) q[1] = u[1]; else q[0] = u[0]; }
-    else if (n && ed.livre) { /* livre: onde tocou */ }
+    if (n && !ed.livre) { const t = 14 / ed.esc; a.cantos.forEach((c, k) => { if (k === n - 1) return; if (Math.abs(q[0] - c[0]) < t) q[0] = c[0]; if (Math.abs(q[1] - c[1]) < t) q[1] = c[1]; }); }
     if (n && Math.hypot(q[0] - a.cantos[n - 1][0], q[1] - a.cantos[n - 1][1]) < 10) return;
     const antes = levDesSnap(); a.cantos.push(q); levDesMudou(antes); return;
   }
