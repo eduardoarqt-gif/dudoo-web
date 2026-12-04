@@ -393,7 +393,7 @@ function levDesToque(cx, cy) {
 function levDesCota(i) {
   const a = ed.amb, ang = a.paredes[i].angular, id = ang && ang.metodo === "catetos" ? null : "parede:" + i;
   if (!id) { levAngulosAbrirEm(i); return; }
-  levForm(`Parede ${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida, num: true }], "Salvar", (r) => {
+  levForm(`Parede ${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Salvar", (r) => {
     const antes = levDesSnap(); a.paredes[i].medida = r.v; if (r.v && a.estimadas) delete a.estimadas["parede:" + i]; levDesMudou(antes);
   });
 }
@@ -518,7 +518,7 @@ function levDivEm(w, raio) {
 }
 function levDivisoriaEditar(id) {
   const a = ed.amb, d = (a.divisorias || []).find((x) => x.id === id); if (!d) return;
-  levForm(`Divisória D${a.divisorias.indexOf(d) + 1}`, [{ k: "m", rot: "Medida real (cm)", v: d.medida, num: true }, { k: "e", rot: `Espessura (cm; vazio = a do ambiente: ${levFmt(levEsp(a))})`, v: d.espessura, num: true }, { html: levBotaoExcluir("Excluir esta divisória") }], "Salvar", (r) => {
+  levForm(`Divisória D${a.divisorias.indexOf(d) + 1}`, [{ k: "m", rot: "Medida real (cm)", v: d.medida, roda: { min: 5, max: 1500, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "e", rot: `Espessura (cm; vazio = a do ambiente: ${levFmt(levEsp(a))})`, v: d.espessura, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: 15, recolhida: true } }, { html: levBotaoExcluir("Excluir esta divisória") }], "Salvar", (r) => {
     const antes = levDesSnap(); d.medida = r.m || null; d.espessura = r.e || null; levDesMudou(antes);
   });
   levLigarExcluir("Excluir esta divisória?", () => levExcluirItem(ed.amb, "divisorias", id));
@@ -613,7 +613,7 @@ function levDesCantoMedida(w) {
   const a = ed.amb, k = ed.selCanto; if (k < 0) return;
   if (a.fechado) { levDesCota(w); return; }                                              // fechado: a geometria vem das medidas; digitar a medida já ajusta o desenho
   const fixo = k === w ? w + 1 : w, o = a.cantos[fixo], c = a.cantos[k], atual = Math.hypot(c[0] - o[0], c[1] - o[1]), outra = k === w ? k - 1 : k;
-  levForm(`Parede ${w + 1}: medida (cm)`, [{ k: "v", rot: `Comprimento exato (canto ${w + 1} ao ${w + 2}); o canto ${k + 1} anda na direção da parede`, v: a.paredes[w].medida || Math.round(atual), num: true }], "Aplicar", (r) => {
+  levForm(`Parede ${w + 1}: medida (cm)`, [{ k: "v", rot: `Comprimento exato (canto ${w + 1} ao ${w + 2}); o canto ${k + 1} anda na direção da parede`, v: a.paredes[w].medida || Math.round(atual), roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Aplicar", (r) => {
     if (!r.v) return false;
     const antes = levDesSnap(); let dx = c[0] - o[0], dy = c[1] - o[1], l = Math.hypot(dx, dy); if (l < 1) { dx = 1; dy = 0; l = 1; }
     a.cantos[k] = [Math.round(o[0] + dx / l * r.v), Math.round(o[1] + dy / l * r.v)]; a.paredes[w].medida = r.v;
@@ -832,7 +832,7 @@ document.addEventListener("click", (e) => {
     case "enquadra": levDesEnquadrar(); break;
     case "girar": { const s = a.escadas.find((q) => "e:" + q.id === ed.sel); if (s) { const antes = levDesSnap(); s.pos.giro = ((s.pos.giro || 0) + 90) % 360; levDesMudou(antes); } break; }
     case "zonafecha": { const antes = levDesSnap(); const z = { id: "z" + levId(), rotulo: "", altura: null, poligono: ed.zonaPts.slice() }; a.zonas_pd = a.zonas_pd || []; a.zonas_pd.push(z); ed.zonaPts = []; ed.tool = "canto"; levDesMudou(antes);
-      levForm("Nova zona de pé-direito", [{ k: "r", rot: "Rótulo (forro rebaixado, pé-direito duplo, sob viga...)", v: "" }, { k: "h", rot: "Pé-direito desta zona (cm; vazio = medir depois)", num: true }], "Salvar", (r) => { z.rotulo = r.r; z.altura = r.h; levDesGuardar(); levDesPintar(); levDesPainel(); }); break; }
+      levForm("Nova zona de pé-direito", [{ k: "r", rot: "Rótulo (forro rebaixado, pé-direito duplo, sob viga...)", v: "" }, { k: "h", rot: "Pé-direito desta zona (cm; vazio = medir depois)", roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270, recolhida: true } }], "Salvar", (r) => { z.rotulo = r.r; z.altura = r.h; levDesGuardar(); levDesPintar(); levDesPainel(); }); break; }
     default: break;
   }
 }, true);
@@ -851,7 +851,7 @@ function levDesDocSync() {                                           // espelha 
   Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, copia); levMarcarSujo();
 }
 function levZonaEditar(z) {
-  levForm("Zona de pé-direito", [{ k: "r", rot: "Rótulo (forro rebaixado, pé-direito duplo, sob viga...)", v: z.rotulo || "" }, { k: "h", rot: "Pé-direito desta zona (cm; vazio = medir depois)", v: z.altura, num: true }, { html: levBotaoExcluir("Excluir esta zona") }], "Salvar", (r) => {
+  levForm("Zona de pé-direito", [{ k: "r", rot: "Rótulo (forro rebaixado, pé-direito duplo, sob viga...)", v: z.rotulo || "" }, { k: "h", rot: "Pé-direito desta zona (cm; vazio = medir depois)", v: z.altura, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270, recolhida: true } }, { html: levBotaoExcluir("Excluir esta zona") }], "Salvar", (r) => {
     const antes = levDesSnap(); z.rotulo = r.r; z.altura = r.h; levDesMudou(antes);
   });
   levLigarExcluir("Excluir esta zona de pé-direito?", () => levExcluirItem(ed.amb, "zonas_pd", z.id));

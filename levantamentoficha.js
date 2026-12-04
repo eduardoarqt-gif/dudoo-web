@@ -56,20 +56,28 @@ function levForm(titulo, campos, rotulo, aoSalvar) {
 function levRodaMontar(c) {
   const campo = document.getElementById("lf-" + c.k), el = document.getElementById("lf-roda-" + c.k); if (!campo || !el) return;
   if (typeof DudooRoda === "undefined") { campo.style.display = ""; el.style.display = "none"; return; }
-  const r = c.roda, passos = r.passos || [r.passo || 1]; let ip = Math.max(0, passos.indexOf(r.passo || passos[0]));
+  const r = c.roda, passos = r.passos || [r.passo || 1], recolhida = !!r.recolhida; let ip = Math.max(0, passos.indexOf(r.passo || passos[0])), digitando = false;   // recolhida: campo opcional/em lista; a roda só abre ao tocar (e o campo vazio continua vazio até rolar)
   const ctl = document.createElement("div"); ctl.className = "lf-roda-ctl"; el.insertAdjacentElement("afterend", ctl);
-  const digitar = () => { el.style.display = "none"; ctl.style.display = "none"; campo.style.display = ""; campo.focus(); if (campo.select) campo.select(); };
+  const recolher = () => { campo.readOnly = true; el.style.display = "none"; ctl.style.display = "none"; campo.style.display = ""; };
+  const digitar = () => { digitando = true; campo.readOnly = false; el.style.display = "none"; ctl.style.display = "none"; campo.style.display = ""; campo.focus(); if (campo.select) campo.select(); };
   const montar = (valor) => {
     if (el._roda) el._roda.destruir();
     el._roda = DudooRoda.criar(el, { min: r.min, max: r.max, passo: passos[ip], unidade: r.un === undefined ? "cm" : r.un, valor, aoMudar: (v) => { campo.value = levFmt(v); }, aoDigitar: digitar });
-    ctl.innerHTML = `<button type="button" class="btn o peq" data-rd="123" aria-label="Digitar no teclado">123</button>${passos.length > 1 ? `<button type="button" class="btn o peq" data-rd="passo" aria-label="Mudar o passo da roda">Passo ${levFmt(passos[ip])}</button>` : ""}`;
+    ctl.innerHTML = `<button type="button" class="btn o peq" data-rd="123" aria-label="Digitar no teclado">123</button>${passos.length > 1 ? `<button type="button" class="btn o peq" data-rd="passo" aria-label="Mudar o passo da roda">Passo ${levFmt(passos[ip])}</button>` : ""}${recolhida ? '<button type="button" class="btn o peq" data-rd="fechar">Pronto</button>' : ""}`;
   };
-  montar(levNum(campo.value) ?? r.padrao ?? r.min);
+  const abrir = () => { campo.style.display = "none"; el.style.display = ""; ctl.style.display = ""; montar(levNum(campo.value) ?? r.padrao ?? r.min); };
+  if (recolhida) { campo.readOnly = true; campo.placeholder = campo.placeholder || "Toque para ajustar"; campo.style.display = ""; el.style.display = "none"; ctl.style.display = "none"; campo.addEventListener("click", () => { if (campo.readOnly) abrir(); }); }
+  else montar(levNum(campo.value) ?? r.padrao ?? r.min);
   ctl.addEventListener("click", (e) => {
     const b = e.target.closest("[data-rd]"); if (!b) return;
-    if (b.dataset.rd === "123") digitar(); else { ip = (ip + 1) % passos.length; montar(levNum(campo.value) ?? el._roda.valor()); }
+    if (b.dataset.rd === "123") digitar(); else if (b.dataset.rd === "fechar") recolher(); else { ip = (ip + 1) % passos.length; montar(levNum(campo.value) ?? el._roda.valor()); }
   });
-  campo.addEventListener("blur", () => { const v = levNum(campo.value); if (v != null && v >= r.min && v <= r.max) { el._roda.definir(v); campo.style.display = "none"; el.style.display = ""; ctl.style.display = ""; } });
+  campo.addEventListener("blur", () => {
+    if (!digitando) return; digitando = false;
+    const v = levNum(campo.value); if (v == null || v < r.min || v > r.max) return;
+    if (recolhida) { recolher(); return; }
+    el._roda.definir(v); campo.style.display = "none"; el.style.display = ""; ctl.style.display = "";
+  });
 }
 function levRodaDefinir(k, v) { const el = document.getElementById("lf-roda-" + k), campo = document.getElementById("lf-" + k); if (campo) campo.value = levFmt(v); if (el && el._roda) { el._roda.definir(v); } }
 
@@ -101,7 +109,7 @@ function levDigitar(id) {
   if (t[0] === "vao" && t[2] === "medidas") return levVaoEditar(a, t[1]);
   const rotulo = levPendentes(a).find((c) => c.id === id);
   const podeEstimar = !/^(vao|div:|ponto:[^:]+:x)/.test(id) && !id.endsWith("diagonal");
-  levForm("Digitar a medida (cm)", [{ k: "v", rot: rotulo ? rotulo.rotulo : levNomeCota(a, id), ...(id === "pe_direito" ? { v: a.pe_direito, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270 } } : { num: true }) }, ...(podeEstimar ? [{ html: '<button type="button" class="btn o peq" id="lf-est2">Estimar pela foto (não consigo alcançar)</button>' }] : [])], "Salvar", (r) => {
+  levForm("Digitar a medida (cm)", [{ k: "v", rot: rotulo ? rotulo.rotulo : levNomeCota(a, id), ...(id === "pe_direito" ? { v: a.pe_direito, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270 } } : { roda: { min: 1, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 100 } }) }, ...(podeEstimar ? [{ html: '<button type="button" class="btn o peq" id="lf-est2">Estimar pela foto (não consigo alcançar)</button>' }] : [])], "Salvar", (r) => {
     if (r.v == null) { avisar("Digite a medida em cm."); return false; }
     if (t[0] === "escada" && t[2] === "degrau") a.escadas.find((q) => q.id === t[1]).degraus_ind[+t[3] - 1][t[4]] = r.v; else levAplicarCota(a, id, r.v);
     levTocar();
@@ -118,7 +126,7 @@ function levFichaAbrir() {
     else campos.push({ k: c.k, rot: c.rot, v: f[c.k], num: c.num, area: c.livre });
   });
   campos.push({ k: "obs", rot: "Observações gerais (use o ditado do teclado)", v: f.obs, area: true });
-  abrirFolha("Ficha · " + a.nome, campos.map((c) => (c.html ? c.html : `<label class="rot">${esc(c.rot)}</label>${c.area ? `<textarea class="campo" id="lf-${c.k}" rows="2">${esc(c.v ?? "")}</textarea>` : `<input class="campo" id="lf-${c.k}" ${c.num ? 'inputmode="decimal"' : ""} value="${esc(c.v ?? "")}">`}`)).join("")
+  abrirFolha("Ficha · " + a.nome, campos.map((c) => (c.html ? c.html : `<label class="rot">${esc(c.rot)}</label>${c.area ? `<textarea class="campo" id="lf-${c.k}" rows="2">${esc(c.v ?? "")}</textarea>` : c.num ? `<div id="lf-roda-${c.k}"></div><input class="campo" id="lf-${c.k}" inputmode="decimal" value="${esc(c.v ?? "")}" style="display:none">` : `<input class="campo" id="lf-${c.k}" value="${esc(c.v ?? "")}">`}`)).join("")
     + a.paredes.map((p, i) => `<label class="rot">Parede ${i + 1}: nota curta</label><input class="campo" id="lf-par${i}" value="${esc(p.obs || "")}">`).join("")
     + a.vaos.map((v, i) => `<label class="rot">${LEV_VAOS[v.tipo]} (parede ${v.parede + 1}): nota curta</label><input class="campo" id="lf-vao${i}" value="${esc(v.obs || "")}">`).join(""), "Salvar", () => {
     const nova = {};
@@ -133,6 +141,7 @@ function levFichaAbrir() {
     a.vaos.forEach((v, i) => { v.obs = ($("#lf-vao" + i).value || "").trim(); });
     levTocar();
   });
+  campos.filter((c) => c.num).forEach((c) => levRodaMontar({ k: c.k, roda: { min: 5, max: 300, passo: 1, passos: [1, 5], padrao: 20, recolhida: true } }));
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest(".lev-chip-op"); if (!b) return;
@@ -149,7 +158,7 @@ function levPdAbrir() {
   const a = levAmb(); if (!a) return;
   abrirFolha("Pé-direito · " + a.nome, `<label class="rot">Pé-direito do ambiente (cm)</label><div id="lf-roda-pd"></div><input class="campo" id="lf-pd" inputmode="decimal" value="${levFmt(a.pe_direito)}" style="display:none">
     <div class="mini">Parte com forro rebaixado, pé-direito duplo ou sob viga/escada? Crie uma zona: no desenho, ferramenta "Zona", toque os cantos do trecho e feche. Cada zona vira uma cota a medir.</div>
-    ${(a.zonas_pd || []).map((z, i) => `<div class="card lev-card"><b>${esc(z.rotulo || "Zona " + (i + 1))}</b> <input class="campo lev-peq" id="lf-z${i}" inputmode="decimal" placeholder="PD cm" value="${levFmt(z.altura)}"> <input class="campo" id="lf-zr${i}" placeholder="Rótulo (forro, duplo...)" value="${esc(z.rotulo)}"> <button type="button" class="btn peq" data-zx="${i}" style="background:#B3261E;color:#fff;border-color:#B3261E">Excluir</button></div>`).join("") || '<div class="mini">Nenhuma zona.</div>'}`, "Salvar", () => {
+    ${(a.zonas_pd || []).map((z, i) => `<div class="card lev-card"><b>${esc(z.rotulo || "Zona " + (i + 1))}</b> <div id="lf-roda-z${i}"></div><input class="campo lev-peq" id="lf-z${i}" inputmode="decimal" placeholder="PD cm" value="${levFmt(z.altura)}" style="display:none"> <input class="campo" id="lf-zr${i}" placeholder="Rótulo (forro, duplo...)" value="${esc(z.rotulo)}"> <button type="button" class="btn peq" data-zx="${i}" style="background:#B3261E;color:#fff;border-color:#B3261E">Excluir</button></div>`).join("") || '<div class="mini">Nenhuma zona.</div>'}`, "Salvar", () => {
     a.pe_direito = levNum($("#lf-pd").value);
     if (a.pe_direito) delete a.estimadas.pe_direito;
     const zonas = a.zonas_pd || [];
@@ -157,6 +166,7 @@ function levPdAbrir() {
     levTocar();
   });
   levRodaMontar({ k: "pd", roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270 } });
+  (a.zonas_pd || []).forEach((z, i) => levRodaMontar({ k: "z" + i, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270, recolhida: true } }));
   document.querySelectorAll("#folha [data-zx]").forEach((b) => b.addEventListener("click", () => { const z = (a.zonas_pd || [])[+b.dataset.zx]; if (!z || !confirm(`Excluir a zona ${z.rotulo || +b.dataset.zx + 1}?`)) return; fecharFolha(); levExcluirItem(a, "zonas_pd", z.id); }));
 }
 
@@ -167,7 +177,7 @@ function levAngulosAbrir() {
   levForm("Paredes em ângulo · " + a.nome, [
     { html: `<div class="mini">Para cada parede fora de esquadro escolha como medir. Catetos: quanto o chanfro avança em cada parede vizinha a partir do canto (as paredes vizinhas valem até o início do chanfro). Triângulo: a parede anterior, esta e a diagonal entre as pontas das duas. Ângulo: o ângulo interno no canto de início da parede, medido com transferidor/nível.</div>` },
     ...a.paredes.map((p, i) => ({ k: "m" + i, rot: `Parede ${i + 1}: como medir`, v: p.angular ? p.angular.metodo : p.angulo ? "angulo" : "", op: [["", "Reta (normal)"], ["catetos", "Em ângulo: por catetos"], ["triangulo", "Em ângulo: por triângulo"], ["angulo", "Em ângulo: pelo ângulo"]] })),
-    ...a.paredes.map((p, i) => ({ k: "g" + i, rot: `Parede ${i + 1}: ângulo interno no início (qualquer vértice fora de 90°)`, v: p.angulo, num: true })),
+    ...a.paredes.map((p, i) => ({ k: "g" + i, rot: `Parede ${i + 1}: ângulo interno no início (qualquer vértice fora de 90°)`, v: p.angulo, roda: { min: 10, max: 350, passo: 1, passos: [1, 5], padrao: 90, un: "°", recolhida: true } })),
     { html: `<label class="rot"><input type="checkbox" id="lf-diag" ${d.ativo ? "checked" : ""}> Diagonais de conferência do cômodo (medir as duas diagonais para checar o esquadro; só com 4 cantos)</label>` },
   ], "Salvar", (r) => {
     a.paredes.forEach((p, i) => {
@@ -260,9 +270,9 @@ function levEscadaEditar(i) {
     { k: "f", rot: "Tipo", v: e.formato, op: Object.entries(LEV_FORMATOS_ESCADA) },
     { k: "s", rot: "Sentido do giro", v: e.sentido, op: [["direita", "Vira à direita"], ["esquerda", "Vira à esquerda"]] },
     { k: "l", rot: "Largura do lance (cm)", v: e.largura, roda: { min: 40, max: 300, passo: 1, passos: [1, 5], padrao: 90 } }, { k: "h", rot: "Altura total entre pisos (cm)", v: e.altura_total, roda: { min: 100, max: 500, passo: 1, passos: [1, 5], padrao: 270 } },
-    { k: "n", rot: `Número de degraus (vazio = calculado${c.n ? ": " + c.n : ""})`, v: e.n_degraus, num: true },
-    { k: "pi", rot: `Pisada (cm, vazio = ${c.piso ? levFmt(c.piso) : "calculada"})`, v: e.piso, num: true }, { k: "es", rot: `Espelho (cm, vazio = ${c.espelho ? levFmt(c.espelho) : "calculado"})`, v: e.espelho, num: true },
-    { k: "pa", rot: "Patamar (cm, quando houver)", v: e.patamar, num: true },
+    { k: "n", rot: `Número de degraus (vazio = calculado${c.n ? ": " + c.n : ""})`, v: e.n_degraus, roda: { min: 2, max: 60, passo: 1, passos: [1], padrao: 15, un: "", recolhida: true } },
+    { k: "pi", rot: `Pisada (cm, vazio = ${c.piso ? levFmt(c.piso) : "calculada"})`, v: e.piso, roda: { min: 15, max: 60, passo: 0.5, passos: [0.5, 1], padrao: 28, recolhida: true } }, { k: "es", rot: `Espelho (cm, vazio = ${c.espelho ? levFmt(c.espelho) : "calculado"})`, v: e.espelho, roda: { min: 10, max: 30, passo: 0.5, passos: [0.5, 1], padrao: 17, recolhida: true } },
+    { k: "pa", rot: "Patamar (cm, quando houver)", v: e.patamar, roda: { min: 30, max: 400, passo: 1, passos: [1, 5, 10], padrao: 90, recolhida: true } },
     { html: `<label class="rot"><input type="checkbox" id="lf-ind" ${e.individual ? "checked" : ""}> Medidas individuais: um espelho e uma pisada por degrau (a escada nem sempre segue o padrão)</label><div class="mini">${c.avisos.map(esc).join("<br>")}</div>` },
     ...(nova ? [] : [{ html: levBotaoExcluir("Excluir esta escada") }]),
   ], "Salvar", (r) => {
