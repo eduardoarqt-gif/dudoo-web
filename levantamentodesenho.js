@@ -162,16 +162,18 @@ function levDesPintar() {
   levDesPintarDestaque(ctx);
   // cotas das paredes (tocar para digitar)
   ed.rotulos = [];
+  const sugs = levSugestoes(a);
   for (let i = 0; i < n; i++) {
     const s = levDesParedeSeg(i); if (!s) continue;
     const p = a.paredes[i], ang = p.angular, pend = ang && ang.metodo === "catetos" ? !(ang.a && ang.b) : !p.medida;
     const mx = (s[0][0] + s[1][0]) / 2, my = (s[0][1] + s[1][1]) / 2, dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l = Math.hypot(dx, dy) || 1, off = (esp / 2 + 18) / ed.esc;
     let nx = dy / l, ny = -dx / l; if (a.fechado && levGeo(a).orient < 0) { nx = -nx; ny = -ny; }
     const [tx, ty] = levDesTela(mx + nx * off * (a.fechado ? 1 : 1), my + ny * off), v = a.fechado ? levVetores(a)[i].c : l, est = (a.estimadas || {})["parede:" + i] ? "~" : "";
-    const txt = pend ? `${i + 1}?` : `${i + 1} · ${est}${levFmt(v)}`;                       // número da parede na planta (o mesmo da lista de pendências)
-    ctx.font = "600 13px Jost, sans-serif"; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
-    ctx.fillStyle = pend ? "#B3261E" : est ? "#C27A00" : "#1B1B1B"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(tx - w / 2, ty - 11, w, 22, 6) : ctx.rect(tx - w / 2, ty - 11, w, 22); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.fillText(txt, tx, ty + 4); ed.rotulos.push({ i, x: tx, y: ty, w });
+    const sug = pend && sugs[i], calc = !pend && a.calculadas && a.calculadas["parede:" + i];
+    const txt = sug ? `${i + 1} · ${levFmt(sug.valor)}?` : pend ? `${i + 1}?` : `${i + 1} · ${est}${levFmt(v)}`;                       // número da parede na planta (o mesmo da lista de pendências)
+    ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
+    ctx.fillStyle = sug ? "#E4E2DC" : pend ? "#B3261E" : est ? "#C27A00" : "#1B1B1B"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(tx - w / 2, ty - 11, w, 22, 6) : ctx.rect(tx - w / 2, ty - 11, w, 22); ctx.fill();
+    ctx.fillStyle = sug ? "#6B6B6B" : "#fff"; ctx.fillText(txt, tx, ty + 4); ed.rotulos.push({ i, x: tx, y: ty, w, sug: !!sug });
     if (ed.livre || p.angulo || ang) { const g = a.fechado ? levTrechoAngulo(a, i) : null; if (g) { ctx.fillStyle = "#555"; ctx.font = "11px Jost, sans-serif"; ctx.fillText(`${levFmt(g)}°`, tx, ty + 22); } }
   }
   levDesPintarDivisorias(ctx);
@@ -343,6 +345,7 @@ function levDesToque(cx, cy) {
   if (ed.tool === "apagar") { levDesApagarParede(w, raio * 1.4); return; }
   { const pn = levDesPinoEm(w); if (pn) { levPinoEditar(a, pn.id); return; } }
   if (rot && rot.div) { levDivisoriaEditar(rot.div); return; }
+  if (rot && rot.sug) { levSugAceitar(["parede:" + rot.i]); return; }                 // tocar na sugestão esmaecida ("4 · 312?") confirma
   if ((ed.tool === "canto" && a.fechado) || ed.tool === "mover") { const dv = levDivEm(w, raio * 0.7); if (dv) { levDivisoriaEditar(dv.id); return; } }
   if (rot && ed.tool !== "canto") { levDesCota(rot.i); return; }
   if (rot && ed.tool === "canto" && a.fechado) { levDesCota(rot.i); return; }
@@ -763,7 +766,8 @@ function levDesPainel() {
   const falta = levPendentes(ed.amb); p.style.display = ed.painel ? "" : "none";
   if (!ed.painel) return;
   p.innerHTML = `<div class="levd-p-topo"><b>${falta.length ? "Faltam " + falta.length : "Tudo medido"}</b><button class="btn o peq" data-levd="painel">Fechar</button></div>
-    ${falta.map((c) => { const alvo = levDesAlvoDaCota(c.id); return `<div class="levd-p-item${alvo && levDesMesmoAlvo(alvo, ed.destaque) ? " levd-p-sel" : ""}" data-levd="${alvo ? "destacar" : "digitar"}" data-cota="${esc(c.id)}"><span>${esc(c.rotulo)}</span>${alvo ? `<button class="btn peq" data-levd="digitar" data-cota="${esc(c.id)}">Digitar</button>` : ""}</div>`; }).join("") || '<div class="mini">Nada pendente.</div>'}`;
+    ${Object.keys(levSugestoes(ed.amb)).length ? `<button class="btn o peq" data-levd="sugtodas">Aceitar sugestões (${Object.keys(levSugestoes(ed.amb)).length})</button>` : ""}${levSugAvisos(ed.amb).map((t) => `<div class="mini" style="color:#B3261E">${esc(t)}</div>`).join("")}
+    ${falta.map((c) => { const alvo = levDesAlvoDaCota(c.id); return `<div class="levd-p-item${alvo && levDesMesmoAlvo(alvo, ed.destaque) ? " levd-p-sel" : ""}" data-levd="${alvo ? "destacar" : "digitar"}" data-cota="${esc(c.id)}"><span>${esc(c.rotulo)}${(() => { const sg = /^parede:\d+$/.test(c.id) ? levSugestoes(ed.amb)[+c.id.split(":")[1]] : null; return sg ? ` <i class="levd-sug">· sugestão ${levFmt(sg.valor)}?</i>` : ""; })()}</span>${alvo ? `<button class="btn peq" data-levd="digitar" data-cota="${esc(c.id)}">Digitar</button>` : ""}</div>`; }).join("") || '<div class="mini">Nada pendente.</div>'}`;
 }
 
 // ------------------------------------------------------------------ ações da barra
@@ -821,6 +825,7 @@ document.addEventListener("click", (e) => {
     case "sopencil": ed.dd.definirSoPencil(!ed.dd.soPencil); break;
     case "espessura": ed.ajuda = "espessura"; levDesFerramentas(); levDesEspessura(); break;
     case "digitar": levDigitar(b.dataset.cota); break;
+    case "sugtodas": levSugAceitar(null); break;
     case "destacar": levDesDestacar(levDesAlvoDaCota(b.dataset.cota)); break;
     case "mais": { const r = document.getElementById("levd-cv").getBoundingClientRect(); levDesZoom(1.25, r.left + r.width / 2, r.top + r.height / 2); break; }
     case "menos": { const r = document.getElementById("levd-cv").getBoundingClientRect(); levDesZoom(0.8, r.left + r.width / 2, r.top + r.height / 2); break; }

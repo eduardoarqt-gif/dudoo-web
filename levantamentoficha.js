@@ -93,6 +93,7 @@ function levAplicarCota(a, id, v) {
   else if (t === "escada") { const e = a.escadas.find((q) => q.id === x); if (y === "largura") e.largura = v; else if (y === "altura") e.altura_total = v; }
   else if (t === "vao") { const o = a.vaos.find((q) => q.id === x); if (y === "distancia") { o.distancia = v; o.centralizado = false; } }
   if (a.estimadas) delete a.estimadas[id];
+  if (a.calculadas) delete a.calculadas[id];
 }
 function levDigitar(id) {
   const a = levAmb(); if (!a) return;
@@ -493,6 +494,8 @@ function levExtra(acao, el) {
   const a = levAmb();
   switch (acao) {
     case "digitar": levDigitar(el.dataset.cota); break;
+    case "sugaceitar": levSugAceitar([el.dataset.cota]); break;
+    case "sugtodas": levSugAceitar(null); break;
     case "ficha": levFichaAbrir(); break;
     case "vista": levVistaAbrir(); break;
     case "pdireito": levPdAbrir(); break;

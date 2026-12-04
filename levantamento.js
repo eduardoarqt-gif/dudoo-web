@@ -150,9 +150,45 @@ function levPendentes(amb) {
   }));
   return f;
 }
+// ------------------------------------------------------------------ sugestão de cotas pelo fechamento do contorno (04/12/2026)
+// Com o contorno fechado e só 1 parede sem medida (ou 2 não paralelas), o valor que falta sai do fechamento do polígono (soma dos vetores = 0), com a direção de cada parede vinda do croqui.
+// Só sugere quando é seguro: nenhuma parede em ângulo; com 1 parede livre o desvio lateral do fechamento tem de ser pequeno (croqui ortogonal); valor >= 5 cm. NUNCA preenche sozinho: aparece
+// esmaecido ("4 · 312?") até a pessoa aceitar (tocar nele ou "Aceitar sugestões"); aceito vira medida normal marcada em `amb.calculadas`. Devolve { [indiceDaParede]: { valor, croqui, destoa } }.
+function levSugestoes(amb) {
+  const r = {}, n = (amb.cantos || []).length;
+  if (amb.modo === "foto" || n < 3 || amb.fechado === false) return r;
+  const u = [], liv = []; let rx = 0, ry = 0;
+  for (let i = 0; i < n; i++) {
+    const p = amb.paredes[i] || {}; if (p.angulo || p.angular) return r;
+    const a = amb.cantos[i], b = amb.cantos[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-9) return r;
+    u.push([dx / L, dy / L, L]);
+    if (p.medida) { rx -= p.medida * dx / L; ry -= p.medida * dy / L; } else liv.push(i);
+  }
+  const por = (i, v) => { const val = Math.round(v); if (!(val >= 5)) return false; r[i] = { valor: val, croqui: Math.round(u[i][2]), destoa: Math.abs(val - u[i][2]) / u[i][2] > 0.1 }; return true; };
+  if (liv.length === 1) { const j = liv[0], s = rx * u[j][0] + ry * u[j][1], perp = Math.abs(rx * u[j][1] - ry * u[j][0]); if (perp <= Math.max(8, 0.08 * Math.abs(s))) por(j, s); }
+  else if (liv.length === 2) {
+    const [j, k] = liv, det = u[j][0] * u[k][1] - u[k][0] * u[j][1]; if (Math.abs(det) < 0.2) return r;
+    const cj = (rx * u[k][1] - u[k][0] * ry) / det, ck = (u[j][0] * ry - u[j][1] * rx) / det;
+    if (cj >= 5 && ck >= 5) { por(j, cj); por(k, ck); }
+  }
+  return r;
+}
+function levSugAceitar(ids) {
+  const a = levAmb(); if (!a) return;
+  const sg = levSugestoes(a), lista = ids || Object.keys(sg).map((i) => "parede:" + i), emDes = typeof ed !== "undefined" && ed.amb && document.getElementById("levd"), antes = emDes ? levDesSnap() : null; let n = 0;
+  lista.forEach((id) => { const i = +id.split(":")[1], s = sg[i]; if (!s) return; levAplicarCota(a, id, s.valor); (a.calculadas = a.calculadas || {})[id] = true; n++; });
+  if (!n) return;
+  levMarcarSujo(); if (emDes) levDesMudou(antes); else levTocar();
+  avisar(`${n} medida(s) aceita(s): calculadas pelo fechamento do contorno.`);
+}
+function levSugAvisos(amb) {
+  const sg = levSugestoes(amb);
+  return Object.keys(sg).filter((i) => sg[i].destoa).map((i) => `Sugestão da parede ${+i + 1} (${levFmt(sg[i].valor)} cm) difere ${Math.round(Math.abs(sg[i].valor - sg[i].croqui) / sg[i].croqui * 100)}% do desenho: confira as outras medidas antes de aceitar.`);
+}
 function levAvisos(amb) {
   const s = [], g = levGeo(amb);
   if (amb.modo === "foto") return s;
+  levSugAvisos(amb).forEach((t) => s.push(t));
   if (g.pontos.length && !g.fecha && !amb.paredes.some((p) => !p.medida)) s.push(`O contorno não fecha: sobram ${levFmt(g.erro)} cm entre a última parede e o 1º canto. Confira as medidas.`);
   const dg = amb.diagonais, p = g.pontos;
   if (dg && dg.ativo && dg.d1 && dg.d2 && p.length === 4) {
@@ -289,7 +325,8 @@ function levTelaAmbiente(el) {
       </div>
       ${levAvisos(a).map((t) => `<div class="card pendente"><div class="p" style="margin:0">${esc(t)}</div></div>`).join("")}
       <h2 class="sec">${falta.length ? "Falta medir · " + falta.length : "Tudo medido"}</h2>
-      ${falta.map((c) => `<div class="card lev-item lev-falta-borda" data-lev="digitar" data-cota="${esc(c.id)}"><div class="p" style="margin:0">${esc(c.rotulo)} <span class="mini">· tocar para digitar</span></div></div>`).join("")}
+      ${Object.keys(levSugestoes(a)).length ? `<button class="btn o peq" data-lev="sugtodas">Aceitar sugestões (${Object.keys(levSugestoes(a)).length})</button>` : ""}
+      ${falta.map((c) => { const sg = c.id.startsWith("parede:") && !c.id.split(":")[2] ? levSugestoes(a)[+c.id.split(":")[1]] : null; return `<div class="card lev-item lev-falta-borda" data-lev="digitar" data-cota="${esc(c.id)}"><div class="p" style="margin:0">${esc(c.rotulo)} <span class="mini">· tocar para digitar</span>${sg ? ` <button class="btn o peq lev-sug" data-lev="sugaceitar" data-cota="${esc(c.id)}">Aceitar ${levFmt(sg.valor)}?</button>` : ""}</div></div>`; }).join("")}
       ${Object.keys(a.estimadas || {}).map((k) => `<div class="card lev-item lev-est-borda"><div class="p" style="margin:0">~ ${esc(levNomeCota(a, k))}: estimada pela foto (margem ~${levFmt(a.estimadas[k].margem_pct)}%). Confira com a trena.</div></div>`).join("")}
       <div class="lev-acoes" style="margin-top:14px"><button class="btn o peq" data-lev="amb-nome">Renomear</button><button class="btn o peq" data-lev="amb-exclui">Excluir ambiente</button></div></div>`;
   levPreviaAmbiente(rasc && lev.local.rasc[a.id] ? levClone(lev.local.rasc[a.id]) : a);
