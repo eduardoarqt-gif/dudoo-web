@@ -288,3 +288,5 @@ body.qd-aberto #abas{display:none}
 .ic-topo:active{background:var(--borda)}
 .nb-ic{position:absolute;top:-5px;right:-5px;margin:0}
 .saudacao{margin-top:14px}
+/* Telas de desenho do levantamento têm fundo claro fixo: com o iPad em modo escuro, o texto dos botões saía claro sobre claro (04/12/2026). Variáveis claras só aqui. */
+#levd,#leve,#levf{--texto:#141412;--texto2:#6F6D68;--borda:#B9B4A8;--bronze:#9C8A6E;--sobre-bronze:#FFFFFF;color:#141412}
