@@ -1,5 +1,5 @@
 // Dudoo Web — service worker: guarda o app (shell) para abrir offline; os dados vêm da rede e caem no cache local do app.
-const VERSAO = "dudoo-web-v80";
+const VERSAO = "dudoo-web-v81";
 const ARQUIVOS = ["./", "index.html", "styles.css", "app.js", "desenho.js", "roda.js", "quadro.js", "revisao.js", "escolhas.js", "medida.js", "levantamento.js", "levantamentoficha.js", "levantamentofoto.js", "levantamentodesenho.js", "esquadria.js", "piscina.js", "demo.js", "mascaras.js", "cronograma.js", "pareamento.js", "notificacoes.js", "mudanca.js", "cronograma.css", "piscina.css", "manifest.webmanifest", "icon.svg", "icon-maskable.svg", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

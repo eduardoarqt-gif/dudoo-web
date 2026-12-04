@@ -199,16 +199,16 @@ function levAngulosAbrir() {
 function levVaoEditar(a, id) {
   const v = a.vaos.find((x) => x.id === id); if (!v) return;
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
-  levForm(`${LEV_VAOS[v.tipo]} · parede P${v.parede + 1}`, [
+  levForm(`Abertura · ${LEV_VAOS[v.tipo]} · parede P${v.parede + 1}`, [
     ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js), no alto da ficha
     { k: "l", rot: "Largura (cm)", v: v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: "Altura (cm)", v: v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
-    { k: "d", rot: "Distância do canto até o vão (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
+    { k: "d", rot: "Distância do canto até a abertura (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
     ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] }] : []),
     ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
     { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
     ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
-    { html: levBotaoExcluir("Excluir este vão") },
+    { html: levBotaoExcluir("Excluir esta abertura") },
   ], "Salvar", (r) => {
     Object.assign(v, { largura: r.l || v.largura, altura: r.h || v.altura, peitoril: r.p ?? v.peitoril, distancia: r.d, ref: r.ref, confirmado: true, obs: r.ob });
     if (porta) { v.dobradica = r.dob; v.abertura = r.ab; }
@@ -219,7 +219,7 @@ function levVaoEditar(a, id) {
   });
   if (typeof esqLigarFicha === "function") esqLigarFicha(a, v);
   const troca = (idSel, a1, a2) => { const s = document.getElementById(idSel); if (s) s.value = s.value === a1 ? a2 : a1; };
-  levLigarExcluir(`Excluir este ${(LEV_VAOS[v.tipo] || "vão").toLowerCase()}?`, () => levExcluirItem(a, "vaos", id));
+  levLigarExcluir(`Excluir esta abertura (${(LEV_VAOS[v.tipo] || "abertura").toLowerCase()})?`, () => levExcluirItem(a, "vaos", id));
   const bAb = document.getElementById("lf-inv-ab"), bDob = document.getElementById("lf-inv-dob");
   if (bAb) bAb.addEventListener("click", () => troca("lf-ab", "dentro", "fora"));
   if (bDob) bDob.addEventListener("click", () => troca("lf-dob", "inicio", "fim"));

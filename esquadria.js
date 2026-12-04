@@ -175,7 +175,7 @@ const ESQ_CSS = `
 function esqAbrir(a, v, medidas, aoFechar) {
   if (!document.getElementById("esq-css")) { const st = document.createElement("style"); st.id = "esq-css"; st.textContent = ESQ_CSS; document.head.appendChild(st); }
   const l = (medidas && medidas.l) || v.largura || 100, h = (medidas && medidas.h) || v.altura || 100, p = medidas && medidas.p != null ? medidas.p : v.peitoril || 0;
-  esq.v = v; esq.aoFechar = aoFechar || null; esq.tool = "sel"; esq.sel = ""; esq.hist = []; esq.fut = []; esq.vz = 1; esq.px = 0; esq.py = 0; esq.ptrs.clear(); esq.arrasto = null; esq.pinch = null; esq.titulo = `${(typeof LEV_VAOS !== "undefined" && LEV_VAOS[v.tipo]) || "Vão"} · parede ${v.parede + 1}`;
+  esq.v = v; esq.aoFechar = aoFechar || null; esq.tool = "sel"; esq.sel = ""; esq.hist = []; esq.fut = []; esq.vz = 1; esq.px = 0; esq.py = 0; esq.ptrs.clear(); esq.arrasto = null; esq.pinch = null; esq.titulo = `${(typeof LEV_VAOS !== "undefined" && LEV_VAOS[v.tipo]) || "Abertura"} · parede ${v.parede + 1}`;
   esq.d = v.desenho && v.desenho.paineis && v.desenho.paineis.length ? esqNormalizar(esqClone(v.desenho)) : esqPadrao(v, l, h, p);
   if (v.desenho && (esq.d.largura !== l || esq.d.altura !== h) && l > 0 && h > 0) esqRedimensionar(esq.d, l, h);       // a ficha manda nas medidas do vão
   esq.d.peitoril = p; esq.d.largura = l; esq.d.altura = h;
@@ -236,7 +236,7 @@ function esqClique(e) {
 }
 function esqFormMedidas() {
   const d = esq.d;
-  levForm("Medidas do vão", [
+  levForm("Medidas da abertura", [
     { k: "l", rot: "Largura (cm)", v: d.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "h", rot: "Altura (cm)", v: d.altura, roda: { min: 10, max: 320, passo: 1, passos: [1, 5, 10], padrao: 100 } },
     { k: "p", rot: "Peitoril: do piso até a base (cm)", v: d.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
   ], "Aplicar", (r) => {
@@ -245,7 +245,7 @@ function esqFormMedidas() {
 }
 function esqFormFormato() {
   const f = esq.d.formato, d = esq.d;
-  abrirFolha("Formato do vão", `<div class="esq-chips" style="display:flex;gap:6px;flex-wrap:wrap">${[["retangular", "Retangular"], ["arco", "Arco no topo"], ["trapezio", "Trapézio (um lado mais baixo)"]].map(([k, n]) => `<button type="button" class="btn ${f.tipo === k ? "" : "o"} peq" data-esqf="${k}">${n}</button>`).join("")}</div><div class="mini" style="margin-top:8px">O arco e o trapézio recortam os painéis; a altura total do vão continua a da ficha.</div>`, "Fechar", () => true);
+  abrirFolha("Formato da abertura", `<div class="esq-chips" style="display:flex;gap:6px;flex-wrap:wrap">${[["retangular", "Retangular"], ["arco", "Arco no topo"], ["trapezio", "Trapézio (um lado mais baixo)"]].map(([k, n]) => `<button type="button" class="btn ${f.tipo === k ? "" : "o"} peq" data-esqf="${k}">${n}</button>`).join("")}</div><div class="mini" style="margin-top:8px">O arco e o trapézio recortam os painéis; a altura total do vão continua a da ficha.</div>`, "Fechar", () => true);
   document.getElementById("folha").addEventListener("click", (e) => {
     const b = e.target.closest("[data-esqf]"); if (!b) return; const k = b.dataset.esqf, antes = esqSnap(); fecharFolha();
     const aplicar = (r) => { d.formato = { tipo: k, flecha: k === "arco" ? esqR(r.f || d.largura / 4) : 0, altura_direita: k === "trapezio" ? esqR(r.f || d.altura / 2) : 0 }; esqMudou(antes); };
