@@ -421,15 +421,16 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
     });
   }
   if (o.extra || o.destaque != null) {
-    ctx.font = "600 11px Jost, sans-serif"; ctx.textAlign = "center";
+    ctx.font = "700 17px Jost, sans-serif"; ctx.textAlign = "center";
     for (let i = 0; i < n; i++) {
       if (!o.extra && i !== o.destaque) continue;                                        // número da parede (o mesmo da lista "Falta medir"), um pouco para fora do contorno
       const sg = seg(i); if (!sg) continue;
       const dx = sg[1][0] - sg[0][0], dy = sg[1][1] - sg[0][1], L = Math.hypot(dx, dy) || 1, cxm = (sg[0][0] + sg[1][0]) / 2, cym = (sg[0][1] + sg[1][1]) / 2;
       const cx = m.reduce((t, p) => t + p[0], 0) / n, cy = m.reduce((t, p) => t + p[1], 0) / n;
       let nx = dy / L, ny = -dx / L; if ((cxm - cx) * nx + (cym - cy) * ny < 0) { nx = -nx; ny = -ny; }
-      const px = cxm * s + ox + nx * (esp / 2 + 11), py = cym * s + oy + ny * (esp / 2 + 11);
-      const foco = i === o.destaque; ctx.fillStyle = foco ? "#D32F2F" : "#fff"; ctx.strokeStyle = foco ? "#D32F2F" : "#555"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 12, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = foco ? "#fff" : "#222"; ctx.fillText("P" + (i + 1), px, py + 4);
+      const tx = "P" + (i + 1), pw = ctx.measureText(tx).width + 16, ph = 28, afast = esp / 2 + 6 + Math.abs(nx) * pw / 2 + Math.abs(ny) * ph / 2;      // pílula ~2x maior, afastada da parede pelo próprio tamanho
+      const px = cxm * s + ox + nx * afast, py = cym * s + oy + ny * afast;
+      const foco = i === o.destaque; ctx.fillStyle = foco ? "#D32F2F" : "#fff"; ctx.strokeStyle = foco ? "#D32F2F" : "#555"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(px - pw / 2, py - ph / 2, pw, ph, 14) : ctx.rect(px - pw / 2, py - ph / 2, pw, ph); ctx.fill(); ctx.stroke(); ctx.fillStyle = foco ? "#fff" : "#222"; ctx.fillText(tx, px, py + 6);
     }
   }
   if (o.fechado || o.rotulo) {
@@ -448,10 +449,21 @@ function levPreviaAmbiente(a, cv, o) {
   const pad = (o.pad || 30) * dpr, w = Math.max(x1 - x0, 50), h = Math.max(y1 - y0, 50), s = Math.min((cv.width - 2 * pad) / w, (cv.height - 2 * pad) / h);
   const ox = (cv.width - (x1 - x0) * s) / 2 - x0 * s, oy = (cv.height - (y1 - y0) * s) / 2 - y0 * s, ctx = cv.getContext("2d");
   ctx.clearRect(0, 0, cv.width, cv.height); ctx.save(); ctx.scale(1, 1);
+  cv._levGeo = { m, s, ox, oy, fechado };                                                   // para tocar na parede da miniatura (Vista da parede)
   levMiniAmbiente(ctx, a, m, s, ox, oy, Object.assign({ fechado, fonte: 16 * dpr }, o));
   ctx.restore();
 }
 function levPavPonto(e) { const r = levPav.cv.getBoundingClientRect(), k = levPav.cv.width / r.width; return [((e.clientX - r.left) * k - levPav.ox) / levPav.escala, ((e.clientY - r.top) * k - levPav.oy) / levPav.escala]; }
+function levParedeNaMini(cv, e, tolPx) {                                            // parede mais perto do toque na miniatura (null se longe de todas)
+  const g = cv && cv._levGeo; if (!g) return null;
+  const r = cv.getBoundingClientRect(), k = cv.width / r.width, px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k, tol = tolPx * k, n = g.m.length; let melhor = null, d0 = tol;
+  for (let i = 0; i < n; i++) {
+    if (!(i < n - 1 || (g.fechado && n > 2))) continue;
+    const a = g.m[i], b = g.m[(i + 1) % n], ax = a[0] * g.s + g.ox, ay = a[1] * g.s + g.oy, bx = b[0] * g.s + g.ox, by = b[1] * g.s + g.oy, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)), d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+    if (d < d0) { d0 = d; melhor = i; }
+  }
+  return melhor;
+}
 function levPertoDoTraco(p, m, tol) {       // desenho aberto de 2 pontos (uma parede só): toque perto do traço seleciona/arrasta
   const [a, b] = m, dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)) <= tol;
