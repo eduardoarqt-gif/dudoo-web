@@ -5,7 +5,7 @@
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
 const VERSAO_WEB = '54';
-const VERSAO_WEB_DATA = '03/12/2026';
+const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
 const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
@@ -336,7 +336,16 @@ function agendaHojeAmanha(dias) {
 function atalhosDeProjetos(d) {
   const ativos = (d.projetos || []).filter((p) => p.estado === "ativo");
   if (!ativos.length) return "";
-  return `<div class="proj-rapidos">${ativos.map((p) => `<button class="proj-rapido" data-ir-projeto="${esc(p.id)}"><b>${esc(p.codigo)}</b><span>${esc(p.nome)}</span></button>`).join("")}</div>`;
+  // Cada projeto com a sua cor (fixa pelo código) e um círculo com as iniciais; o anel mostra o andamento médio das frentes (04/12/2026).
+  const CORES = [["#d9a66b", "#3b2d1c"], ["#7fb8a4", "#1d3530"], ["#8fa7e0", "#222b45"], ["#d98f9c", "#3f2429"], ["#b79be0", "#2f2644"], ["#c9c46f", "#38361b"]];
+  return `<div class="proj-rapidos">${ativos.map((p) => {
+    let h = 0; for (const c of String(p.codigo || p.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const [cor, fundo] = CORES[h % CORES.length];
+    const frentes = p.frentes || [], pct = frentes.length ? Math.round(frentes.reduce((s, f) => s + (Number(f.pct) || 0), 0) / frentes.length) : 0;
+    const nome = String(p.nome || "").replace(/\(.*?\)/g, " ").trim() || String(p.nome || ""), partes = nome.split(/\s+/).filter((w) => w.length > 1 && !/^(e|de|da|do)$/i.test(w));
+    const ini = ((partes[0] || "?")[0] + ((partes[1] || "")[0] || "")).toUpperCase().slice(0, 2) || "?";
+    return `<button class="proj-rapido" data-ir-projeto="${esc(p.id)}" style="--pc:${cor};--pf:${fundo}"><i class="proj-anel" style="--pct:${pct}"><em>${esc(ini)}</em></i><div class="proj-txt"><b>${esc(p.codigo)}</b><span>${esc(p.nome)}</span></div></button>`;
+  }).join("")}</div>`;
 }
 
 function telaHoje() {
@@ -648,7 +657,7 @@ function blocoConexao() {
     <button class="btn" data-acao="parear-codigo">Conectar com código</button>
     <details style="margin-top:12px"><summary class="p" style="margin:0">Usar o link de conexão (método antigo)</summary>
       <div class="p" style="margin:8px 0 6px">Cole o link que o Dudoo copiou (Configurações → Dudoo Web → Copiar link de conexão do iPhone).</div>
-      <textarea class="campo" id="cfg-link" placeholder="https://eduardoarqt-gif.github.io/dudoo-web/#c=..." style="min-height:70px;margin-top:0"></textarea>
+      <textarea class="campo" id="cfg-link" placeholder="https://arq.dudoo.app.br/#c=..." style="min-height:70px;margin-top:0"></textarea>
       <button class="btn o" data-acao="colar-link">Conectar pelo link</button></details>`;
 }
 
