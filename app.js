@@ -4,9 +4,9 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '71';
+const VERSAO_WEB = '72';
 const VERSAO_WEB_DATA = '04/12/2026';
-const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
+const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
 const $ = (s) => document.querySelector(s);
 const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
 const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; /* sem armazenamento: segue em memória */ } };
@@ -22,19 +22,43 @@ const estado = {
 // ---------------------------------------------------------------- dados
 const cfg = () => ler(CHAVE_CFG, { base: "", token: "" });
 
-// Chamada ao serviço do Dudoo (Wix). Com a chave própria do celular (pareamento) manda só `X-Dudoo-Chave`; sem ela, o token do link antigo.
-// Se a chave for recusada (403): pergunta se foi revogada; revogada = apaga a chave deste aparelho e, havendo token do link antigo, repete com ele
-// (senão fica pedindo novo pareamento). Nunca escreve chave/token em log ou aviso.
+// Chamada ao serviço do Dudoo (Wix). Com a chave própria do celular (pareamento) manda SÓ `X-Dudoo-Chave` (nunca cai no token do link antigo: era por aí que um
+// aparelho excluído no computador continuava entrando); sem chave, o token do link antigo. Se a chave for recusada (403): pergunta ao servidor; revogada/desconhecida
+// = o aparelho é DESCONECTADO (apaga credencial, dados, fila e fotos guardados e volta à tela de entrada). Nunca escreve chave/token em log ou aviso.
 async function chamarApi(caminho, opcoes) {
   const c = cfg(), url = `${c.base.replace(/\/$/, "")}/${caminho}`;
-  const montar = (cab) => fetch(url, { ...opcoes, headers: { ...((opcoes && opcoes.headers) || {}), ...cab } });
-  const r = await montar(DudooPareamento.cabecalhos(c));
-  if (r.status !== 403 || !c.chave) return r;
+  const r = await fetch(url, { ...opcoes, headers: { ...((opcoes && opcoes.headers) || {}), ...DudooPareamento.cabecalhos(c) } });
+  if (r.status !== 403 || !c.chave) { if (r.ok && c.chave) gravar(CHAVE_CONFERIDA, { ok: Date.now(), tentativa: Date.now() }); return r; }
   const situacao = await DudooPareamento.situacaoDaChave(c.base, c.chave, fetch);
-  if (situacao === "revogada") {
-    gravar(CHAVE_CFG, { ...c, chave: "", chaveId: "", pareadoEm: "", revogada: true });       // guarda só o aviso (a chave morta é apagada)
-  }
-  return c.token && situacao !== "ativa" ? montar({ "X-Dudoo-Token": c.token }) : r;
+  if (DudooPareamento.deveDesconectar(situacao)) await desconectarAparelho();
+  return r;
+}
+
+// Aparelho sem acesso: some tudo que era do escritório e fica só a base + o aviso (a tela de entrada mostra a mensagem).
+let desconectando = false;
+async function desconectarAparelho() {
+  if (desconectando) return;
+  desconectando = true;
+  try {
+    const base = cfg().base || DudooPareamento.BASE_PADRAO;
+    const { envios } = await DudooPareamento.apagarDadosDoAparelho({ storage: localStorage, indexedDB: window.indexedDB, nomesBancos: ["dudoo_web_escolhas", "dudoo_web_plantas", "dudoo_web_pdfs", "dudoo_lev_fotos"] }, CHAVE_FILA);
+    gravar(CHAVE_CFG, { base, token: "", chave: "", chaveId: "", pareadoEm: "", revogada: true });
+    estado.dados = null; estado.fila = []; estado.projeto = null; estado.liberado = false;
+    estado.erroConexao = DudooPareamento.MENSAGEM_DESCONECTADO + (envios ? ` ${envios} envio(s) que ainda não tinham saído deste aparelho foram descartados.` : "");
+    desenhar();
+  } finally { desconectando = false; }
+}
+
+// Confere a chave (chamada leve) ao abrir e ao voltar para o primeiro plano (no máximo 1 por minuto). Sem rede não mexe em nada: vale o prazo de 24 h dos dados guardados.
+async function conferirAparelho(forcar) {
+  const c = cfg();
+  if (estado.demo || !c.chave) return;
+  const antes = ler(CHAVE_CONFERIDA, {});
+  if (!forcar && !DudooPareamento.precisaConferir(antes.tentativa, Date.now())) return;
+  gravar(CHAVE_CONFERIDA, { ...antes, tentativa: Date.now() });
+  const situacao = await DudooPareamento.situacaoDaChave(c.base, c.chave, fetch);
+  if (situacao === "ativa") gravar(CHAVE_CONFERIDA, { ok: Date.now(), tentativa: Date.now() });
+  else if (DudooPareamento.deveDesconectar(situacao)) await desconectarAparelho();
 }
 
 // Garante a estrutura nova do financeiro (por mês) mesmo com foto antiga/demonstração.
@@ -68,7 +92,7 @@ async function carregar(forcar) {
   estado.demo = false;
   try {
     const r = await chamarApi("dudoo_web_snapshot", {});
-    if (!r.ok) throw new Error(r.status === 403 ? (cfg().revogada ? "Este celular foi desconectado do Dudoo. Faça um novo pareamento com o código." : "Chave de acesso não aceita pelo Wix. Faça um novo pareamento com o código.") : `Erro ${r.status} do serviço.`);
+    if (!r.ok) throw new Error(r.status === 403 ? (cfg().revogada ? DudooPareamento.MENSAGEM_DESCONECTADO : "Acesso recusado pelo serviço. Se continuar, digite um novo código de pareamento.") : `Erro ${r.status} do serviço.`);
     const j = await r.json();
     if (j.vazio || !j.hoje) throw new Error("O Dudoo ainda não publicou os dados. Abra o Dudoo no computador.");
     estado.dados = normalizarFinanceiro(j);
@@ -79,8 +103,11 @@ async function carregar(forcar) {
     estado.ultimaAtualizacao = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   } catch (e) {
     estado.erroConexao = String(e.message || e);
-    const cache = ler(CHAVE_DADOS, null);
-    estado.dados = cache ? normalizarFinanceiro(cache) : null;      // com conexão configurada, nunca cair em dados de exemplo
+    const cache = cfg().revogada ? null : ler(CHAVE_DADOS, null);
+    // Dados guardados só aparecem se a chave foi conferida há menos de 24 h (sem rede, o aparelho excluído não pode ficar vendo os dados para sempre).
+    const valem = !cfg().chave || DudooPareamento.dadosGuardadosValem((ler(CHAVE_CONFERIDA, {}) || {}).ok, Date.now());
+    if (cache && !valem) estado.erroConexao = "Sem conexão há mais de 24 horas. Conecte o celular à internet para confirmar este aparelho e ver os dados.";
+    estado.dados = cache && valem ? normalizarFinanceiro(cache) : null;      // com conexão configurada, nunca cair em dados de exemplo
     if (forcar) avisar(estado.erroConexao);
   }
 }
@@ -234,7 +261,7 @@ async function liberarFinanceiro() {
   const ok = (await desbloquear()) || (await pedirPin());
   if (ok) { estado.liberado = true; estado.liberadoEm = Date.now(); desenhar(); } else { avisar("Não foi possível liberar o Financeiro."); }
 }
-document.addEventListener("visibilitychange", () => { if (document.hidden) estado.liberado = false; });
+document.addEventListener("visibilitychange", () => { if (document.hidden) estado.liberado = false; else conferirAparelho(false).catch(() => {}); });
 
 // ---------------------------------------------------------------- telas
 const ABAS = [["hoje", "Hoje"], ["projetos", "Projetos"], ["ideias", "Marketing"], ["financeiro", "Financeiro"], ["ferramentas", "Ferramentas"]];
@@ -753,12 +780,13 @@ function telaMais() {
 function semConexao() { return !DudooPareamento.temCredencial(cfg()); }
 
 function telaEntrada() {
-  return `<div class="bloqueio"><h1>Dudoo Arq</h1><div class="mini">Aplicativo particular. Para entrar neste aparelho, digite o código de pareamento.</div>
+  const aviso = cfg().revogada ? `<div class="card pendente" style="margin-top:14px"><div class="p" style="margin:0">${esc(estado.erroConexao || DudooPareamento.MENSAGEM_DESCONECTADO)}</div></div>` : "";
+  return `<div class="bloqueio"><h1>Dudoo Arq</h1><div class="mini">Aplicativo particular. Para entrar neste aparelho, digite o código de pareamento.</div>${aviso}
     <div class="card" style="margin-top:18px;text-align:left">${blocoConexao()}</div></div>`;
 }
 
 function telaSemDados() {
-  if (semConexao()) return telaEntrada();
+  if (semConexao() || cfg().revogada) return telaEntrada();
   return `<div class="bloqueio"><h1>Sem dados ainda</h1><div class="mini">${esc(estado.erroConexao || "Conecte o app ao Dudoo.")}</div>
     <button class="btn" data-acao="atualizar">Tentar de novo</button>
     <div class="card" style="margin-top:18px;text-align:left">${blocoConexao()}</div></div>`;
@@ -1427,7 +1455,8 @@ document.addEventListener("click", async (e) => {
       try {
         const c = cfg();
         const nova = await DudooPareamento.trocarCodigo(c.base || DudooPareamento.BASE_PADRAO, campo ? campo.value : "", (($("#cfg-nome-aparelho") || {}).value || "").trim() || DudooPareamento.nomeSugerido(navigator.userAgent, navigator.maxTouchPoints), fetch, DudooPareamento.descreverAparelho(navigator.userAgent, navigator.maxTouchPoints));
-        gravar(CHAVE_CFG, { base: c.base || DudooPareamento.BASE_PADRAO, token: c.token || "", chave: nova.chave, chaveId: nova.chaveId, pareadoEm: nova.criadoEm || new Date().toISOString(), revogada: false });
+        gravar(CHAVE_CONFERIDA, { ok: Date.now(), tentativa: Date.now() });
+        gravar(CHAVE_CFG, { base: c.base || DudooPareamento.BASE_PADRAO, token: "", chave: nova.chave, chaveId: nova.chaveId, pareadoEm: nova.criadoEm || new Date().toISOString(), revogada: false });
         if (campo) campo.value = "";
         await carregar(true); await enviarFila(); desenhar(); avisar(estado.erroConexao || "Celular pareado com o Dudoo.");
       } catch (erro) { avisar(String(erro.message || erro)); }
@@ -1546,6 +1575,7 @@ function garantirRevisaoJs() {
   DudooPush.situacao().then((s) => { estado.pushSit = s; if (estado.dados) desenhar(); }).catch(() => {});
   await carregar(false);
   desenhar();
+  conferirAparelho(true).catch(() => {});
   enviarFila();
   if ("serviceWorker" in navigator) {
     // Versão nova (27/11/2026): procura ao abrir e ao voltar pro app e recarrega sozinho; com uma janela aberta, espera a próxima vez.
