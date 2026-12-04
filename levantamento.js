@@ -99,6 +99,15 @@ function levIntervalo(vao, comp) {
   const ini = vao.centralizado || vao.distancia == null ? (comp - l) / 2 : vao.ref === "fim" ? comp - vao.distancia - l : vao.distancia;
   return [ini, ini + l];
 }
+// Situação do desenho do ambiente na lista (04/12/2026): sem desenho · em andamento (cantos marcados ou rascunho aberto, contorno ainda aberto) · fechado (paredes fechadas, faltam medidas) · cotado (fechado e sem nada pendente).
+function levEstadoAmb(a) {
+  if (a.modo === "foto") return levPendentes(a).length ? { k: "and", rotulo: "foto: cotando" } : { k: "cot", rotulo: "foto cotada" };
+  const rasc = lev.local && lev.local.rasc && lev.local.rasc[a.id], fonte = rasc || a, n = (fonte.cantos || []).length;
+  if (!n) return { k: "sem", rotulo: "sem desenho" };
+  const fechado = n >= 3 && fonte.fechado !== false;
+  if (!fechado) return { k: "and", rotulo: "em andamento" };
+  return levPendentes(fonte).length ? { k: "fec", rotulo: "fechado" } : { k: "cot", rotulo: "cotado ✓" };
+}
 function levPendentes(amb) {
   const f = [];
   if (amb.modo === "foto") {
@@ -133,6 +142,7 @@ function levPendentes(amb) {
     if (!e.altura_total) f.push({ id: `escada:${e.id}:altura`, rotulo: "Escada: altura entre pisos" });
     if (e.individual) (e.degraus_ind || []).forEach((d, k) => { if (!d.espelho) f.push({ id: `escada:${e.id}:degrau:${k + 1}:espelho`, rotulo: `Escada, degrau ${k + 1}: espelho` }); if (!d.piso) f.push({ id: `escada:${e.id}:degrau:${k + 1}:piso`, rotulo: `Escada, degrau ${k + 1}: pisada` }); });
   });
+  (amb.divisorias || []).forEach((d, k) => { if (!d.medida) f.push({ id: "div:" + d.id, rotulo: `Divisória D${k + 1}` }); });
   (amb.zonas_pd || []).forEach((z) => { if (!z.altura) f.push({ id: "zona:" + z.id, rotulo: `Pé-direito da zona ${z.rotulo || "sem nome"}` }); });
   amb.paredes.forEach((p, i) => (p.pontos || []).forEach((t) => {
     if (t.x == null) f.push({ id: `ponto:${t.id}:x`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede ${i + 1}: distância do canto` });
@@ -249,7 +259,8 @@ function levTelaPavimento(el) {
       <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button></div>
       ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
         <div class="p">${a.modo === "foto" ? "Foto do croqui" : levGeo(a).pontos.length ? `${levGeo(a).area} m²` : "sem desenho ainda"}</div></div>
-        <span class="lev-chip ${levCor(levPendentes(a).length)}">${levPendentes(a).length ? "faltam " + levPendentes(a).length : "ok"}</span></div>
+        <span class="lev-estado"><span class="lev-chip lev-st-${levEstadoAmb(a).k}">${levEstadoAmb(a).rotulo}</span>
+        <span class="lev-chip ${levCor(levPendentes(a).length)}">${levPendentes(a).length ? "faltam " + levPendentes(a).length : "ok"}</span></span></div>
         <div class="lev-acoes">
         <button class="btn o peq" data-lev="amb-sobe" data-id="${a.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="amb-desce" data-id="${a.id}" ${i === pav.ambientes.length - 1 ? "disabled" : ""}>↓</button></div></div>`).join("")
         || '<div class="vazio">Nenhum ambiente neste pavimento.</div>'}
@@ -264,6 +275,7 @@ function levTelaAmbiente(el) {
   el.innerHTML = `${levTopo(a.nome, "pav", `<span class="lev-chip ${levCor(falta.length)}">${falta.length ? "faltam " + falta.length : "ok"}</span>`)}
     <div class="lev-corpo"><div class="seg lev-seg"><button class="${a.modo === "desenho" ? "on" : ""}" data-lev="modo" data-modo="desenho">Desenhar no iPad</button><button class="${a.modo === "foto" ? "on" : ""}" data-lev="modo" data-modo="foto">Foto do croqui</button></div>
       <div class="mini">${a.modo === "foto" ? "Tire ou escolha a foto do croqui feito à mão e trace cada cota sobre ela." : "Toque nos cantos das paredes; o Dudoo cria a lista de cotas para você preencher."}</div>
+      ${a.modo !== "foto" && (a.cantos || []).length >= 2 ? '<canvas id="lev-previa" class="lev-previa" data-lev="editar" aria-label="Prévia do croqui: toque para abrir o desenho"></canvas>' : ""}
       <button class="btn" data-lev="editar">${rasc ? "Continuar de onde parou" : a.modo === "foto" ? "Abrir a foto e as cotas" : g.pontos.length ? "Abrir o desenho" : "Começar o desenho"}</button>
       ${converte ? '<button class="btn o" data-lev="converter">Converter as paredes medidas em desenho</button>' : ""}
       <div class="lev-grade">
@@ -279,6 +291,7 @@ function levTelaAmbiente(el) {
       ${falta.map((c) => `<div class="card lev-item lev-falta-borda" data-lev="digitar" data-cota="${esc(c.id)}"><div class="p" style="margin:0">${esc(c.rotulo)} <span class="mini">· tocar para digitar</span></div></div>`).join("")}
       ${Object.keys(a.estimadas || {}).map((k) => `<div class="card lev-item lev-est-borda"><div class="p" style="margin:0">~ ${esc(levNomeCota(a, k))}: estimada pela foto (margem ~${levFmt(a.estimadas[k].margem_pct)}%). Confira com a trena.</div></div>`).join("")}
       <div class="lev-acoes" style="margin-top:14px"><button class="btn o peq" data-lev="amb-nome">Renomear</button><button class="btn o peq" data-lev="amb-exclui">Excluir ambiente</button></div></div>`;
+  levPreviaAmbiente(rasc && lev.local.rasc[a.id] ? levClone(lev.local.rasc[a.id]) : a);
 }
 
 // ------------------------------------------------------------------ página do pavimento: ambientes no lugar, arrastar e encaixar
@@ -316,13 +329,64 @@ function levPavDesenhar() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   levPav.pav.ambientes.forEach((a) => {
     const m = levMundo(a); if (m.length < 3) return;
-    const sel = a.id === levPav.sel;
-    ctx.beginPath(); m.forEach(([x, y], i) => (i ? ctx.lineTo(x * s + levPav.ox, y * s + levPav.oy) : ctx.moveTo(x * s + levPav.ox, y * s + levPav.oy))); ctx.closePath();
-    ctx.fillStyle = sel ? "rgba(156,138,110,.35)" : "rgba(156,138,110,.18)"; ctx.fill();
-    ctx.lineWidth = Math.max(2, levEsp(a) * s); ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.stroke();
-    const cx = m.reduce((t, p) => t + p[0], 0) / m.length, cy = m.reduce((t, p) => t + p[1], 0) / m.length;
-    ctx.fillStyle = "#222"; ctx.font = `600 ${Math.max(14, 34 * s)}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(a.nome, cx * s + levPav.ox, cy * s + levPav.oy);
+    levMiniAmbiente(ctx, a, m, s, levPav.ox, levPav.oy, { fechado: true, sel: a.id === levPav.sel });
   });
+}
+// UM desenhista de ambiente para a planta do pavimento e para a prévia da tela do ambiente (04/12/2026): contorno com quinas em esquadro (miter) e pontas retas, nome no meio.
+// `m` = pontos em cm; `o.extra` liga vãos, pinos e o número de cada parede (prévia do croqui em andamento); `o.fechado` fecha o contorno e pinta o piso.
+function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
+  const X = (p) => p[0] * s + ox, Y = (p) => p[1] * s + oy, n = m.length;
+  ctx.save();
+  ctx.beginPath(); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); if (o.fechado) ctx.closePath();
+  if (o.fechado) { ctx.fillStyle = o.sel ? "rgba(156,138,110,.35)" : "rgba(156,138,110,.18)"; ctx.fill(); }
+  const esp = Math.max(2, levEsp(a) * s);
+  ctx.lineWidth = esp; ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.miterLimit = 4; ctx.stroke();
+  const seg = (i) => (i < n - 1 || (o.fechado && n > 2) ? [m[i], m[(i + 1) % n]] : null);
+  if (o.destaque != null && seg(o.destaque)) { const sg = seg(o.destaque); ctx.lineWidth = esp + 2; ctx.strokeStyle = "#D32F2F"; ctx.beginPath(); ctx.moveTo(X(sg[0]), Y(sg[0])); ctx.lineTo(X(sg[1]), Y(sg[1])); ctx.stroke(); }      // parede em foco (Vista da parede)
+  if (o.extra) {
+    (a.vaos || []).forEach((v) => {
+      const sg = seg(v.parede); if (!sg) return;
+      const L = Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) || 1, ux = (sg[1][0] - sg[0][0]) / L, uy = (sg[1][1] - sg[0][1]) / L, [ini, fim] = levIntervalo(v, L);
+      const p0 = [sg[0][0] + ux * ini, sg[0][1] + uy * ini], p1 = [sg[0][0] + ux * fim, sg[0][1] + uy * fim];
+      ctx.lineWidth = esp + 2; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(X(p0), Y(p0)); ctx.lineTo(X(p1), Y(p1)); ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.beginPath(); ctx.moveTo(X(p0), Y(p0)); ctx.lineTo(X(p1), Y(p1)); ctx.stroke();
+    });
+    (a.pinos || []).forEach((q) => {
+      let p = [q.x, q.y];
+      if (q.parede != null) { const sg = seg(q.parede); if (!sg) return; const L = Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) || 1, d = Math.max(0, Math.min(L, q.x || 0)); p = [sg[0][0] + (sg[1][0] - sg[0][0]) / L * d, sg[0][1] + (sg[1][1] - sg[0][1]) / L * d]; }
+      ctx.fillStyle = "#6B4FA0"; ctx.beginPath(); ctx.arc(X(p), Y(p), 8, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "600 10px Jost, sans-serif"; ctx.textAlign = "center"; ctx.fillText(q.numero, X(p), Y(p) + 3.5);
+    });
+  }
+  if (o.extra || o.destaque != null) {
+    ctx.font = "600 11px Jost, sans-serif"; ctx.textAlign = "center";
+    for (let i = 0; i < n; i++) {
+      if (!o.extra && i !== o.destaque) continue;                                        // número da parede (o mesmo da lista "Falta medir"), um pouco para fora do contorno
+      const sg = seg(i); if (!sg) continue;
+      const dx = sg[1][0] - sg[0][0], dy = sg[1][1] - sg[0][1], L = Math.hypot(dx, dy) || 1, cxm = (sg[0][0] + sg[1][0]) / 2, cym = (sg[0][1] + sg[1][1]) / 2;
+      const cx = m.reduce((t, p) => t + p[0], 0) / n, cy = m.reduce((t, p) => t + p[1], 0) / n;
+      let nx = dy / L, ny = -dx / L; if ((cxm - cx) * nx + (cym - cy) * ny < 0) { nx = -nx; ny = -ny; }
+      const px = cxm * s + ox + nx * (esp / 2 + 11), py = cym * s + oy + ny * (esp / 2 + 11);
+      const foco = i === o.destaque; ctx.fillStyle = foco ? "#D32F2F" : "#fff"; ctx.strokeStyle = foco ? "#D32F2F" : "#555"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = foco ? "#fff" : "#222"; ctx.fillText(i + 1, px, py + 4);
+    }
+  }
+  if (o.fechado) {
+    const cx = m.reduce((t, p) => t + p[0], 0) / n, cy = m.reduce((t, p) => t + p[1], 0) / n;
+    ctx.fillStyle = "#222"; ctx.font = `600 ${o.fonte || Math.max(14, 34 * s)}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(a.nome, cx * s + ox, cy * s + oy);
+  }
+  ctx.restore();
+}
+// Prévia do croqui em andamento na tela do ambiente: um ambiente só, enquadrado e centralizado; tocar abre o desenho. Sem desenho ainda: não aparece.
+function levPreviaAmbiente(a, cv, o) {
+  cv = cv || document.getElementById("lev-previa"); if (!cv) return; o = o || { extra: true };
+  const g = levGeo(a), fechado = !!a.fechado && g.pontos.length >= 3, m = fechado ? g.pontos : (a.cantos || []);
+  if (m.length < 2) { cv.style.display = "none"; return; }
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; cv.width = Math.max(100, Math.round(r.width * dpr)); cv.height = Math.max(100, Math.round(r.height * dpr));
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; m.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+  const pad = (o.pad || 30) * dpr, w = Math.max(x1 - x0, 50), h = Math.max(y1 - y0, 50), s = Math.min((cv.width - 2 * pad) / w, (cv.height - 2 * pad) / h);
+  const ox = (cv.width - (x1 - x0) * s) / 2 - x0 * s, oy = (cv.height - (y1 - y0) * s) / 2 - y0 * s, ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height); ctx.save(); ctx.scale(1, 1);
+  levMiniAmbiente(ctx, a, m, s, ox, oy, Object.assign({ fechado, fonte: 16 * dpr }, o));
+  ctx.restore();
 }
 function levPavPonto(e) { const r = levPav.cv.getBoundingClientRect(), k = levPav.cv.width / r.width; return [((e.clientX - r.left) * k - levPav.ox) / levPav.escala, ((e.clientY - r.top) * k - levPav.oy) / levPav.escala]; }
 function levDentro(p, poly) { let d = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) d = !d; } return d; }

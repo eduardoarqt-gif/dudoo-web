@@ -16,9 +16,9 @@ const LEV_FICHA = [
 ];
 const LEV_ESCADA_REGRAS = { espelhoMin: 15, espelhoIdeal: 17, espelhoMax: 18, pisoMin: 25, blondelMin: 63, blondelMax: 64, larguraMin: 80 };
 const LEV_FORMATOS_ESCADA = { reta: "Reta", l_patamar: "Em L com patamar", l_leque: "Em L com leque", u_patamar: "Em U com patamar", u_leque: "Em U com leque", curva: "Curva (helicoidal)" };
-const levAmb = () => (lev.amb ? (levAchar(lev.amb) || {}).amb : null);
+const levAmb = () => ((typeof ed !== "undefined" && ed.amb && document.getElementById("levd")) ? ed.amb : lev.amb ? (levAchar(lev.amb) || {}).amb : null);      // com o desenho aberto, o ambiente é o RASCUNHO dele
 // ------------------------------------------------------------------ excluir item (vão, pino, escada, zona): botão vermelho + confirmação curta; entra no desfazer do desenho e no rascunho
-const levBotaoExcluir = (rot) => `<button type="button" class="btn peq" id="lf-excluir" style="background:#B3261E;color:#fff;border-color:#B3261E;margin-top:12px">${rot}</button>`;
+const levBotaoExcluir = (rot) => `<button type="button" class="btn peq" id="lf-excluir" style="background:#B3261E;color:#fff;border-color:#B3261E;margin-top:12px;width:100%">${rot}</button>`;
 function levLigarExcluir(pergunta, fazer) {
   const b = document.getElementById("lf-excluir"); if (!b) return;
   b.addEventListener("click", () => { if (!confirm(pergunta)) return; fecharFolha(); fazer(); });
@@ -33,7 +33,7 @@ async function levFotoApagarLocal(fid) {                             // foto de 
   lev.local.fotosPend = (lev.local.fotosPend || []).filter((m) => m.id !== fid); levGravar();
   try { const db = await levFotosDb(); const t = db.transaction("f", "readwrite"); t.objectStore("f").delete(fid); t.objectStore("f").delete("pend:" + fid); } catch (e) { /* sem IndexedDB: nada a limpar */ }
 }
-const levTocar = () => { levMarcarSujo(); if (lev.tela === "amb") levDesenhar(); };
+const levTocar = () => { levMarcarSujo(); if (lev.tela === "amb") levDesenhar(); if (typeof ed !== "undefined" && ed.amb && document.getElementById("levd") && typeof levDesGuardar === "function") { levDesGuardar(); levDesRedesenhar(); } };
 
 // ------------------------------------------------------------------ pequeno formulário na folha
 function levForm(titulo, campos, rotulo, aoSalvar) {
@@ -41,21 +41,35 @@ function levForm(titulo, campos, rotulo, aoSalvar) {
     if (c.html) return c.html;
     const id = "lf-" + c.k;
     if (c.op) return `<label class="rot">${esc(c.rot)}</label><select class="campo" id="${id}">${c.op.map(([v, t]) => `<option value="${esc(v)}" ${String(c.v ?? "") === String(v) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+    if (c.roda) return `<label class="rot">${esc(c.rot)}</label><div id="lf-roda-${c.k}"></div><input class="campo" id="${id}" inputmode="decimal" value="${esc(levFmt(c.v))}" autocomplete="off" style="display:none">`;   // seletor em roda (núcleo DudooRoda); tocar no valor central troca pelo campo de digitar
     if (c.area) return `<label class="rot">${esc(c.rot)}</label><textarea class="campo" id="${id}" rows="3">${esc(c.v ?? "")}</textarea>`;
     return `<label class="rot">${esc(c.rot)}</label><input class="campo" id="${id}" ${c.num ? 'inputmode="decimal"' : ""} value="${esc(c.num ? levFmt(c.v) : c.v ?? "")}" autocomplete="off">`;
   }).join("");
   abrirFolha(titulo, html, rotulo || "Salvar", () => {
     const v = {};
-    campos.forEach((c) => { if (c.html) return; const el = $("#lf-" + c.k); v[c.k] = el ? (c.num ? levNum(el.value) : el.value.trim()) : null; });
+    campos.forEach((c) => { if (c.html) return; const el = $("#lf-" + c.k); v[c.k] = el ? ((c.num || c.roda) ? levNum(el.value) : el.value.trim()) : null; });
     return aoSalvar(v);
   });
+  campos.forEach((c) => { if (c.roda) levRodaMontar(c); });
 }
+// Roda de números curtos (espessura, largura/altura de vão, pé-direito, folhas): o valor vai para o mesmo campo `lf-<k>` que o formulário já lê; digitar o valor exato continua possível.
+function levRodaMontar(c) {
+  const campo = document.getElementById("lf-" + c.k), el = document.getElementById("lf-roda-" + c.k); if (!campo || !el) return;
+  if (typeof DudooRoda === "undefined") { campo.style.display = ""; el.style.display = "none"; return; }
+  const ini = levNum(campo.value), r = c.roda;
+  const roda = DudooRoda.criar(el, { min: r.min, max: r.max, passo: r.passo, unidade: r.un || "cm", valor: ini ?? r.padrao ?? r.min, aoMudar: (v) => { campo.value = levFmt(v); },
+    aoDigitar: () => { el.style.display = "none"; campo.style.display = ""; campo.focus(); if (campo.select) campo.select(); } });
+  el._roda = roda;
+  campo.addEventListener("blur", () => { const v = levNum(campo.value); if (v != null && v >= r.min && v <= r.max) { roda.definir(v); campo.style.display = "none"; el.style.display = ""; } });
+}
+function levRodaDefinir(k, v) { const el = document.getElementById("lf-roda-" + k), campo = document.getElementById("lf-" + k); if (campo) campo.value = levFmt(v); if (el && el._roda) { el._roda.definir(v); } }
 
 // ------------------------------------------------------------------ digitar uma cota pendente (e marcá-la como medida de trena)
 function levNomeCota(a, id) {
   const m = { geral_x: "Geral na horizontal", geral_y: "Geral na vertical", pe_direito: "Pé-direito" }[id];
   if (m) return m;
   const p = id.match(/^parede:(\d+)/);
+  if (id.startsWith("div:")) return `Divisória D${((a.divisorias || []).findIndex((q) => "div:" + q.id === id)) + 1}`;
   return p ? `Parede ${+p[1] + 1}` : id;
 }
 function levAplicarCota(a, id, v) {
@@ -64,6 +78,7 @@ function levAplicarCota(a, id, v) {
   else if (t === "diagonal") a.diagonais["d" + x] = v;
   else if (t === "parede") { const p = a.paredes[+x]; if (!y) p.medida = v; else if (y === "diagonal") p.angular.d = v; else p.angular[y] = v; }
   else if (t === "zona") a.zonas_pd.find((q) => q.id === x).altura = v;
+  else if (t === "div") a.divisorias.find((q) => q.id === x).medida = v;
   else if (t === "ponto") { for (const p of a.paredes) { const q = (p.pontos || []).find((k) => k.id === x); if (q) { q[y === "x" ? "x" : "altura"] = v; break; } } }
   else if (t === "foto") a.foto.cotas.find((q) => q.id === x).medida = v;
   else if (t === "escada") { const e = a.escadas.find((q) => q.id === x); if (y === "largura") e.largura = v; else if (y === "altura") e.altura_total = v; }
@@ -75,8 +90,8 @@ function levDigitar(id) {
   const t = id.split(":");
   if (t[0] === "vao" && t[2] === "medidas") return levVaoEditar(a, t[1]);
   const rotulo = levPendentes(a).find((c) => c.id === id);
-  const podeEstimar = !/^(vao|ponto:[^:]+:x)/.test(id) && !id.endsWith("diagonal");
-  levForm("Digitar a medida (cm)", [{ k: "v", rot: rotulo ? rotulo.rotulo : levNomeCota(a, id), num: true }, ...(podeEstimar ? [{ html: '<button type="button" class="btn o peq" id="lf-est2">Estimar pela foto (não consigo alcançar)</button>' }] : [])], "Salvar", (r) => {
+  const podeEstimar = !/^(vao|div:|ponto:[^:]+:x)/.test(id) && !id.endsWith("diagonal");
+  levForm("Digitar a medida (cm)", [{ k: "v", rot: rotulo ? rotulo.rotulo : levNomeCota(a, id), ...(id === "pe_direito" ? { v: a.pe_direito, roda: { min: 200, max: 500, passo: 1, padrao: 270 } } : { num: true }) }, ...(podeEstimar ? [{ html: '<button type="button" class="btn o peq" id="lf-est2">Estimar pela foto (não consigo alcançar)</button>' }] : [])], "Salvar", (r) => {
     if (r.v == null) { avisar("Digite a medida em cm."); return false; }
     if (t[0] === "escada" && t[2] === "degrau") a.escadas.find((q) => q.id === t[1]).degraus_ind[+t[3] - 1][t[4]] = r.v; else levAplicarCota(a, id, r.v);
     levTocar();
@@ -161,11 +176,11 @@ function levVaoEditar(a, id) {
   const v = a.vaos.find((x) => x.id === id); if (!v) return;
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
   levForm(`${LEV_VAOS[v.tipo]} · parede ${v.parede + 1}`, [
-    { k: "l", rot: "Largura (cm)", v: v.largura, num: true }, { k: "h", rot: "Altura (cm)", v: v.altura, num: true }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, num: true },
+    { k: "l", rot: "Largura (cm)", v: v.largura, roda: { min: 10, max: 400, passo: 1, padrao: 90 } }, { k: "h", rot: "Altura (cm)", v: v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, num: true },
     { k: "d", rot: "Distância do canto até o vão (cm)", v: v.distancia, num: true },
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
     ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] }] : []),
-    ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, num: true }] : []),
+    ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
     { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
     ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
     { html: levBotaoExcluir("Excluir este vão") },
@@ -310,12 +325,12 @@ function levPinosAbrir() {
 
 // ------------------------------------------------------------------ vista (elevação) da parede, com pontos existentes
 const LEV_PONTOS_ORDEM = ["TB", "TM", "TL", "IS", "AF", "AQ", "EG", "GS", "EVH", "QD", "OUT"];
-const levVista = { aberto: false, parede: 0, tipo: "TB", escala: 1, ox: 0, oy: 0, modo: "ponto" };
+const levVista = { aberto: false, parede: 0, tipo: "TB", escala: 1, ox: 0, oy: 0, modo: "ponto", z: 1, dx: 0, dy: 0, base: null };      // z/dx/dy: zoom (1x a 6x) e deslocamento da pinça sobre o enquadramento base
 function levVistaAbrir() {
   const a = levAmb(); if (!a || a.cantos.length < 3) return;
   let el = document.getElementById("levv");
   if (!el) { el = document.createElement("div"); el.id = "levv"; document.body.appendChild(el); }
-  levVista.aberto = true; levVistaDesenhar();
+  levVista.aberto = true; levVista.z = 1; levVista.dx = 0; levVista.dy = 0; levVistaDesenhar();
 }
 function levVistaFechar() { const el = document.getElementById("levv"); if (el) el.remove(); levVista.aberto = false; levTocar(); }
 function levVistaDesenhar() {
@@ -323,15 +338,19 @@ function levVistaDesenhar() {
   const i = levVista.parede, falta = levPendentes(a).filter((c) => c.id.startsWith("ponto:") && (a.paredes[i].pontos || []).some((t) => c.id.includes(t.id))).length;
   el.innerHTML = `<div class="lev-topo"><button class="btn o peq" data-levv="sair">‹ Voltar</button><b>${esc(a.nome)} · parede ${i + 1}</b><span class="lev-chip ${falta ? "lev-falta" : "lev-ok"}">${falta ? "faltam " + falta : "ok"}</span></div>
     <div class="lev-vista-barra">${a.paredes.map((_, k) => `<button class="btn ${k === i ? "" : "o"} peq" data-levv="parede" data-k="${k}">${k + 1}</button>`).join("")}</div>
-    <div class="lev-vista-barra">${LEV_PONTOS_ORDEM.map((s) => `<button class="btn ${levVista.modo === "ponto" && levVista.tipo === s ? "" : "o"} peq" data-levv="tipo" data-s="${s}" title="${LEV_SIGLAS[s]}">${s}</button>`).join("")}<button class="btn ${levVista.modo === "pino" ? "" : "o"} peq" data-levv="pino">Pino</button></div>
+    <div class="lev-vista-barra">${LEV_PONTOS_ORDEM.map((s) => `<button class="btn ${levVista.modo === "ponto" && levVista.tipo === s ? "" : "o"} peq" data-levv="tipo" data-s="${s}" title="${LEV_SIGLAS[s]}">${s}</button>`).join("")}<button class="btn ${levVista.modo === "pino" ? "" : "o"} peq" data-levv="pino">Pino</button><button class="btn o peq" data-levv="enquadra" aria-label="Voltar ao enquadramento" title="Voltar ao enquadramento">⤢</button></div>
     <div class="lev-quadro lev-vista"><canvas id="levv-cv"></canvas></div>
-    <div class="mini">${levVista.modo === "pino" ? "Toque na parede para criar um pino de detalhe." : `Toque na parede para marcar: ${LEV_SIGLAS[levVista.tipo]}. Depois toque no ponto e digite a distância do canto e a altura do piso (ficam vermelhos até digitar).`}</div>`;
+    <div class="mini">${levVista.modo === "pino" ? "Toque na parede para criar um pino de detalhe." : `Toque na parede para marcar: ${LEV_SIGLAS[levVista.tipo]}. Depois toque no ponto e digite a distância do canto e a altura do piso (ficam vermelhos até digitar).`}</div>
+    <canvas id="levv-mini" class="lev-vmini" aria-label="Planta do ambiente com a parede ${i + 1} em vermelho"></canvas>`;
   const cv = document.getElementById("levv-cv"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   cv.width = Math.max(200, Math.round(r.width * dpr)); cv.height = Math.max(200, Math.round(r.height * dpr));
   const comp = levVetores(a)[i].c, pd = a.pe_direito || LEV_PE_DIREITO, margem = 70 * dpr;
   levVista.escala = Math.min((cv.width - 2 * margem) / comp, (cv.height - 2 * margem) / pd); levVista.ox = (cv.width - comp * levVista.escala) / 2; levVista.oy = (cv.height - pd * levVista.escala) / 2;
+  levVista.base = { escala: levVista.escala, ox: levVista.ox, oy: levVista.oy };
+  levVista.escala = levVista.base.escala * levVista.z; levVista.ox = levVista.base.ox + levVista.dx; levVista.oy = levVista.base.oy + levVista.dy;
   levVistaPintar(cv, a, i, comp, pd, dpr);
-  cv.onpointerdown = (e) => levVistaToque(e, cv, a, i, comp, pd);
+  levPreviaAmbiente(a, document.getElementById("levv-mini"), { destaque: i, pad: 22 });          // miniatura da planta: o mesmo desenhista do pavimento, parede em foco em vermelho
+  levVistaLigar(cv, a, i, comp, pd);
 }
 function levVistaPintar(cv, a, i, comp, pd, dpr) {
   const ctx = cv.getContext("2d"), s = levVista.escala, X = (x) => levVista.ox + x * s, Y = (y) => levVista.oy + y * s;
@@ -353,6 +372,72 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
   });
   (a.pinos || []).filter((q) => q.parede === i).forEach((q) => { const px = X(q.x), py = Y(pd - (q.altura || 0)); ctx.fillStyle = "#6B4FA0"; ctx.beginPath(); ctx.arc(px, py, 10 * dpr, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(q.numero, px, py + 4 * dpr); });
 }
+// Arrastar ponto na vista da parede (04/12/2026): tocar numa área vazia cria o ponto e ele já pode ser arrastado; arrastar um ponto existente o move. Durante o arrasto aparecem as cotas
+// (distância do canto de início e altura do piso, ao vivo) com linhas-guia até a borda esquerda e o piso; ao soltar grava x e altura (cm inteiros, ímã em alturas padrão) e o ponto fica medido.
+// Toque curto (sem arrastar) continua abrindo a ficha para o ajuste fino. Dedo e Pencil: pointer events, touch-action none (a página não rola em cima da vista).
+const LEV_ALTURAS_IMA = [30, 110, 120, 210];
+function levVistaLigar(cv, a, i, comp, pd) {
+  cv.style.touchAction = "none"; let g = null, pinca = null; const ptrs = new Map();
+  const pos = (e) => { const r = cv.getBoundingClientRect(), k = cv.width / r.width, s = levVista.escala; return [((e.clientX - r.left) * k - levVista.ox) / s, ((e.clientY - r.top) * k - levVista.oy) / s]; };
+  const alvo = (t) => [t.x != null ? t.x : t.gx ?? comp / 2, t.altura != null ? t.altura : t.gy != null ? t.gy : 100];
+  const centro = () => { const [p, q] = [...ptrs.values()], r = cv.getBoundingClientRect(), k = cv.width / r.width; return { d: Math.hypot(p.x - q.x, p.y - q.y) || 1, mx: ((p.x + q.x) / 2 - r.left) * k, my: ((p.y + q.y) / 2 - r.top) * k }; };
+  cv.onpointerdown = (e) => {
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 2) {                                              // dois dedos: pinça move e amplia a vista (mesma conta do desenho do ambiente); cancela o que um dedo começou
+      if (g) { if (g.novo && !g.moveu) { a.paredes[i].pontos = a.paredes[i].pontos.filter((q) => q !== g.t); levMarcarSujo(); } g = null; levVistaRepintar(null); }
+      const c = centro(); pinca = { d: c.d, z: levVista.z, mx: c.mx, my: c.my }; return;
+    }
+    if (ptrs.size > 2 || pinca) return;
+    const [x, y] = pos(e), dpr = window.devicePixelRatio || 1, raio = 24 * dpr / levVista.escala;
+    let t = (a.paredes[i].pontos || []).find((q) => { const [qx, qa] = alvo(q); return Math.hypot(qx - x, (pd - qa) - y) < raio; }), novo = false;
+    if (!t) {
+      const pin = (a.pinos || []).find((q) => q.parede === i && Math.hypot(q.x - x, pd - (q.altura || 0) - y) < raio);
+      if (pin || levVista.modo === "pino" || x < 0 || x > comp || y < 0 || y > pd) { levVistaToque(e, cv, a, i, comp, pd); return; }
+      t = { id: "t" + levId(), sigla: levVista.tipo, x: null, altura: null, obs: "", gx: Math.round(x), gy: Math.round(pd - y) }; novo = true;
+      a.paredes[i].pontos = a.paredes[i].pontos || []; a.paredes[i].pontos.push(t); levMarcarSujo();
+    }
+    try { cv.setPointerCapture(e.pointerId); } catch (x2) { /* ponteiro já solto */ }
+    e.preventDefault();
+    const [tx, ta] = alvo(t); g = { t, novo, x0: e.clientX, y0: e.clientY, dx: tx - x, dy: ta - (pd - y), moveu: false, id: e.pointerId };
+    levVistaRepintar(g);
+  };
+  cv.onpointermove = (e) => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinca && ptrs.size === 2) {
+      const c = centro(), base = levVista.base, nz = Math.max(1, Math.min(6, pinca.z * c.d / pinca.d)), ns = base.escala * nz, s = levVista.escala;
+      const ox0 = levVista.ox + (c.mx - pinca.mx), oy0 = levVista.oy + (c.my - pinca.my); pinca.mx = c.mx; pinca.my = c.my;
+      levVista.ox = c.mx - (c.mx - ox0) / s * ns; levVista.oy = c.my - (c.my - oy0) / s * ns; levVista.escala = ns;
+      levVista.z = nz; levVista.dx = levVista.ox - base.ox; levVista.dy = levVista.oy - base.oy; levVistaRepintar(null); return;
+    }
+    if (!g || e.pointerId !== g.id) return;
+    if (!g.moveu && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 5) return;
+    g.moveu = true; const [x, y] = pos(e);
+    let alt = Math.round(pd - y + g.dy); const ima = LEV_ALTURAS_IMA.find((h) => Math.abs(h - alt) <= 3); if (ima != null) alt = ima;
+    g.t.x = Math.max(0, Math.min(Math.round(comp), Math.round(x + g.dx))); g.t.altura = Math.max(0, Math.min(Math.round(pd), alt)); g.t.gx = null; g.t.gy = null;
+    levVistaRepintar(g);
+  };
+  const solta = (e) => {
+    ptrs.delete(e.pointerId); if (pinca) { if (ptrs.size < 2) pinca = null; return; }
+    if (!g || e.pointerId !== g.id) return; const { t, moveu } = g; g = null; try { cv.releasePointerCapture(e.pointerId); } catch (x) { /* já solto */ }
+    levMarcarSujo(); levVistaDesenhar();
+    if (!moveu) levPontoEditar(a, i, t);                                // toque curto: ficha para o ajuste fino
+  };
+  cv.onpointerup = solta; cv.onpointercancel = solta;
+}
+function levVistaRepintar(g) {
+  const a = levAmb(), cv = document.getElementById("levv-cv"); if (!a || !cv) return;
+  const i = levVista.parede, comp = levVetores(a)[i].c, pd = a.pe_direito || LEV_PE_DIREITO, dpr = window.devicePixelRatio || 1;
+  levVistaPintar(cv, a, i, comp, pd, dpr);
+  if (!g || g.t.x == null) return;
+  const ctx = cv.getContext("2d"), s = levVista.escala, X = (x) => levVista.ox + x * s, Y = (y) => levVista.oy + y * s, px = X(g.t.x), py = Y(pd - g.t.altura);
+  ctx.save(); ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.strokeStyle = "#E2572B"; ctx.lineWidth = 1.5 * dpr;
+  ctx.beginPath(); ctx.moveTo(X(0), py); ctx.lineTo(px, py); ctx.moveTo(px, py); ctx.lineTo(px, Y(pd)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = `700 ${13 * dpr}px Jost, sans-serif`; ctx.textAlign = "center";
+  const pill = (txt, cx, cy) => { const w = ctx.measureText(txt).width + 12 * dpr; ctx.fillStyle = "#1F1E1B"; ctx.fillRect(cx - w / 2, cy - 11 * dpr, w, 22 * dpr); ctx.fillStyle = "#fff"; ctx.fillText(txt, cx, cy + 4.5 * dpr); };
+  pill(`${levFmt(g.t.x)} cm do canto`, Math.max(60 * dpr, (X(0) + px) / 2), py - 16 * dpr);
+  pill(`${levFmt(g.t.altura)} cm do piso`, Math.min(cv.width - 60 * dpr, px), (py + Y(pd)) / 2);
+  ctx.restore();
+}
 function levVistaToque(e, cv, a, i, comp, pd) {
   const r = cv.getBoundingClientRect(), k = cv.width / r.width, px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k, s = levVista.escala;
   const x = (px - levVista.ox) / s, y = (py - levVista.oy) / s, dpr = window.devicePixelRatio || 1, raio = 22 * dpr / s;
@@ -370,19 +455,20 @@ function levPontoEditar(a, i, t) {
   levForm(`${LEV_SIGLAS[t.sigla]} · parede ${i + 1}`, [
     { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, num: true }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, num: true },
     { k: "s", rot: "Tipo", v: t.sigla, op: LEV_PONTOS_ORDEM.map((s) => [s, `${s} · ${LEV_SIGLAS[s]}`]) }, { k: "o", rot: "Nota curta", v: t.obs },
-    { html: '<label class="rot"><input type="checkbox" id="lf-apagar"> Excluir este ponto</label>' },
+    { html: levBotaoExcluir("Excluir este ponto") },
   ], "Salvar", (r) => {
-    if ($("#lf-apagar").checked) a.paredes[i].pontos = a.paredes[i].pontos.filter((q) => q.id !== t.id);
-    else { t.x = r.x; t.altura = r.a; t.sigla = r.s; t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null; }
+    t.x = r.x; t.altura = r.a; t.sigla = r.s; t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null;
     levMarcarSujo(); levVistaDesenhar();
   });
+  levLigarExcluir("Excluir este ponto?", () => { a.paredes[i].pontos = a.paredes[i].pontos.filter((q) => q.id !== t.id); levMarcarSujo(); levVistaDesenhar(); });
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("#levv [data-levv]"); if (!b) return;
   e.stopPropagation();
   const acao = b.dataset.levv;
   if (acao === "sair") levVistaFechar();
-  else if (acao === "parede") { levVista.parede = +b.dataset.k; levVistaDesenhar(); }
+  else if (acao === "parede") { levVista.parede = +b.dataset.k; levVista.z = 1; levVista.dx = 0; levVista.dy = 0; levVistaDesenhar(); }
+  else if (acao === "enquadra") { levVista.z = 1; levVista.dx = 0; levVista.dy = 0; levVistaDesenhar(); }
   else if (acao === "tipo") { levVista.tipo = b.dataset.s; levVista.modo = "ponto"; levVistaDesenhar(); }
   else if (acao === "pino") { levVista.modo = "pino"; levVistaDesenhar(); }
 }, true);
