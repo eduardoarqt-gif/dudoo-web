@@ -497,9 +497,9 @@ function levExtra(acao, el) {
     case "sugaceitar": levSugAceitar([el.dataset.cota]); break;
     case "sugtodas": levSugAceitar(null); break;
     case "ficha": levFichaAbrir(); break;
-    case "vista": levVistaAbrir(); break;
+    case "vista": if (!a || a.cantos.length < 3) { avisar("Desenhe o ambiente antes (ao menos 3 cantos) para abrir a vista da parede."); break; } levVistaAbrir(); break;
     case "pdireito": levPdAbrir(); break;
-    case "angulos": levAngulosAbrir(); break;
+    case "angulos": if (!a || a.cantos.length < 3) { avisar("Desenhe o ambiente antes (ao menos 3 cantos) para medir paredes em ângulo."); break; } levAngulosAbrir(); break;
     case "escadas": levEscadasAbrir(); break;
     case "escada-nova": levEscadaEditar(null); break;
     case "escada-edita": levEscadaEditar(+el.dataset.i); break;

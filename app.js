@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '74';
+const VERSAO_WEB = '75';
 const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
 const $ = (s) => document.querySelector(s);
@@ -106,7 +106,7 @@ async function carregar(forcar) {
     const cache = cfg().revogada ? null : ler(CHAVE_DADOS, null);
     // Dados guardados só aparecem se a chave foi conferida há menos de 24 h (sem rede, o aparelho excluído não pode ficar vendo os dados para sempre).
     const valem = !cfg().chave || DudooPareamento.dadosGuardadosValem((ler(CHAVE_CONFERIDA, {}) || {}).ok, Date.now());
-    if (cache && !valem) estado.erroConexao = "Sem conexão há mais de 24 horas. Conecte o celular à internet para confirmar este aparelho e ver os dados.";
+    if (cache && !valem) estado.erroConexao = "Sem conexão há mais de 24 horas. Conecte o aparelho à internet para confirmar este aparelho e ver os dados.";
     estado.dados = cache && valem ? normalizarFinanceiro(cache) : null;      // com conexão configurada, nunca cair em dados de exemplo
     if (forcar) avisar(estado.erroConexao);
   }
@@ -709,8 +709,8 @@ function telaFinanceiro() {
 
 function textoConexao() {
   const c = cfg();
-  if (c.chave) return "Conectado com a chave deste celular" + (c.pareadoEm ? ` (pareado em ${DudooPareamento.dataCompleta(c.pareadoEm)})` : "");
-  return "Celular desconectado do Dudoo: faça um novo pareamento com o código";
+  if (c.chave) return "Conectado com a chave deste aparelho" + (c.pareadoEm ? ` (pareado em ${DudooPareamento.dataCompleta(c.pareadoEm)})` : "");
+  return "Aparelho desconectado do Dudoo: faça um novo pareamento com o código";
 }
 
 function blocoConexao() {
@@ -977,7 +977,7 @@ function abrirMidias(id) {
   if (!m.length) { avisar("Este card não tem mídia pra baixar."); return; }
   let fotos = 0;
   const botoes = m.map((x, n) => `<button class="btn o" data-baixar-midia="${esc(id)}|${n}">${x.v ? "▶ Vídeo" : `Foto ${++fotos}`} · ${esc(x.n)}</button>`).join("");
-  abrirFolha(`Baixar · ${i.titulo}`, `<div class="mini" style="margin:4px 0">Toque pra salvar no celular ou mandar direto pro Instagram.</div>${botoes}`, "Fechar", () => true);
+  abrirFolha(`Baixar · ${i.titulo}`, `<div class="mini" style="margin:4px 0">Toque pra salvar no aparelho ou mandar direto pro Instagram.</div>${botoes}`, "Fechar", () => true);
 }
 
 function acaoIdeia(id, acao) {
@@ -1453,7 +1453,7 @@ document.addEventListener("click", async (e) => {
         gravar(CHAVE_CONFERIDA, { ok: Date.now(), tentativa: Date.now() });
         gravar(CHAVE_CFG, { base: c.base || DudooPareamento.BASE_PADRAO, token: "", chave: nova.chave, chaveId: nova.chaveId, pareadoEm: nova.criadoEm || new Date().toISOString(), revogada: false });
         if (campo) campo.value = "";
-        await carregar(true); await enviarFila(); desenhar(); avisar(estado.erroConexao || "Celular pareado com o Dudoo.");
+        await carregar(true); await enviarFila(); desenhar(); avisar(estado.erroConexao || "Aparelho pareado com o Dudoo.");
       } catch (erro) { avisar(String(erro.message || erro)); }
       finally { botao.disabled = false; }
     } else if (a === "whatsapp-projeto") avisar("Abre o WhatsApp do cliente quando o Dudoo estiver conectado.");

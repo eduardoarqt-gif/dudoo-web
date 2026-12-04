@@ -316,11 +316,11 @@ function levTelaAmbiente(el) {
       ${converte ? '<button class="btn o" data-lev="converter">Converter as paredes medidas em desenho</button>' : ""}
       <div class="lev-grade">
         <button class="btn o peq" data-lev="ficha">Ficha de observações${Object.keys(a.ficha || {}).length ? " ✓" : ""}</button>
-        <button class="btn o peq" data-lev="vista" ${a.cantos.length < 3 ? "disabled" : ""}>Vista da parede</button>
+        <button class="btn o peq ${a.cantos.length < 3 ? "lev-sem-desenho" : ""}" data-lev="vista">Vista da parede</button>
         <button class="btn o peq" data-lev="pdireito">Pé-direito e zonas${(a.zonas_pd || []).length ? " (" + a.zonas_pd.length + ")" : ""}</button>
         <button class="btn o peq" data-lev="escadas">Escadas${(a.escadas || []).length ? " (" + a.escadas.length + ")" : ""}</button>
         <button class="btn o peq" data-lev="pinos">Pinos de detalhe${(a.pinos || []).length ? " (" + a.pinos.length + ")" : ""}</button>
-        <button class="btn o peq" data-lev="angulos" ${a.cantos.length < 3 ? "disabled" : ""}>Paredes em ângulo e diagonais</button>
+        <button class="btn o peq ${a.cantos.length < 3 ? "lev-sem-desenho" : ""}" data-lev="angulos">Paredes em ângulo e diagonais</button>
         ${f.pav.tipo === "externo" ? `<button class="btn o peq" data-lev="piscinas">Piscina${(a.piscinas || []).length ? " (" + a.piscinas.length + ")" : ""}</button>` : ""}
       </div>
       ${levAvisos(a).map((t) => `<div class="card pendente"><div class="p" style="margin:0">${esc(t)}</div></div>`).join("")}
@@ -561,7 +561,7 @@ function levEstrutura(acao, el) {
 document.addEventListener("click", (e) => {
   const abrir = e.target.closest && e.target.closest("[data-acao='levantamento']");
   if (abrir) { e.preventDefault(); e.stopPropagation(); levAbrir(estado.projeto); return; }
-  const el = e.target.closest && e.target.closest("#lev [data-lev]");
+  const el = e.target.closest && e.target.closest("#lev [data-lev], #folha [data-lev]");   // #folha: botões dentro das folhas (escada-nova, escada-edita, pino-edita) ficam fora do #lev
   if (!el) return;
   e.stopPropagation(); levEstrutura(el.dataset.lev, el);
 }, true);

@@ -164,7 +164,7 @@ function medSalvar() {
   comando("medida_foto", { projeto: p.codigo, ambiente, data, hora, medidas, local_id: id, imagem }, null);
   medGuardarNoCelular({ id, projeto: med.projeto, ambiente, data, medidas }, imagem);
   medFechar();
-  avisar("Foto com a medida enviada. Ela fica na lista do projeto, aqui no celular, e entra na pasta de fotos de obra quando o Dudoo do computador abrir.");
+  avisar("Foto com a medida enviada. Ela fica na lista do projeto, aqui no aparelho, e entra na pasta de fotos de obra quando o Dudoo do computador abrir.");
 }
 
 // Lista das fotos com medida feitas neste celular (03/12/2026, Eduardo: "tem como ela ficar listada ali... para eu poder abrir?"): guarda uma cópia
@@ -231,7 +231,7 @@ function medAbrir(projetoId) {
     <div class="med-projeto mini">${esc(p.codigo)} ${esc(p.nome)}</div>
     <input class="campo" id="med-ambiente" autocomplete="off" placeholder="Ambiente (opcional): cozinha, banho suíte…">
     <div id="med-corpo"><div class="med-botoes"><button class="btn" id="med-camera">Tirar foto</button><button class="btn o" id="med-galeria">Escolher da galeria</button></div>
-      <div class="mini">A foto marcada fica na lista do projeto aqui no celular e vai para a pasta de fotos de obra no computador.</div></div>
+      <div class="mini">A foto marcada fica na lista do projeto aqui no aparelho e vai para a pasta de fotos de obra no computador.</div></div>
     <input type="file" id="med-arq-camera" accept="image/*" capture="environment" hidden><input type="file" id="med-arq-galeria" accept="image/*" hidden>`;
   document.body.appendChild(el); document.body.style.overflow = "hidden";
 }

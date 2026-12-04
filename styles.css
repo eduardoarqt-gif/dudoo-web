@@ -287,3 +287,5 @@ body.qd-aberto #abas{display:none}
 .saud-avatar{width:60px;height:60px;border-radius:50%;object-fit:cover;flex:none;background:var(--borda)}
 .saud-ini{display:flex;align-items:center;justify-content:center;background:var(--bronze);color:var(--sobre-bronze,#fff);font-family:'Cormorant Garamond',Georgia,serif;font-size:30px;font-weight:600}
 .saud-texto{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px}
+
+.lev-sem-desenho{opacity:.55}

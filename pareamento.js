@@ -16,13 +16,13 @@ const DudooPareamento = (() => {
   // iPad moderno se apresenta como Mac: o que o entrega é a tela de toque (toques > 1). No iPad/iPhone a versão do Safari é a do iOS.
   const ehIpad = (ua, toques) => /iPad/i.test(ua) || (/Macintosh/.test(ua) && Number(toques || 0) > 1);
 
-  // Nome sugerido no campo "Nome do aparelho" (a pessoa troca): "iPad", "iPhone", "Celular Android", "Celular".
+  // Nome sugerido no campo "Nome do aparelho" (a pessoa troca): "iPad", "iPhone", "Android", "Aparelho".
   const nomeSugerido = (agente, toques) => {
     const ua = String(agente || "");
     if (ehIpad(ua, toques)) return "iPad";
     if (/iPhone/i.test(ua)) return "iPhone";
-    if (/Android/i.test(ua)) return "Celular Android";
-    return "Celular";
+    if (/Android/i.test(ua)) return "Android";
+    return "Aparelho";
   };
   const rotuloDoAparelho = nomeSugerido;   // nome antigo
 
@@ -69,12 +69,12 @@ const DudooPareamento = (() => {
       r = await buscar(`${String(base || BASE_PADRAO).replace(/\/$/, "")}/dudoo_pareamento_trocar`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo),
       });
-    } catch (e) { throw new Error("Sem conexão com o serviço. Confira a internet do celular e tente de novo."); }
+    } catch (e) { throw new Error("Sem conexão com o serviço. Confira a internet do aparelho e tente de novo."); }
     if (!r.ok) throw new Error(mensagemDaTroca(r.status));
     let j = null;
     try { j = await r.json(); } catch (e) { /* resposta sem corpo */ }
     const c = j && j.chave_dispositivo;
-    if (!(c && c.chave)) throw new Error("O serviço não devolveu a chave do celular. Gere outro código e tente de novo.");
+    if (!(c && c.chave)) throw new Error("O serviço não devolveu a chave do aparelho. Gere outro código e tente de novo.");
     const saida = { chave: String(c.chave), chaveId: String(c.chaveId || ""), criadoEm: String(c.criadoEm || "") };
     if (c.app) saida.app = String(c.app);
     if (c.tenant) saida.tenant = String(c.tenant);
