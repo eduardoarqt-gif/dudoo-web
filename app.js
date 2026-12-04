@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '57';
+const VERSAO_WEB = '58';
 const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
@@ -58,8 +58,11 @@ async function carregar(forcar) {
   const c = cfg();
   estado.erroConexao = "";
   if (!DudooPareamento.temCredencial(c)) {
-    estado.demo = true;
-    estado.dados = normalizarFinanceiro(estado.dados || JSON.parse(JSON.stringify(window.DUDOO_DEMO)));
+    // Sem conexão o app NÃO abre (04/12/2026): só a tela de entrada com o código de pareamento. Os dados de exemplo ficam só para teste (?demo=1).
+    if (new URLSearchParams(location.search).get("demo") === "1") {
+      estado.demo = true;
+      estado.dados = normalizarFinanceiro(estado.dados || JSON.parse(JSON.stringify(window.DUDOO_DEMO)));
+    } else { estado.demo = false; estado.dados = null; }
     return;
   }
   estado.demo = false;
@@ -237,6 +240,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) estad
 const ABAS = [["hoje", "Hoje"], ["projetos", "Projetos"], ["ideias", "Marketing"], ["financeiro", "Financeiro"], ["ferramentas", "Ferramentas"]];
 
 function desenharAbas() {
+  if (!estado.dados) { $("#abas").innerHTML = ""; return; }                    // sem conexão/sem dados: nada de menu, só a entrada
   const n = estado.dados ? estado.dados.hoje.precisa.length : 0;
   $("#abas").innerHTML = ABAS.map(([k, nome]) =>
     `<button data-aba="${k}" class="${estado.aba === k ? "on" : ""}"><i></i>${nome}${k === "hoje" && n ? `<span class="n">${n}</span>` : ""}</button>`).join("");
@@ -355,6 +359,21 @@ const ICONES_TOPO = {
   atualizar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.2 5M4 12a8 8 0 0 1 14.2-5"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10"/></svg>',
 };
 
+// Saudação (04/12/2026, igual ao núcleo `saudacao_sol.py`): bom dia só depois do sol nascer, boa tarde às 12:00, boa noite no pôr do sol. Florianópolis (sem GPS).
+function horariosDoSol(dt, lat = -27.5954, lon = -48.548) {
+  const rad = Math.PI / 180, ini = new Date(dt.getFullYear(), 0, 0), n = Math.floor((dt - ini) / 86400000), g = 2 * Math.PI / 365 * (n - 1);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const c = Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl)) - Math.tan(lat * rad) * Math.tan(decl);
+  const h = Math.acos(Math.max(-1, Math.min(1, c))) / rad, base = Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  return [new Date(base + (720 - 4 * (lon + h) - eq) * 60000), new Date(base + (720 - 4 * (lon - h) - eq) * 60000)];
+}
+function saudacaoDoDia(agora) {
+  const [nasce, poe] = horariosDoSol(agora);
+  if (agora < nasce || agora >= poe) return "Boa noite";
+  return agora.getHours() < 12 ? "Bom dia" : "Boa tarde";
+}
+
 function telaHoje() {
   const d = estado.dados, hoje = new Date();
   const dias = d.hoje.agenda.reduce((m, e) => { (m[e.dia] = m[e.dia] || []).push(e); return m; }, {});
@@ -363,7 +382,7 @@ function telaHoje() {
   const hojeIso = isoLocal(hoje), amanhaIso = isoLocal(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1));
   const diasDepois = Object.keys(dias).filter((dia) => dia !== hojeIso && dia !== amanhaIso).sort();      // hoje e amanhã já aparecem no topo
   const data = hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-  const hora = hoje.getHours(), saud = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
+  const saud = saudacaoDoDia(hoje);
   const ativos = d.projetos.filter((p) => p.estado === "ativo").length;
   return `<div class="topo topo-icones"><div class="topo-botoes">
     <button class="ic-topo" data-aba-ir="notas" aria-label="Notas">${ICONES_TOPO.notas}${novasNotas() ? `<span class="nbadge nb-ic">${novasNotas()}</span>` : ""}</button>
@@ -726,7 +745,15 @@ function telaMais() {
     <h2 class="sec">Sobre</h2><div class="card"><div class="p" style="margin:0">Dudoo Web versão ${VERSAO_WEB} · ${VERSAO_WEB_DATA} · Adicione à Tela de Início para abrir como app.</div></div>`;
 }
 
+function semConexao() { return !DudooPareamento.temCredencial(cfg()); }
+
+function telaEntrada() {
+  return `<div class="bloqueio"><h1>Dudoo Arq</h1><div class="mini">Aplicativo particular. Para entrar neste aparelho, digite o código de pareamento.</div>
+    <div class="card" style="margin-top:18px;text-align:left">${blocoConexao()}</div></div>`;
+}
+
 function telaSemDados() {
+  if (semConexao()) return telaEntrada();
   return `<div class="bloqueio"><h1>Sem dados ainda</h1><div class="mini">${esc(estado.erroConexao || "Conecte o app ao Dudoo.")}</div>
     <button class="btn" data-acao="atualizar">Tentar de novo</button>
     <div class="card" style="margin-top:18px;text-align:left">${blocoConexao()}</div></div>`;
