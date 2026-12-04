@@ -300,9 +300,9 @@ function levDesenhar() {
 function levTelaPavimento(el) {
   const pav = lev.doc.pavimentos.find((p) => p.id === lev.pav); if (!pav) { lev.tela = "inicio"; return levDesenhar(); }
   el.innerHTML = `${levTopo(pav.nome, "inicio", `<span class="lev-chip ${levCor(levFaltaDoPav(pav))}">${levFaltaDoPav(pav) ? "faltam " + levFaltaDoPav(pav) : "ok"}</span>`)}
-    <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar.</div>
+    <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar; dois dedos ampliam e movem a área.</div>
       <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
-      <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button></div>
+      <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button><button class="btn o peq" data-lev="pavdesfaz">Desfazer movimento</button></div>
       ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
         <div class="p">${a.modo === "foto" ? "Foto do croqui" : levTextoDesenho(a)}</div></div>
         <span class="lev-estado"><span class="lev-chip lev-st-${levEstadoAmb(a).k}">${levEstadoAmb(a).rotulo}</span>
@@ -343,7 +343,7 @@ function levTelaAmbiente(el) {
 }
 
 // ------------------------------------------------------------------ página do pavimento: ambientes no lugar, arrastar e encaixar
-const levPav = { cv: null, pav: null, arrasto: null, escala: 1, ox: 0, oy: 0, ajustado: false, sel: "" };
+const levPav = { cv: null, pav: null, arrasto: null, escala: 1, ox: 0, oy: 0, ajustado: false, sel: "", ptrs: new Map(), pinca: null, undo: [] };
 
 // Ambiente sem desenho ainda: retângulo reservado (tracejado) para a pessoa poder arrastar e organizar (04/12/2026).
 const levReservado = [[0, 0], [300, 0], [300, 250], [0, 250]];
@@ -361,11 +361,13 @@ function levLimites(pav) {
 }
 function levMontarPavimentoCanvas(pav) {
   const cv = document.getElementById("lev-cv"); if (!cv) return;
-  levPav.cv = cv; levPav.pav = pav; levPav.ajustado = false;
-  if (pav.ambientes.length > 1 && pav.ambientes.every((a) => !a.pos.x && !a.pos.y)) levArrumarEmFila(pav, true);
+  levPav.cv = cv; levPav.pav = pav; levPav.ajustado = false; levPav.ptrs.clear(); levPav.pinca = null; levPav.arrasto = null; levPav.undo = [];
+  if (pav.ambientes.length > 1 && pav.ambientes.every((a) => !a.pos.x && !a.pos.y)) levArrumarEmFila(pav, true); else levPosicionarSoltos(pav);
   levAjustarVista();
+  cv.style.touchAction = "none";
   cv.addEventListener("pointerdown", levPavDown); cv.addEventListener("pointermove", levPavMove);
   cv.addEventListener("pointerup", levPavUp); cv.addEventListener("pointercancel", levPavUp);
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); levPavZoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); levPavDesenhar(); }, { passive: false });
   levPavDesenhar();
 }
 function levFecharPavimentoCanvas() { levPav.cv = null; levPav.arrasto = null; }
@@ -380,7 +382,7 @@ function levPavDesenhar() {
   const cv = levPav.cv; if (!cv) return;
   const ctx = cv.getContext("2d"), s = levPav.escala, esp = lev.doc.espessura_parede;
   ctx.clearRect(0, 0, cv.width, cv.height);
-  levPav.pav.ambientes.forEach((a) => {
+  [...levPav.pav.ambientes].sort((x, y) => (x.id === levPav.sel) - (y.id === levPav.sel)).forEach((a) => {          // o selecionado vai para a frente
     const m = levMundo(a); if (m.length < 2) return;
     if (levSemDesenho(a)) {
       const X = (p) => p[0] * s + levPav.ox, Y = (p) => p[1] * s + levPav.oy;
@@ -469,33 +471,99 @@ function levPertoDoTraco(p, m, tol) {       // desenho aberto de 2 pontos (uma p
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)) <= tol;
 }
 function levDentro(p, poly) { let d = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) d = !d; } return d; }
+const levPavSnap = () => levPav.pav.ambientes.map((a) => ({ id: a.id, x: a.pos.x, y: a.pos.y, giro: a.pos.giro || 0 }));
+function levPavGuardarUndo() { levPav.undo.push(levPavSnap()); if (levPav.undo.length > 30) levPav.undo.shift(); }
+function levPavDesfazer() {
+  const s = levPav.undo.pop(); if (!s) { avisar("Nada para desfazer."); return; }
+  s.forEach((q) => { const a = levPav.pav.ambientes.find((x) => x.id === q.id); if (a) a.pos = { x: q.x, y: q.y, giro: q.giro }; });
+  levMarcarSujo(); levPavDesenhar();
+}
+function levPavCv(e) { const r = levPav.cv.getBoundingClientRect(), k = levPav.cv.width / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; }       // toque em pixels do canvas
+function levPavZoom(f, cx, cy) {
+  const r = levPav.cv.getBoundingClientRect(), k = levPav.cv.width / r.width, px = (cx - r.left) * k, py = (cy - r.top) * k, nova = Math.min(8, Math.max(0.02, levPav.escala * f));
+  levPav.ox = px - ((px - levPav.ox) / levPav.escala) * nova; levPav.oy = py - ((py - levPav.oy) / levPav.escala) * nova; levPav.escala = nova;
+}
+function levPavAcharAmb(p) {                                           // o selecionado (na frente) tem prioridade; depois do último desenhado para o primeiro
+  const lista = [...levPav.pav.ambientes].reverse(); lista.sort((x, y) => (y.id === levPav.sel) - (x.id === levPav.sel));
+  return lista.find((a) => { const m = levMundo(a); return m.length > 2 ? levDentro(p, m) : levPertoDoTraco(p, m, 25 / levPav.escala); });
+}
 function levPavDown(e) {
-  const p = levPavPonto(e), achou = [...levPav.pav.ambientes].reverse().find((a) => { const m = levMundo(a); return m.length > 2 ? levDentro(p, m) : levPertoDoTraco(p, m, 25 / levPav.escala); });
-  levPav.sel = achou ? achou.id : ""; levPav.arrasto = achou ? { id: achou.id, p0: p, x0: achou.pos.x, y0: achou.pos.y } : null;
-  if (levPav.arrasto) levPav.cv.setPointerCapture(e.pointerId);
+  try { levPav.cv.setPointerCapture(e.pointerId); } catch (x) { /* ponteiro já solto */ }
+  const agora = Date.now(); levPav.ptrs.forEach((v, k) => { if (agora - v.t > 3000) levPav.ptrs.delete(k); });
+  const pc = levPavCv(e); levPav.ptrs.set(e.pointerId, { x: pc[0], y: pc[1], t: agora });
+  if (levPav.ptrs.size === 2) {                                         // dois dedos: pinça (zoom) e pan; cancela qualquer arrasto de um dedo
+    const a = levPav.arrasto; if (a && a.tipo === "amb") { const am = levPav.pav.ambientes.find((x) => x.id === a.id); if (am) { am.pos.x = a.x0; am.pos.y = a.y0; } }
+    levPav.arrasto = null; const [p1, p2] = [...levPav.ptrs.values()];
+    levPav.pinca = { d0: Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1, esc0: levPav.escala, ox0: levPav.ox, oy0: levPav.oy, mx0: (p1.x + p2.x) / 2, my0: (p1.y + p2.y) / 2 };
+    levPavDesenhar(); return;
+  }
+  if (levPav.ptrs.size > 2) return;
+  const p = levPavPonto(e), achou = levPavAcharAmb(p);
+  levPav.sel = achou ? achou.id : "";
+  levPav.arrasto = achou ? { tipo: "amb", id: achou.id, p0: p, x0: achou.pos.x, y0: achou.pos.y, c0: pc, mexeu: false, antes: levPavSnap() } : { tipo: "pan", c0: pc, ox0: levPav.ox, oy0: levPav.oy, mexeu: false };
   levPavDesenhar();
 }
 function levPavMove(e) {
+  const reg = levPav.ptrs.get(e.pointerId); if (!reg) return;
+  const pc = levPavCv(e); reg.x = pc[0]; reg.y = pc[1];
+  const pi = levPav.pinca;
+  if (pi && levPav.ptrs.size >= 2) {
+    const [p1, p2] = [...levPav.ptrs.values()], d = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1, mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2, nova = Math.min(8, Math.max(0.02, pi.esc0 * d / pi.d0));
+    levPav.ox = mx - ((pi.mx0 - pi.ox0) / pi.esc0) * nova; levPav.oy = my - ((pi.my0 - pi.oy0) / pi.esc0) * nova; levPav.escala = nova; levPavDesenhar(); return;
+  }
   const a = levPav.arrasto; if (!a) return;
+  if (!a.mexeu && Math.hypot(pc[0] - a.c0[0], pc[1] - a.c0[1]) > (e.pointerType === "mouse" ? 5 : 12) * (levPav.cv.width / levPav.cv.getBoundingClientRect().width)) a.mexeu = true;       // toque curto com folga é toque, não arrasto
+  if (!a.mexeu) return;
+  if (a.tipo === "pan") { levPav.ox = a.ox0 + pc[0] - a.c0[0]; levPav.oy = a.oy0 + pc[1] - a.c0[1]; levPavDesenhar(); return; }
   const amb = levPav.pav.ambientes.find((x) => x.id === a.id), p = levPavPonto(e);
   amb.pos.x = a.x0 + p[0] - a.p0[0]; amb.pos.y = a.y0 + p[1] - a.p0[1];
   levPavDesenhar();
 }
-function levPavUp() {
+function levPavUp(e) {
+  levPav.ptrs.delete(e.pointerId);
+  if (levPav.pinca) { if (levPav.ptrs.size < 2) levPav.pinca = null; levPav.arrasto = null; levPavDesenhar(); return; }
   const a = levPav.arrasto; if (!a) return;
   levPav.arrasto = null;
-  const amb = levPav.pav.ambientes.find((x) => x.id === a.id);
-  if (Math.hypot(amb.pos.x - a.x0, amb.pos.y - a.y0) > 1) { levEncaixar(levPav.pav, amb); levMarcarSujo(); }
+  if (a.tipo === "amb" && a.mexeu) {
+    const amb = levPav.pav.ambientes.find((x) => x.id === a.id);
+    if (e.type === "pointercancel") { amb.pos.x = a.x0; amb.pos.y = a.y0; levPavDesenhar(); return; }
+    levPav.undo.push(a.antes); if (levPav.undo.length > 30) levPav.undo.shift();       // o botão "Desfazer movimento" volta o último
+    levEncaixar(levPav.pav, amb); levMarcarSujo();
+  }
   levPavDesenhar();
 }
-function levArrumarEmFila(pav, silencioso) {
-  let x = 0;
-  pav.ambientes.forEach((a) => {
-    const g = levDesenhoDoAmbiente(a), pts = g.pontos.length < 2 ? levReservado : g.pontos;
-    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-    a.pos = { x: x - Math.min(...xs), y: -Math.min(...ys), giro: 0 }; x += Math.max(...xs) - Math.min(...xs) + lev.doc.espessura_parede * 3;
+// Caixa (cm) de um ambiente numa posição/giro dados, sem mexer nos dados.
+function levCaixaCom(a, pos) {
+  const g = pos.giro || 0, rot = ([x, y]) => (g === 90 ? [-y, x] : g === 180 ? [-x, -y] : g === 270 ? [y, -x] : [x, y]), base = levDesenhoDoAmbiente(a).pontos, pts = (base.length < 2 ? levReservado : base).map(rot);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); return [Math.min(...xs) + pos.x, Math.min(...ys) + pos.y, Math.max(...xs) + pos.x, Math.max(...ys) + pos.y];
+}
+// Empacota ambientes em LINHAS que quebram na largura `wrap` (cm), a partir de (x0, y0): nunca sobrepõe nem sai em fila única.
+function levEmpacotar(lista, x0, y0, wrap, giro0) {
+  const folga = Math.max(40, lev.doc.espessura_parede * 3); let x = x0, y = y0, alt = 0;
+  lista.forEach((a) => {
+    const giro = giro0 ? 0 : (a.pos.giro || 0), c = levCaixaCom(a, { x: 0, y: 0, giro }), w = c[2] - c[0], h = c[3] - c[1];
+    if (x > x0 && x - x0 + w > wrap) { x = x0; y += alt + folga; alt = 0; }
+    a.pos = { x: x - c[0], y: y - c[1], giro }; x += w + folga; alt = Math.max(alt, h);
   });
+}
+function levLargQuebra(lista, giro0) {
+  const cx = lista.map((a) => levCaixaCom(a, { x: 0, y: 0, giro: giro0 ? 0 : (a.pos.giro || 0) })), maxW = Math.max(...cx.map((c) => c[2] - c[0])), area = cx.reduce((s, c) => s + (c[2] - c[0]) * (c[3] - c[1]), 0);
+  const asp = levPav.cv && levPav.cv.height ? levPav.cv.width / levPav.cv.height : 2;
+  return Math.max(maxW, Math.sqrt(area * asp) * 1.15);
+}
+function levArrumarEmFila(pav, silencioso) {
+  if (!silencioso) levPavGuardarUndo();
+  levEmpacotar(pav.ambientes, 0, 0, levLargQuebra(pav.ambientes, true), true);
   if (!silencioso) { levMarcarSujo(); levAjustarVista(); levPavDesenhar(); }
+}
+// Ambiente que ainda não foi posicionado (0,0) e está em cima de outro (ex.: desenho novo sobre o retângulo de outro ambiente): vai para uma área livre embaixo dos demais.
+function levPosicionarSoltos(pav) {
+  const esp = lev.doc.espessura_parede, enc = (A, B) => Math.min(A[2], B[2]) - Math.max(A[0], B[0]) > esp * 2 && Math.min(A[3], B[3]) - Math.max(A[1], B[1]) > esp * 2;
+  const cx = new Map(pav.ambientes.map((a) => [a.id, levCaixaCom(a, a.pos)]));
+  const soltos = pav.ambientes.filter((a) => !a.pos.x && !a.pos.y && pav.ambientes.some((o) => o !== a && enc(cx.get(a.id), cx.get(o.id))));
+  if (!soltos.length) return;
+  const fixos = pav.ambientes.filter((a) => !soltos.includes(a)), b = fixos.length ? fixos.map((a) => cx.get(a.id)).reduce((r, c) => [Math.min(r[0], c[0]), Math.min(r[1], c[1]), Math.max(r[2], c[2]), Math.max(r[3], c[3])]) : [0, 0, 0, -Math.max(40, esp * 3)];
+  levEmpacotar(soltos, b[0], b[3] + Math.max(40, esp * 3), Math.max(levLargQuebra(soltos, false), b[2] - b[0]), false); levMarcarSujo();
 }
 // Encaixe: parede do ambiente arrastado quase paralela e de frente para a de outro, a uma espessura de distância (parede em comum) → cola; as pontas alinham se estiverem perto.
 function levEncaixar(pav, amb) {
@@ -569,8 +637,9 @@ function levEstrutura(acao, el) {
     }
     case "enviar": levEnviar(false); levFotosSoltar(); levDesenhar(); break;
     case "offline": levPrepararOffline().then(() => levDesenhar()); break;
-    case "girar": { const a = levAchar(levPav.sel); if (!a) { avisar("Toque num ambiente primeiro."); break; } a.amb.pos.giro = ((a.amb.pos.giro || 0) + 90) % 360; levEncaixar(a.pav, a.amb); levMarcarSujo(); levPavDesenhar(); break; }
+    case "girar": { const a = levAchar(levPav.sel); if (!a) { avisar("Toque num ambiente primeiro."); break; } levPavGuardarUndo(); a.amb.pos.giro = ((a.amb.pos.giro || 0) + 90) % 360; levEncaixar(a.pav, a.amb); levMarcarSujo(); levPavDesenhar(); break; }
     case "enquadrar": levAjustarVista(); levPavDesenhar(); break;
+    case "pavdesfaz": levPavDesfazer(); break;
     case "arrumar": levArrumarEmFila(levPav.pav); break;
     case "editar": { const a = levAchar(lev.amb).amb; if (a.modo === "foto") levFotoAbrir(a); else levDesAbrir(a); break; }
     case "cron-pausa": if (lev.cron.pausado) levCronRetomar(); else levCronPausar(); levCronMostrar(); if (lev.tela === "inicio") levDesenhar(); break;
