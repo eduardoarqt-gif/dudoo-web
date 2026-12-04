@@ -127,7 +127,7 @@ function levPendentes(amb) {
   }
   const n = amb.cantos.length;
   amb.paredes.forEach((p, i) => {
-    const a = p.angular, nome = `Parede ${i + 1}`;
+    const a = p.angular, nome = `Parede P${i + 1}`;
     if (a && a.metodo === "catetos") {
       if (!a.a) f.push({ id: `parede:${i}:a`, rotulo: `${nome} em ângulo: avanço na parede anterior` });
       if (!a.b) f.push({ id: `parede:${i}:b`, rotulo: `${nome} em ângulo: avanço na parede seguinte` });
@@ -144,8 +144,8 @@ function levPendentes(amb) {
   if (n === 4 && amb.diagonais && amb.diagonais.ativo) [1, 2].forEach((k) => { if (!amb.diagonais["d" + k]) f.push({ id: "diagonal:" + k, rotulo: `Diagonal de conferência ${k}` }); });
   if (!amb.pe_direito) f.push({ id: "pe_direito", rotulo: "Pé-direito" });
   amb.vaos.forEach((v) => {
-    if (!v.confirmado) f.push({ id: `vao:${v.id}:medidas`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${v.parede + 1}: medidas` });
-    if (v.distancia == null && !v.centralizado) f.push({ id: `vao:${v.id}:distancia`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${v.parede + 1}: distância` });
+    if (!v.confirmado) f.push({ id: `vao:${v.id}:medidas`, rotulo: `${LEV_VAOS[v.tipo]} da parede P${v.parede + 1}: medidas` });
+    if (v.distancia == null && !v.centralizado) f.push({ id: `vao:${v.id}:distancia`, rotulo: `${LEV_VAOS[v.tipo]} da parede P${v.parede + 1}: distância` });
   });
   (amb.escadas || []).forEach((e) => {
     if (!e.largura) f.push({ id: `escada:${e.id}:largura`, rotulo: "Escada: largura do lance" });
@@ -155,8 +155,8 @@ function levPendentes(amb) {
   (amb.divisorias || []).forEach((d, k) => { if (!d.medida) f.push({ id: "div:" + d.id, rotulo: `Divisória D${k + 1}` }); });
   (amb.zonas_pd || []).forEach((z) => { if (!z.altura) f.push({ id: "zona:" + z.id, rotulo: `Pé-direito da zona ${z.rotulo || "sem nome"}` }); });
   amb.paredes.forEach((p, i) => (p.pontos || []).forEach((t) => {
-    if (t.x == null) f.push({ id: `ponto:${t.id}:x`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede ${i + 1}: distância do canto` });
-    if (t.altura == null) f.push({ id: `ponto:${t.id}:altura`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede ${i + 1}: altura do piso` });
+    if (t.x == null) f.push({ id: `ponto:${t.id}:x`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede P${i + 1}: distância do canto` });
+    if (t.altura == null) f.push({ id: `ponto:${t.id}:altura`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede P${i + 1}: altura do piso` });
   }));
   return f;
 }
@@ -193,7 +193,7 @@ function levSugAceitar(ids) {
 }
 function levSugAvisos(amb) {
   const sg = levSugestoes(amb);
-  return Object.keys(sg).filter((i) => sg[i].destoa).map((i) => `Sugestão da parede ${+i + 1} (${levFmt(sg[i].valor)} cm) difere ${Math.round(Math.abs(sg[i].valor - sg[i].croqui) / sg[i].croqui * 100)}% do desenho: confira as outras medidas antes de aceitar.`);
+  return Object.keys(sg).filter((i) => sg[i].destoa).map((i) => `Sugestão da parede P${+i + 1} (${levFmt(sg[i].valor)} cm) difere ${Math.round(Math.abs(sg[i].valor - sg[i].croqui) / sg[i].croqui * 100)}% do desenho: confira as outras medidas antes de aceitar.`);
 }
 function levAvisos(amb) {
   const s = [], g = levGeo(amb);
@@ -207,7 +207,7 @@ function levAvisos(amb) {
     else if (Math.abs(dg.d1 - c1) > 3 || Math.abs(dg.d2 - c2) > 3) s.push("As diagonais medidas diferem das calculadas pelas paredes: confira as medidas.");
   }
   const v = g.pontos.length ? levVetores(amb) : [];
-  amb.vaos.forEach((x) => { if (v[x.parede]) { const [a, b] = levIntervalo(x, v[x.parede].c); if (a < -0.5 || b > v[x.parede].c + 0.5) s.push(`${LEV_VAOS[x.tipo]} da parede ${x.parede + 1} passa do comprimento da parede.`); } });
+  amb.vaos.forEach((x) => { if (v[x.parede]) { const [a, b] = levIntervalo(x, v[x.parede].c); if (a < -0.5 || b > v[x.parede].c + 0.5) s.push(`${LEV_VAOS[x.tipo]} da parede P${x.parede + 1} passa do comprimento da parede.`); } });
   return s;
 }
 const levFaltaDoPav = (p) => p.ambientes.reduce((t, a) => t + levPendentes(a).length, 0);
@@ -429,7 +429,7 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
       const cx = m.reduce((t, p) => t + p[0], 0) / n, cy = m.reduce((t, p) => t + p[1], 0) / n;
       let nx = dy / L, ny = -dx / L; if ((cxm - cx) * nx + (cym - cy) * ny < 0) { nx = -nx; ny = -ny; }
       const px = cxm * s + ox + nx * (esp / 2 + 11), py = cym * s + oy + ny * (esp / 2 + 11);
-      const foco = i === o.destaque; ctx.fillStyle = foco ? "#D32F2F" : "#fff"; ctx.strokeStyle = foco ? "#D32F2F" : "#555"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = foco ? "#fff" : "#222"; ctx.fillText(i + 1, px, py + 4);
+      const foco = i === o.destaque; ctx.fillStyle = foco ? "#D32F2F" : "#fff"; ctx.strokeStyle = foco ? "#D32F2F" : "#555"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 12, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = foco ? "#fff" : "#222"; ctx.fillText("P" + (i + 1), px, py + 4);
     }
   }
   if (o.fechado || o.rotulo) {

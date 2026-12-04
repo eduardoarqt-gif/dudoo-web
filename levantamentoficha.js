@@ -90,7 +90,7 @@ function levNomeCota(a, id) {
   if (m) return m;
   const p = id.match(/^parede:(\d+)/);
   if (id.startsWith("div:")) return `Divisória D${((a.divisorias || []).findIndex((q) => "div:" + q.id === id)) + 1}`;
-  return p ? `Parede ${+p[1] + 1}` : id;
+  return p ? `Parede P${+p[1] + 1}` : id;
 }
 function levAplicarCota(a, id, v) {
   const [t, x, y, z] = id.split(":");
@@ -130,8 +130,8 @@ function levFichaAbrir() {
   });
   campos.push({ k: "obs", rot: "Observações gerais (use o ditado do teclado)", v: f.obs, area: true });
   abrirFolha("Ficha · " + a.nome, campos.map((c) => (c.html ? c.html : `<label class="rot">${esc(c.rot)}</label>${c.area ? `<textarea class="campo" id="lf-${c.k}" rows="2">${esc(c.v ?? "")}</textarea>` : c.num ? `<div id="lf-roda-${c.k}"></div><input class="campo" id="lf-${c.k}" inputmode="decimal" value="${esc(c.v ?? "")}" style="display:none">` : `<input class="campo" id="lf-${c.k}" value="${esc(c.v ?? "")}">`}`)).join("")
-    + a.paredes.map((p, i) => `<label class="rot">Parede ${i + 1}: nota curta</label><input class="campo" id="lf-par${i}" value="${esc(p.obs || "")}">`).join("")
-    + a.vaos.map((v, i) => `<label class="rot">${LEV_VAOS[v.tipo]} (parede ${v.parede + 1}): nota curta</label><input class="campo" id="lf-vao${i}" value="${esc(v.obs || "")}">`).join(""), "Salvar", () => {
+    + a.paredes.map((p, i) => `<label class="rot">Parede P${i + 1}: nota curta</label><input class="campo" id="lf-par${i}" value="${esc(p.obs || "")}">`).join("")
+    + a.vaos.map((v, i) => `<label class="rot">${LEV_VAOS[v.tipo]} (parede P${v.parede + 1}): nota curta</label><input class="campo" id="lf-vao${i}" value="${esc(v.obs || "")}">`).join(""), "Salvar", () => {
     const nova = {};
     LEV_FICHA.forEach((c) => {
       let v;
@@ -179,8 +179,8 @@ function levAngulosAbrir() {
   const d = a.diagonais || { ativo: false, d1: null, d2: null };
   levForm("Paredes em ângulo · " + a.nome, [
     { html: `<div class="mini">Para cada parede fora de esquadro escolha como medir. Catetos: quanto o chanfro avança em cada parede vizinha a partir do canto (as paredes vizinhas valem até o início do chanfro). Triângulo: a parede anterior, esta e a diagonal entre as pontas das duas. Ângulo: o ângulo interno no canto de início da parede, medido com transferidor/nível.</div>` },
-    ...a.paredes.map((p, i) => ({ k: "m" + i, rot: `Parede ${i + 1}: como medir`, v: p.angular ? p.angular.metodo : p.angulo ? "angulo" : "", op: [["", "Reta (normal)"], ["catetos", "Em ângulo: por catetos"], ["triangulo", "Em ângulo: por triângulo"], ["angulo", "Em ângulo: pelo ângulo"]] })),
-    ...a.paredes.map((p, i) => ({ k: "g" + i, rot: `Parede ${i + 1}: ângulo interno no início (qualquer vértice fora de 90°)`, v: p.angulo, roda: { min: 10, max: 350, passo: 1, passos: [1, 5], padrao: 90, un: "°", recolhida: true } })),
+    ...a.paredes.map((p, i) => ({ k: "m" + i, rot: `Parede P${i + 1}: como medir`, v: p.angular ? p.angular.metodo : p.angulo ? "angulo" : "", op: [["", "Reta (normal)"], ["catetos", "Em ângulo: por catetos"], ["triangulo", "Em ângulo: por triângulo"], ["angulo", "Em ângulo: pelo ângulo"]] })),
+    ...a.paredes.map((p, i) => ({ k: "g" + i, rot: `Parede P${i + 1}: ângulo interno no início (qualquer vértice fora de 90°)`, v: p.angulo, roda: { min: 10, max: 350, passo: 1, passos: [1, 5], padrao: 90, un: "°", recolhida: true } })),
     { html: `<label class="rot"><input type="checkbox" id="lf-diag" ${d.ativo ? "checked" : ""}> Diagonais de conferência do cômodo (medir as duas diagonais para checar o esquadro; só com 4 cantos)</label>` },
   ], "Salvar", (r) => {
     a.paredes.forEach((p, i) => {
@@ -199,7 +199,7 @@ function levAngulosAbrir() {
 function levVaoEditar(a, id) {
   const v = a.vaos.find((x) => x.id === id); if (!v) return;
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
-  levForm(`${LEV_VAOS[v.tipo]} · parede ${v.parede + 1}`, [
+  levForm(`${LEV_VAOS[v.tipo]} · parede P${v.parede + 1}`, [
     ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js), no alto da ficha
     { k: "l", rot: "Largura (cm)", v: v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: "Altura (cm)", v: v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
     { k: "d", rot: "Distância do canto até o vão (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
@@ -345,7 +345,7 @@ async function levFotoVer(fid) {
 }
 function levPinosAbrir() {
   const a = levAmb(); if (!a) return;
-  abrirFolha("Pinos de detalhe · " + a.nome, `${(a.pinos || []).map((p) => `<div class="card lev-card toque" data-lev="pino-edita" data-id="${p.id}"><b>${p.numero}</b> ${esc(p.titulo || "sem título")} <span class="mini">${p.fotos.length} foto(s)${p.parede != null ? " · parede " + (p.parede + 1) : ""}</span></div>`).join("") || '<div class="mini">Nenhum pino.</div>'}
+  abrirFolha("Pinos de detalhe · " + a.nome, `${(a.pinos || []).map((p) => `<div class="card lev-card toque" data-lev="pino-edita" data-id="${p.id}"><b>${p.numero}</b> ${esc(p.titulo || "sem título")} <span class="mini">${p.fotos.length} foto(s)${p.parede != null ? " · parede P" + (p.parede + 1) : ""}</span></div>`).join("") || '<div class="mini">Nenhum pino.</div>'}
     <div class="mini">Para criar: na tela de desenho, ferramenta Pino, toque o ponto da planta; ou na Vista da parede.</div>`, "Fechar", () => true);
 }
 
@@ -362,12 +362,12 @@ function levVistaFechar() { const el = document.getElementById("levv"); if (el) 
 function levVistaDesenhar() {
   const a = levAmb(), el = document.getElementById("levv"); if (!a || !el) return;
   const i = levVista.parede, falta = levPendentes(a).filter((c) => c.id.startsWith("ponto:") && (a.paredes[i].pontos || []).some((t) => c.id.includes(t.id))).length;
-  el.innerHTML = `<div class="lev-topo"><button class="btn o peq" data-levv="sair">‹ Voltar</button><b>${esc(a.nome)} · parede ${i + 1}</b><span class="lev-chip ${falta ? "lev-falta" : "lev-ok"}">${falta ? "faltam " + falta : "ok"}</span></div>
-    <div class="lev-vista-barra">${a.paredes.map((_, k) => `<button class="btn ${k === i ? "" : "o"} peq" data-levv="parede" data-k="${k}">${k + 1}</button>`).join("")}</div>
+  el.innerHTML = `<div class="lev-topo"><button class="btn o peq" data-levv="sair">‹ Voltar</button><b>${esc(a.nome)} · parede P${i + 1}</b><span class="lev-chip ${falta ? "lev-falta" : "lev-ok"}">${falta ? "faltam " + falta : "ok"}</span></div>
+    <div class="lev-vista-barra">${a.paredes.map((_, k) => `<button class="btn ${k === i ? "" : "o"} peq" data-levv="parede" data-k="${k}">P${k + 1}</button>`).join("")}</div>
     <div class="lev-vista-barra">${LEV_PONTOS_ORDEM.map((s) => `<button class="btn ${levVista.modo === "ponto" && levVista.tipo === s ? "" : "o"} peq" data-levv="tipo" data-s="${s}" title="${LEV_SIGLAS[s]}">${s}</button>`).join("")}<button class="btn ${levVista.modo === "pino" ? "" : "o"} peq" data-levv="pino">Pino</button><button class="btn o peq" data-levv="enquadra" aria-label="Voltar ao enquadramento" title="Voltar ao enquadramento">⤢</button></div>
     <div class="lev-quadro lev-vista"><canvas id="levv-cv"></canvas></div>
     <div class="mini">${levVista.modo === "pino" ? "Toque na parede para criar um pino de detalhe." : `Toque na parede para marcar: ${LEV_SIGLAS[levVista.tipo]}. Depois toque no ponto e digite a distância do canto e a altura do piso (ficam vermelhos até digitar).`}</div>
-    <canvas id="levv-mini" class="lev-vmini" aria-label="Planta do ambiente com a parede ${i + 1} em vermelho"></canvas>`;
+    <canvas id="levv-mini" class="lev-vmini" aria-label="Planta do ambiente com a parede P${i + 1} em vermelho"></canvas>`;
   const cv = document.getElementById("levv-cv"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   cv.width = Math.max(200, Math.round(r.width * dpr)); cv.height = Math.max(200, Math.round(r.height * dpr));
   const comp = levVetores(a)[i].c, pd = a.pe_direito || LEV_PE_DIREITO, margem = 70 * dpr;
@@ -478,7 +478,7 @@ function levVistaToque(e, cv, a, i, comp, pd) {
   a.paredes[i].pontos.push(novo); levMarcarSujo(); levVistaDesenhar(); levPontoEditar(a, i, novo);
 }
 function levPontoEditar(a, i, t) {
-  levForm(`${LEV_SIGLAS[t.sigla]} · parede ${i + 1}`, [
+  levForm(`${LEV_SIGLAS[t.sigla]} · parede P${i + 1}`, [
     { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, roda: { min: 0, max: 400, passo: 1, passos: [1, 5, 10], padrao: 30 } },
     { k: "s", rot: "Tipo", v: t.sigla, op: LEV_PONTOS_ORDEM.map((s) => [s, `${s} · ${LEV_SIGLAS[s]}`]) }, { k: "o", rot: "Nota curta", v: t.obs },
     { html: levBotaoExcluir("Excluir este ponto") },
