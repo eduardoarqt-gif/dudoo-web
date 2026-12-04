@@ -17,6 +17,22 @@ const LEV_FICHA = [
 const LEV_ESCADA_REGRAS = { espelhoMin: 15, espelhoIdeal: 17, espelhoMax: 18, pisoMin: 25, blondelMin: 63, blondelMax: 64, larguraMin: 80 };
 const LEV_FORMATOS_ESCADA = { reta: "Reta", l_patamar: "Em L com patamar", l_leque: "Em L com leque", u_patamar: "Em U com patamar", u_leque: "Em U com leque", curva: "Curva (helicoidal)" };
 const levAmb = () => (lev.amb ? (levAchar(lev.amb) || {}).amb : null);
+// ------------------------------------------------------------------ excluir item (vão, pino, escada, zona): botão vermelho + confirmação curta; entra no desfazer do desenho e no rascunho
+const levBotaoExcluir = (rot) => `<button type="button" class="btn peq" id="lf-excluir" style="background:#B3261E;color:#fff;border-color:#B3261E;margin-top:12px">${rot}</button>`;
+function levLigarExcluir(pergunta, fazer) {
+  const b = document.getElementById("lf-excluir"); if (!b) return;
+  b.addEventListener("click", () => { if (!confirm(pergunta)) return; fecharFolha(); fazer(); });
+}
+function levExcluirItem(a, campo, id) {                              // tira do ambiente do formulário e do rascunho aberto no desenho (se forem objetos diferentes)
+  const draft = (typeof ed !== "undefined" && ed.amb && document.getElementById("levd")) ? ed.amb : null, antes = draft ? levDesSnap() : null;
+  [a, draft].filter(Boolean).forEach((x) => { if (Array.isArray(x[campo])) x[campo] = x[campo].filter((i) => i.id !== id); });
+  if (draft) levDesMudou(antes); else levTocar();
+  levMarcarSujo();
+}
+async function levFotoApagarLocal(fid) {                             // foto de pino excluído: sai da fila de envio (se ainda não foi) e do aparelho
+  lev.local.fotosPend = (lev.local.fotosPend || []).filter((m) => m.id !== fid); levGravar();
+  try { const db = await levFotosDb(); const t = db.transaction("f", "readwrite"); t.objectStore("f").delete(fid); t.objectStore("f").delete("pend:" + fid); } catch (e) { /* sem IndexedDB: nada a limpar */ }
+}
 const levTocar = () => { levMarcarSujo(); if (lev.tela === "amb") levDesenhar(); };
 
 // ------------------------------------------------------------------ pequeno formulário na folha
@@ -152,9 +168,8 @@ function levVaoEditar(a, id) {
     ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, num: true }] : []),
     { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
     ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
-    { html: '<label class="rot"><input type="checkbox" id="lf-apagar"> Excluir este vão</label>' },
+    { html: levBotaoExcluir("Excluir este vão") },
   ], "Salvar", (r) => {
-    if ($("#lf-apagar").checked) { a.vaos = a.vaos.filter((x) => x.id !== id); levTocar(); return; }
     Object.assign(v, { largura: r.l || v.largura, altura: r.h || v.altura, peitoril: r.p ?? v.peitoril, distancia: r.d, ref: r.ref, confirmado: true, obs: r.ob });
     if (porta) { v.dobradica = r.dob; v.abertura = r.ab; }
     if (janela || porta) { v.folhas = r.fo; v.n_folhas = Math.max(1, Math.min(6, Math.round(r.nf || 1))); }
@@ -163,6 +178,7 @@ function levVaoEditar(a, id) {
     levTocar(); if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
   const troca = (idSel, a1, a2) => { const s = document.getElementById(idSel); if (s) s.value = s.value === a1 ? a2 : a1; };
+  levLigarExcluir(`Excluir este ${(LEV_VAOS[v.tipo] || "vão").toLowerCase()}?`, () => levExcluirItem(a, "vaos", id));
   const bAb = document.getElementById("lf-inv-ab"), bDob = document.getElementById("lf-inv-dob");
   if (bAb) bAb.addEventListener("click", () => troca("lf-ab", "dentro", "fora"));
   if (bDob) bDob.addEventListener("click", () => troca("lf-dob", "inicio", "fim"));
@@ -220,9 +236,8 @@ function levEscadaEditar(i) {
     { k: "pi", rot: `Pisada (cm, vazio = ${c.piso ? levFmt(c.piso) : "calculada"})`, v: e.piso, num: true }, { k: "es", rot: `Espelho (cm, vazio = ${c.espelho ? levFmt(c.espelho) : "calculado"})`, v: e.espelho, num: true },
     { k: "pa", rot: "Patamar (cm, quando houver)", v: e.patamar, num: true },
     { html: `<label class="rot"><input type="checkbox" id="lf-ind" ${e.individual ? "checked" : ""}> Medidas individuais: um espelho e uma pisada por degrau (a escada nem sempre segue o padrão)</label><div class="mini">${c.avisos.map(esc).join("<br>")}</div>` },
-    ...(nova ? [] : [{ html: '<label class="rot"><input type="checkbox" id="lf-apagar"> Excluir esta escada</label>' }]),
+    ...(nova ? [] : [{ html: levBotaoExcluir("Excluir esta escada") }]),
   ], "Salvar", (r) => {
-    if (!nova && $("#lf-apagar").checked) { a.escadas.splice(i, 1); levTocar(); return; }
     Object.assign(e, { formato: r.f, sentido: r.s, largura: r.l, altura_total: r.h, n_degraus: r.n ? Math.round(r.n) : null, piso: r.pi, espelho: r.es, patamar: r.pa, individual: !!$("#lf-ind").checked });
     const calc = levEscadaCalc(Object.assign({}, e, { individual: false }));
     if (e.individual) {                                                   // linhas pré-preenchidas com o padrão; editáveis degrau a degrau
@@ -233,6 +248,7 @@ function levEscadaEditar(i) {
     levTocar();
     if (e.individual && e.degraus_ind.length) setTimeout(() => levDegrausAbrir(a.escadas.indexOf(e)), 50);
   });
+  if (!nova) levLigarExcluir("Excluir esta escada?", () => { levExcluirItem(a, "escadas", e.id); if (typeof levDesRedesenhar === "function") levDesRedesenhar(); });
 }
 function levDegrausAbrir(i) {
   const a = levAmb(), e = a && a.escadas[i]; if (!e) return;
@@ -262,8 +278,7 @@ function levPinoEditar(a, id, onde) {
   abrirFolha(`Pino ${p.numero}`, `<label class="rot">Título curto</label><input class="campo" id="lf-pt" value="${esc(p.titulo)}" placeholder="rebaixo, nicho, desnível, trinca...">
     <label class="rot">Observação</label><textarea class="campo" id="lf-po" rows="3">${esc(p.obs)}</textarea>${fotos()}
     <label class="rot">Adicionar foto (câmera ou galeria)</label><input type="file" accept="image/*" id="lf-pf" multiple>
-    ${novo ? "" : '<label class="rot"><input type="checkbox" id="lf-apagar"> Excluir este pino</label>'}`, "Salvar", () => {
-    if (!novo && $("#lf-apagar").checked) { a.pinos = a.pinos.filter((x) => x.id !== id); levTocar(); if (typeof levDesRedesenhar === "function") levDesRedesenhar(); return; }
+    ${novo ? "" : levBotaoExcluir("Excluir este pino")}`, "Salvar", () => {
     p.titulo = $("#lf-pt").value.trim(); p.obs = $("#lf-po").value.trim();
     const arquivos = [...($("#lf-pf").files || [])];
     if (novo) a.pinos.push(p);
@@ -279,6 +294,7 @@ function levPinoEditar(a, id, onde) {
     });
     if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
+  if (!novo) levLigarExcluir(`Excluir o pino ${p.numero} e as fotos dele?`, () => { (p.fotos || []).forEach((f) => levFotoApagarLocal(f)); levExcluirItem(a, "pinos", p.id); if (typeof levDesRedesenhar === "function") levDesRedesenhar(); });
 }
 async function levFotoVer(fid) {
   const img = await levFotoLer(fid); if (!img) { avisar("Esta foto está em outro aparelho: ela já foi para a pasta de fotos de obra do projeto."); return; }

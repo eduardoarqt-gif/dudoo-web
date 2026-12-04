@@ -11,7 +11,7 @@ const levPadroes = () => Object.assign({}, LEV_PADROES, ler(LEV_PADROES_CHAVE, {
 
 function levDesAbrir(a) {
   const rasc = lev.local.rasc[a.id];
-  ed.orig = a; ed.amb = levClone(rasc || a); ed.hist = []; ed.fut = []; ed.tool = "canto"; ed.zonaPts = []; ed.sel = ""; ed.painel = false; ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear();
+  ed.orig = a; ed.amb = levClone(rasc || a); ed.hist = []; ed.fut = []; ed.tool = "canto"; ed.zonaPts = []; ed.sel = ""; ed.painel = false; ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear(); ed.docSinc = false;
   ed.amb.cantos = ed.amb.cantos || []; ed.amb.paredes = ed.amb.paredes || []; ed.amb.anotacoes = ed.amb.anotacoes || [];
   levDesCroquiCriar();
   ed.amb.fechado = ed.amb.cantos.length >= 3 && ed.amb.fechado !== false;
@@ -53,7 +53,7 @@ function levDesMudou(antes) {
   levDesGuardar(); levDesFerramentas(); levDesPintar(); levDesPainel();
 }
 const levDesSnap = () => JSON.stringify(Object.assign({}, ed.amb, { anotacoes: undefined }));      // o desfazer da geometria não leva os riscos do desenho livre (eles têm o desfazer deles)
-function levDesRestaurar(texto) { const an = ed.amb.anotacoes || []; ed.amb = JSON.parse(texto); ed.amb.anotacoes = an; levDesGuardar(); levDesFerramentas(); levDesPintar(); levDesPainel(); }
+function levDesRestaurar(texto) { const an = ed.amb.anotacoes || []; ed.amb = JSON.parse(texto); if (!ed.amb.anotacoes) ed.amb.anotacoes = an; levDesGuardar(); if (ed.docSinc) levDesDocSync(); levDesFerramentas(); levDesPintar(); levDesPainel(); }
 
 // ------------------------------------------------------------------ coordenadas
 function levDesTela(x, y) { return [x * ed.esc + ed.ox, y * ed.esc + ed.oy]; }
@@ -253,6 +253,7 @@ function levDesToque(cx, cy) {
       folhas: ed.vaoTipo === "janela" ? "correr" : ed.vaoTipo === "vao_livre" ? "fixa" : "abrir", n_folhas: ed.vaoTipo === "janela" ? 2 : 1, obs: "" };
     a.vaos.push(v); levDesMudou(antes); levVaoEditar(a, v.id); return;
   }
+  if (ed.tool === "zona" && !ed.zonaPts.length) { const z = (a.zonas_pd || []).find((q) => levDentro(w, q.poligono)); if (z) { levZonaEditar(z); return; } }       // tocar numa zona já desenhada edita/exclui
   if (ed.tool === "zona") { ed.zonaPts.push([Math.round(w[0]), Math.round(w[1])]); levDesFerramentas(); levDesPintar(); return; }
   if (ed.tool === "pino") { levPinoEditar(a, null, { x: Math.round(w[0]), y: Math.round(w[1]), parede: null }); return; }
   if (ed.tool === "mover") {
@@ -260,7 +261,8 @@ function levDesToque(cx, cy) {
     if (v) { levVaoEditar(a, v.id); return; }
     const esc = a.escadas.find((s) => levDesEscadaPolis(s).some((p) => levDentro(w, p)));
     if (esc) { levEscadaEditar(a.escadas.indexOf(esc)); return; }
-    const pino = (a.pinos || []).find((q) => q.parede == null && Math.hypot(q.x - w[0], q.y - w[1]) < raio); if (pino) levPinoEditar(a, pino.id);
+    const pino = (a.pinos || []).find((q) => q.parede == null && Math.hypot(q.x - w[0], q.y - w[1]) < raio); if (pino) { levPinoEditar(a, pino.id); return; }
+    const zona = (a.zonas_pd || []).find((q) => levDentro(w, q.poligono)); if (zona) levZonaEditar(zona);
   }
 }
 function levDesCota(i) {
@@ -428,7 +430,7 @@ document.addEventListener("click", (e) => {
     case "salvar": levDesSalvar(); break;
     case "voltar": levDesGuardar(); levDesSair(false); break;
     case "descartar": if (confirm("Descartar o rascunho deste desenho? O que foi feito desde o último Salvar se perde.")) levDesSair(true); break;
-    case "reiniciar": if (confirm("Limpar todo o desenho (cantos, vãos, escadas, zonas, pinos da planta e o desenho livre)? As medidas digitadas também se perdem.")) { const antes = levDesSnap(); Object.assign(a, { anotacoes: [], cantos: [], paredes: [], vaos: [], zonas_pd: [], escadas: [], pinos: (a.pinos || []).filter((q) => q.parede != null), geral_x: null, geral_y: null, fechado: false }); ed.zonaPts = []; levDesMudou(antes); levDesEnquadrar(); } break;
+    case "reiniciar": levDesReiniciar(); break;
     case "ferr": ed.tool = b.dataset.t; ed.zonaPts = []; ed.sel = ""; levDesFerramentas(); levDesPintar(); break;
     case "vaotipo": ed.vaoTipo = b.dataset.t; levDesFerramentas(); break;
     case "padroes": levPadroesEditar(); break;
@@ -449,6 +451,26 @@ document.addEventListener("click", (e) => {
     default: break;
   }
 }, true);
+// "Reiniciar": ambiente em BRANCO. Apaga cantos, paredes (medidas e ângulos), vãos, escadas, zonas, pinos (todos), desenho livre, diagonais, estimativas e as cotas gerais.
+// Fica só: nome/id/posição no pavimento, pé-direito já digitado, ficha do ambiente, espessura própria e a foto do croqui. Grava na hora (rascunho e documento) e entra no desfazer.
+function levDesReiniciar() {
+  if (!confirm("Apagar TUDO deste ambiente e começar do zero?\n\nSão apagados: cantos, paredes e medidas, vãos, escadas, zonas de pé-direito, pinos, o desenho livre e as diagonais.\nFicam só: o nome, o pé-direito digitado e a ficha. Dá para desfazer logo em seguida.")) return;
+  const a = ed.amb, antes = JSON.stringify(a), foto = {};          // este desfazer leva o desenho livre junto (o snapshot normal não leva)
+  Object.keys(a.estimadas || {}).forEach((k) => { if (k.startsWith("foto:")) foto[k] = a.estimadas[k]; });
+  Object.assign(a, { anotacoes: [], cantos: [], paredes: [], vaos: [], zonas_pd: [], escadas: [], pinos: [], geral_x: null, geral_y: null, diagonais: { ativo: false, d1: null, d2: null }, estimadas: foto, fechado: false });
+  ed.zonaPts = []; ed.sel = ""; ed.docSinc = true;
+  levDesMudou(antes); levDesDocSync(); levDesEnquadrar();
+}
+function levDesDocSync() {                                           // espelha o ambiente do desenho no documento (a lista "Falta medir" lê dele)
+  const alvo = ed.orig, copia = levClone(ed.amb); delete copia.fechado;
+  Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, copia); levMarcarSujo();
+}
+function levZonaEditar(z) {
+  levForm("Zona de pé-direito", [{ k: "r", rot: "Rótulo (forro rebaixado, pé-direito duplo, sob viga...)", v: z.rotulo || "" }, { k: "h", rot: "Pé-direito desta zona (cm; vazio = medir depois)", v: z.altura, num: true }, { html: levBotaoExcluir("Excluir esta zona") }], "Salvar", (r) => {
+    const antes = levDesSnap(); z.rotulo = r.r; z.altura = r.h; levDesMudou(antes);
+  });
+  levLigarExcluir("Excluir esta zona de pé-direito?", () => levExcluirItem(ed.amb, "zonas_pd", z.id));
+}
 function levPadroesEditar() {
   const pd = levPadroes();
   levForm("Medidas padrão dos vãos (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ k: k + "l", rot: `${n}: largura`, v: pd[k][0], num: true }, { k: k + "h", rot: `${n}: altura`, v: pd[k][1], num: true }, { k: k + "p", rot: `${n}: peitoril`, v: pd[k][2], num: true }]), "Salvar", (r) => {
