@@ -155,7 +155,7 @@ function levPendentes(amb) {
     if (!e.altura_total) f.push({ id: `escada:${e.id}:altura`, rotulo: "Escada: altura entre pisos" });
     if (e.individual) (e.degraus_ind || []).forEach((d, k) => { if (!d.espelho) f.push({ id: `escada:${e.id}:degrau:${k + 1}:espelho`, rotulo: `Escada, degrau ${k + 1}: espelho` }); if (!d.piso) f.push({ id: `escada:${e.id}:degrau:${k + 1}:piso`, rotulo: `Escada, degrau ${k + 1}: pisada` }); });
   });
-  (amb.divisorias || []).forEach((d, k) => { if (!d.medida) f.push({ id: "div:" + d.id, rotulo: `Divisória D${k + 1}` }); });
+  (amb.divisorias || []).forEach((d, k) => { if (!d.medida) f.push({ id: "div:" + d.id, rotulo: `Divisória DV${k + 1}` }); });
   (amb.zonas_pd || []).forEach((z) => { if (!z.altura) f.push({ id: "zona:" + z.id, rotulo: `Pé-direito da zona ${z.rotulo || "sem nome"}` }); });
   amb.paredes.forEach((p, i) => (p.pontos || []).forEach((t) => {
     if (t.x == null) f.push({ id: `ponto:${t.id}:x`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede P${i + 1}: distância do canto` });

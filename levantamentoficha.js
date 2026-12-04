@@ -89,7 +89,7 @@ function levNomeCota(a, id) {
   const m = { geral_x: "Geral na horizontal", geral_y: "Geral na vertical", pe_direito: "Pé-direito" }[id];
   if (m) return m;
   const p = id.match(/^parede:(\d+)/);
-  if (id.startsWith("div:")) return `Divisória D${((a.divisorias || []).findIndex((q) => "div:" + q.id === id)) + 1}`;
+  if (id.startsWith("div:")) return `Divisória DV${((a.divisorias || []).findIndex((q) => "div:" + q.id === id)) + 1}`;
   return p ? `Parede P${+p[1] + 1}` : id;
 }
 function levAplicarCota(a, id, v) {

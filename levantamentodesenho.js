@@ -568,7 +568,7 @@ function levDivEm(w, raio) {
 }
 function levDivisoriaEditar(id) {
   const a = ed.amb, d = (a.divisorias || []).find((x) => x.id === id); if (!d) return;
-  levForm(`Divisória D${a.divisorias.indexOf(d) + 1}`, [{ k: "m", rot: "Medida real (cm)", v: d.medida, roda: { min: 5, max: 1500, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "e", rot: `Espessura (cm; vazio = a do ambiente: ${levFmt(levEsp(a))})`, v: d.espessura, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: 15, recolhida: true } }, { html: levBotaoExcluir("Excluir esta divisória") }], "Salvar", (r) => {
+  levForm(`Divisória DV${a.divisorias.indexOf(d) + 1}`, [{ k: "m", rot: "Medida real (cm)", v: d.medida, roda: { min: 5, max: 1500, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "e", rot: `Espessura (cm; vazio = a do ambiente: ${levFmt(levEsp(a))})`, v: d.espessura, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: 15, recolhida: true } }, { html: levBotaoExcluir("Excluir esta divisória") }], "Salvar", (r) => {
     const antes = levDesSnap(); d.medida = r.m || null; d.espessura = r.e || null; levDesMudou(antes);
   });
   levLigarExcluir("Excluir esta divisória?", () => levExcluirItem(ed.amb, "divisorias", id));
@@ -579,7 +579,7 @@ function levDesPintarDivisorias(ctx) {
     const s = levDivSeg(d); if (!s) return;
     const [x0, y0] = levDesTela(...s[0]), [x1, y1] = levDesTela(...s[1]);
     ctx.lineCap = "butt"; ctx.lineWidth = Math.max(3, (d.espessura || levEsp(a)) * ed.esc); ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    const l = Math.hypot(x1 - x0, y1 - y0) || 1, mx = (x0 + x1) / 2 - (y1 - y0) / l * 20, my = (y0 + y1) / 2 + (x1 - x0) / l * 20, txt = d.medida ? `D${k + 1} · ${levFmt(d.medida)}` : `D${k + 1}?`;
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1, mx = (x0 + x1) / 2 - (y1 - y0) / l * 20, my = (y0 + y1) / 2 + (x1 - x0) / l * 20, txt = d.medida ? `DV${k + 1} · ${levFmt(d.medida)}` : `DV${k + 1}?`;
     ctx.font = "600 13px Jost, sans-serif"; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
     ctx.fillStyle = d.medida ? "#1B1B1B" : "#B3261E"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(mx - w / 2, my - 11, w, 22, 6) : ctx.rect(mx - w / 2, my - 11, w, 22); ctx.fill();
     ctx.fillStyle = "#fff"; ctx.fillText(txt, mx, my + 4); ed.rotulos.push({ div: d.id, x: mx, y: my, w });
@@ -738,7 +738,7 @@ function levDesLimparNos() {
 }
 
 // ------------------------------------------------------------------ numeração na planta e destaque (lista "Faltam N" <-> planta)
-// Parede PN = a mesma numeração do formulário "Parede PN: medida", dos vãos ("parede PN") e do DXF; divisória = "D1", "D2"... (ordem em que foram desenhadas).
+// Parede PN = a mesma numeração do formulário "Parede PN: medida", dos vãos ("parede PN") e do DXF; divisória = "DV1", "DV2"... (ordem em que foram desenhadas).
 function levDesAlvoDaCota(id) {
   const t = id.split(":"), a = ed.amb;
   if (t[0] === "parede") return { k: "p", i: +t[1] };
