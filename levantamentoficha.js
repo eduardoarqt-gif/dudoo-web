@@ -186,6 +186,7 @@ function levVaoEditar(a, id) {
   const v = a.vaos.find((x) => x.id === id); if (!v) return;
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
   levForm(`${LEV_VAOS[v.tipo]} · parede ${v.parede + 1}`, [
+    ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js), no alto da ficha
     { k: "l", rot: "Largura (cm)", v: v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: "Altura (cm)", v: v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
     { k: "d", rot: "Distância do canto até o vão (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
@@ -193,7 +194,6 @@ function levVaoEditar(a, id) {
     ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
     { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
     ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
-    ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js)
     { html: levBotaoExcluir("Excluir este vão") },
   ], "Salvar", (r) => {
     Object.assign(v, { largura: r.l || v.largura, altura: r.h || v.altura, peitoril: r.p ?? v.peitoril, distancia: r.d, ref: r.ref, confirmado: true, obs: r.ob });

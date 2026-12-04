@@ -130,9 +130,9 @@ function esqSvg(d, o) {
     d.paineis.forEach((p) => {
       const a = Math.min(p.largura, p.altura) > fs * 3.2 ? 1 : 0; if (!a && p.largura < fs * 4) return;
       s += tx(`${esqFmt(p.largura)} × ${esqFmt(p.altura)}`, p.x + p.largura / 2, p.y + p.altura / 2 + fs * 0.35, 'font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"');
-      if (p.altura > fs * 5) s += tx(ESQ_TIPOS[p.tipo] + (p.tipo === "abrir" && p.dobradica ? " · dob. " + p.dobradica : ""), p.x + p.largura / 2, p.y + fs * 1.3, `fill="#5B5953" font-size="${fs * 0.78}"`);
+      if (p.altura > fs * 5) { const nome = p.tipo === "abrir" ? "Abrir" : p.tipo === "cego" ? "Cego" : ESQ_TIPOS[p.tipo]; if (p.largura > nome.length * fs * 0.5) s += tx(nome, p.x + p.largura / 2, p.y + fs * 1.3, `fill="#5B5953" font-size="${fs * 0.78}"`); }
     });
-    if (o.sel) { const p = d.paineis.find((q) => q.id === o.sel); if (p) s += `<rect x="${p.x}" y="${p.y}" width="${p.largura}" height="${p.altura}" fill="none" stroke="#E2572B" stroke-width="3" vector-effect="non-scaling-stroke"/>`; }
+    if (o.sel) { const p = d.paineis.find((q) => q.id === o.sel); if (p) s += `<rect clip-path="url(#${uid})" x="${p.x}" y="${p.y}" width="${p.largura}" height="${p.altura}" fill="none" stroke="#E2572B" stroke-width="3" vector-effect="non-scaling-stroke"/>`; }
     // cotas externas: total em cima e à esquerda; trechos embaixo e à direita
     const lin = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#6F6D68" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
     const yt = -m * 0.45, xl = -m * 0.45;

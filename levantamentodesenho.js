@@ -1,5 +1,5 @@
-/* Dudoo Web — LEVANTAMENTO DE OBRA, MODO DESENHO em TELA CHEIA (03/12/2026). Overlay limpo (como `#medida`/`med-ver`): só a ferramenta e uma barra mínima — Salvar, Voltar (sai guardando o
-   rascunho), Descartar (apaga o rascunho) e Reiniciar (limpa o desenho). O rascunho é guardado no aparelho a cada mudança (`lev.local.rasc[ambiente]`) e reaberto de onde parou.
+/* Dudoo Web — LEVANTAMENTO DE OBRA, MODO DESENHO em TELA CHEIA (03/12/2026). Overlay limpo (como `#medida`/`med-ver`): só a ferramenta e uma barra mínima — Salvar (sai guardando o
+   rascunho), Finalizar (grava no ambiente e encerra), Descartar (apaga o rascunho) e Reiniciar (limpa o desenho). O rascunho é guardado no aparelho a cada mudança (`lev.local.rasc[ambiente]`) e reaberto de onde parou.
    Toque, dedo ou Apple Pencil: tudo por pointer events; a página de baixo não rola. Geometria e cotas pendentes: levantamento.js (espelho do Arq). */
 "use strict";
 
@@ -22,7 +22,7 @@ function levDesAbrir(a) {
 function levDesRedesenhar() { if (document.getElementById("levd")) { if (ed.amb && levAmb()) { /* mudanças feitas por folhas já estão no objeto do ambiente */ } levDesPintar(); levDesPainel(); } }
 function levDesMontar() {
   const el = document.getElementById("levd");
-  el.innerHTML = `<div class="levd-barra"><button class="btn peq" data-levd="salvar">Salvar</button><button class="btn o peq" data-levd="voltar">Voltar</button><button class="btn o peq" data-levd="descartar">Descartar</button><button class="btn o peq" data-levd="reiniciar">Reiniciar</button>
+  el.innerHTML = `<div class="levd-barra"><button class="btn peq" data-levd="salvar">Salvar</button><button class="btn peq" data-levd="finalizar" style="background:#2F7D3B;border-color:#2F7D3B;color:#fff">Finalizar</button><button class="btn o peq" data-levd="descartar">Descartar</button><button class="btn o peq" data-levd="reiniciar">Reiniciar</button>
       <span class="levd-nome">${esc(ed.amb.nome)}</span>${levIndicadores()}</div>
     <div class="levd-ferr" id="levd-ferr"></div>
     <canvas id="levd-cv"></canvas><div id="levd-dd"></div><div class="levd-canto" id="levd-canto" style="display:none"></div>
@@ -774,22 +774,33 @@ function levDesSair(apagarRascunho) {
   if (apagarRascunho) delete lev.local.rasc[ed.orig.id];
   levGravar(); ed.amb = null; lev.tela = "amb"; levDesenhar();
 }
+// Barra do desenho (04/12/2026): SALVAR = guarda o rascunho no aparelho e sai (a tela do ambiente mostra "Continuar de onde parou"); FINALIZAR = grava no ambiente do levantamento e encerra (sobe para o Dudoo).
+// Menos de 3 cantos (nenhuma parede ou 1 só) não forma ambiente: o Finalizar AVISA e pergunta antes de apagar o traço; nunca apaga em silêncio. Contorno aberto com 2 paredes ou mais é válido e é gravado.
+function levDesFinalizar() {
+  const a = ed.amb, n = a.cantos.length;
+  if (n >= 1 && n < 3) {
+    if (!confirm(`O desenho tem só ${n === 1 ? "1 canto" : "1 parede"}: não dá para formar um ambiente. Finalizar apaga esse traço (cantos, paredes e vãos). Apagar e finalizar?
+
+Toque em Cancelar para voltar ao desenho.`)) return;
+  } else if (!confirm("Finalizar o desenho? Ele é gravado no ambiente e sobe para o Dudoo.")) return;
+  levDesSalvar();
+}
 function levDesSalvar() {
   const a = ed.amb;
   if (a.cantos.length < 3) { a.cantos = []; a.paredes = []; a.vaos = []; a.divisorias = []; a.fechado = false; } else a.fechado = true;
   const alvo = ed.orig; delete a.fechado;
   Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));
   delete lev.local.rasc[alvo.id]; levMarcarSujo(); levDesSair(false);
-  avisar("Levantamento salvo. Ele sobe para o Dudoo quando você sair ou tocar em Enviar.");
+  avisar("Desenho finalizado. Ele sobe para o Dudoo quando você sair ou tocar em Enviar.");
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("#levd [data-levd]"); if (!b) return;
   e.stopPropagation();
   const acao = b.dataset.levd, a = ed.amb;
   switch (acao) {
-    case "salvar": levDesSalvar(); break;
-    case "voltar": levDesGuardar(); levDesSair(false); break;
-    case "descartar": if (confirm("Descartar o rascunho deste desenho? O que foi feito desde o último Salvar se perde.")) levDesSair(true); break;
+    case "salvar": levDesGuardar(); levDesSair(false); avisar("Rascunho salvo neste aparelho. Toque em Continuar de onde parou para retomar."); break;
+    case "finalizar": levDesFinalizar(); break;
+    case "descartar": if (confirm("Descartar o rascunho deste desenho? O que foi feito desde o último Finalizar se perde.")) levDesSair(true); break;
     case "reiniciar": levDesReiniciar(); break;
     case "ferr": { const neutro = a.fechado ? "mover" : "canto", t = b.dataset.t; ed.tool = ed.tool === t ? neutro : t; ed.ajuda = ed.tool; ed.zonaPts = []; ed.sel = ""; ed.selCanto = -1; ed.destaque = null; levDesFerramentas(); levDesPintar(); levDesPainelCanto(); levDesPainel(); break; }       // tocar de novo na ferramenta ativa desativa (volta à neutra)
     case "cantomedida": levDesCantoMedida(+b.dataset.i); break;
