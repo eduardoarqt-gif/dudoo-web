@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '56';
+const VERSAO_WEB = '57';
 const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
@@ -348,6 +348,13 @@ function atalhosDeProjetos(d) {
   }).join("")}</div>`;
 }
 
+// Ícones do topo da Home (04/12/2026): traço de 1,7 em grade 24×24, igual aos da captura (`.cap-ic`); catálogo no Guia de Design, seção 9b.
+const ICONES_TOPO = {
+  notas: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6Z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg>',
+  leads: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c.4-3.6 3-5.6 6.2-5.6s5.8 2 6.2 5.6M18 8v6M15 11h6"/></svg>',
+  atualizar: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.2 5M4 12a8 8 0 0 1 14.2-5"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10"/></svg>',
+};
+
 function telaHoje() {
   const d = estado.dados, hoje = new Date();
   const dias = d.hoje.agenda.reduce((m, e) => { (m[e.dia] = m[e.dia] || []).push(e); return m; }, {});
@@ -358,10 +365,10 @@ function telaHoje() {
   const data = hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const hora = hoje.getHours(), saud = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
   const ativos = d.projetos.filter((p) => p.estado === "ativo").length;
-  return `<div class="topo topo-marca"><div class="marca">Dudoo <i>Arq</i></div>
-    <div class="topo-botoes"><button class="atualizar" data-aba-ir="notas" aria-label="Notas">Notas${novasNotas() ? `<span class="nbadge">${novasNotas()}</span>` : ""}</button>
-    <button class="atualizar" data-aba-ir="leads" aria-label="Leads">Leads${leadsDevidos() ? `<span class="nbadge">${leadsDevidos()}</span>` : ""}</button>
-    <button class="atualizar" data-acao="atualizar">Atualizar</button></div></div>
+  return `<div class="topo topo-icones"><div class="topo-botoes">
+    <button class="ic-topo" data-aba-ir="notas" aria-label="Notas">${ICONES_TOPO.notas}${novasNotas() ? `<span class="nbadge nb-ic">${novasNotas()}</span>` : ""}</button>
+    <button class="ic-topo" data-aba-ir="leads" aria-label="Leads">${ICONES_TOPO.leads}${leadsDevidos() ? `<span class="nbadge nb-ic">${leadsDevidos()}</span>` : ""}</button>
+    <button class="ic-topo" data-acao="atualizar" aria-label="Atualizar">${ICONES_TOPO.atualizar}</button></div></div>
     <div class="saudacao"><div class="saud-data">${esc(data)}</div><h1>${saud}, ${esc(d.usuario.nome)}.</h1><div class="saud-sub">${ativos === 1 ? "1 projeto ativo" : `${ativos} projetos ativos`}${estado.demo ? " · dados de exemplo" : ""}</div></div>
     <form class="barra-dudoo" data-form="barra"><input id="barra-texto" placeholder="Escreva aqui…" autocomplete="off" enterkeyhint="send">
       <div class="barra-bt"><button type="submit" data-modo="perguntar">Perguntar ao Dudoo</button><button type="submit" data-modo="anotar" class="sec2">Anotar no dia</button></div></form>
