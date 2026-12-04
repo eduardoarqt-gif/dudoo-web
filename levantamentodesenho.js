@@ -252,6 +252,10 @@ function levDesVaoEm(w, raio) {
 
 // ------------------------------------------------------------------ toque
 function levDesDistSeg(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+function levDesRotuloEm(cx, cy) {                                      // etiqueta da parede (P3?) sob o dedo: alvo mínimo de ~44 px, vale em qualquer ferramenta
+  const r = document.getElementById("levd-cv").getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
+  return (ed.rotulos || []).find((l) => l.i != null && Math.abs(px - l.x) < Math.max(l.w / 2 + 4, 22) && Math.abs(py - l.y) < 22) || null;
+}
 function levDesDown(e) {
   if (ed.croqui && ed.dd) { ed.dd.ponteiroBaixo(e); return; }
   const cv = e.currentTarget; try { cv.setPointerCapture(e.pointerId); } catch (x) { /* ponteiro já solto */ }
@@ -261,6 +265,7 @@ function levDesDown(e) {
   if (ed.ptrs.size === 2) { levDesPinca("inicio", [...ed.ptrs.values()]); ed.arrasto = null; levDesPintar(); return; }
   const w = levDesMundo(e.clientX, e.clientY), raio = 20 / ed.esc, a = ed.amb, pts = levDesPontosGeo();
   ed.arrasto = { tipo: "pan", ox: ed.ox, oy: ed.oy, cx: e.clientX, cy: e.clientY, mexeu: false };
+  if (ed.tool !== "apagar" && levDesRotuloEm(e.clientX, e.clientY)) return;      // a etiqueta tem prioridade sobre alça, canto e parede por baixo: toque abre a medida; arrastar só move o papel
   if (ed.tool === "canto" && ed.selCanto >= 0 && ed.selCanto < a.cantos.length) { const c = pts[ed.selCanto] || a.cantos[ed.selCanto]; if (Math.hypot(c[0] - w[0], c[1] - w[1]) < raio * 1.3) { ed.arrasto = { tipo: "canto", k: ed.selCanto, antes: levDesSnap(), mexeu: false, sync: false, modo: ed.cantoLivre ? "livre" : "esticar", p0: [c[0], c[1]] }; return; } }      // arrastar a alça: estica/encolhe
   if (ed.tool === "canto" && a.fechado) { const ini = levDesAncoraPerto(w, raio); if (ini) { ed.arrasto = { tipo: "divisoria", w0: w, ancIni: ini.anc, ini: ini.pt, antes: levDesSnap(), mexeu: false, res: null }; return; } }      // contorno fechado: arrastar a partir de canto/parede traça divisória
   if (ed.tool === "canto" && !a.fechado) { const nn = a.cantos.length; if (nn >= 2) { const dI = Math.hypot(a.cantos[0][0] - w[0], a.cantos[0][1] - w[1]), dF = Math.hypot(a.cantos[nn - 1][0] - w[0], a.cantos[nn - 1][1] - w[1]); if (Math.min(dI, dF) < raio) ed.ponta = dI < dF ? "ini" : "fim"; } ed.arrasto = { tipo: "parede", w0: w, antes: levDesSnap(), mexeu: false, res: null }; return; }      // arrastar traça a parede; o papel anda com 2 dedos
@@ -366,14 +371,13 @@ function levDesPinoEm(w) {
 }
 function levDesToque(cx, cy) {
   const a = ed.amb, w = levDesMundo(cx, cy), r = document.getElementById("levd-cv").getBoundingClientRect(), px = cx - r.left, py = cy - r.top, pts = levDesPontosGeo(), raio = 20 / ed.esc;
-  const rot = (ed.rotulos || []).find((l) => Math.abs(px - l.x) < l.w / 2 + 4 && Math.abs(py - l.y) < 14);
+  const rot = (ed.rotulos || []).find((l) => Math.abs(px - l.x) < Math.max(l.w / 2 + 4, 22) && Math.abs(py - l.y) < Math.max(14, l.i != null ? 22 : 0));
   if (ed.tool === "apagar") { levDesApagarParede(w, raio * 1.4); return; }
   { const pn = levDesPinoEm(w); if (pn) { levPinoEditar(a, pn.id); return; } }
   if (rot && rot.div) { levDivisoriaEditar(rot.div); return; }
   if (rot && rot.sug) { levSugAceitar(["parede:" + rot.i]); return; }                 // tocar na sugestão esmaecida ("4 · 312?") confirma
   if ((ed.tool === "canto" && a.fechado) || ed.tool === "mover") { const dv = levDivEm(w, raio * 0.7); if (dv) { levDivisoriaEditar(dv.id); return; } }
-  if (rot && ed.tool !== "canto") { levDesCota(rot.i); return; }
-  if (rot && ed.tool === "canto" && a.fechado) { levDesCota(rot.i); return; }
+  if (rot && rot.i != null) { levDesCota(rot.i); return; }                               // tocar na etiqueta da parede abre direto a medida, em qualquer ferramenta
   if (ed.tool === "vao" || ed.tool === "mover" || (ed.tool === "canto" && a.fechado)) { const hit = levDesVaoEm(w, raio); if (hit) { levVaoEditar(a, hit.id); return; } }      // tocar num vão já desenhado (parede, arco ou folha) sempre edita
   if (ed.tool === "canto") {
     const kc = pts.findIndex((c) => Math.hypot(c[0] - w[0], c[1] - w[1]) < raio);
