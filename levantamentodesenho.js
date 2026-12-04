@@ -73,6 +73,7 @@ function levDesFerramentas() {
 }
 function levDesGuardar() { lev.local.rasc[ed.orig.id] = levClone(ed.amb); levGravar(); }
 function levDesMudou(antes) {
+  ed.amb.finalizado = false;                                                              // editou/reabriu: volta a "iniciado" até tocar em Finalizar
   ed.hist.push(antes || JSON.stringify(ed.amb)); if (ed.hist.length > 60) ed.hist.shift(); ed.fut = [];
   while (ed.amb.paredes.length < ed.amb.cantos.length) ed.amb.paredes.push(levNovaParede());
   ed.amb.paredes.length = ed.amb.cantos.length;
@@ -839,7 +840,7 @@ Toque em Cancelar para voltar ao desenho.`)) return;
 function levDesSalvar() {
   const a = ed.amb;
   if (a.cantos.length < 3) { a.cantos = []; a.paredes = []; a.vaos = []; a.divisorias = []; a.fechado = false; } else a.fechado = true;
-  const alvo = ed.orig; delete a.fechado;
+  const alvo = ed.orig; delete a.fechado; a.finalizado = a.cantos.length >= 3;      // marcador do Finalizar: o "fechado" da lista só existe depois dele
   Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));
   delete lev.local.rasc[alvo.id]; levMarcarSujo(); levDesSair(false);
   avisar("Desenho finalizado. Ele sobe para o Dudoo quando você sair ou tocar em Enviar.");
@@ -890,7 +891,7 @@ function levDesReiniciar() {
   if (!confirm("Apagar TUDO deste ambiente e começar do zero?\n\nSão apagados: cantos, paredes e medidas, aberturas, escadas, zonas de pé-direito, pinos, o desenho livre e as diagonais.\nFicam só: o nome, o pé-direito digitado e a ficha. Dá para desfazer logo em seguida.")) return;
   const a = ed.amb, antes = JSON.stringify(a), foto = {};          // este desfazer leva o desenho livre junto (o snapshot normal não leva)
   Object.keys(a.estimadas || {}).forEach((k) => { if (k.startsWith("foto:")) foto[k] = a.estimadas[k]; });
-  Object.assign(a, { anotacoes: [], divisorias: [], cantos: [], paredes: [], vaos: [], zonas_pd: [], escadas: [], pinos: [], geral_x: null, geral_y: null, diagonais: { ativo: false, d1: null, d2: null }, estimadas: foto, fechado: false });
+  Object.assign(a, { anotacoes: [], divisorias: [], cantos: [], paredes: [], vaos: [], zonas_pd: [], escadas: [], pinos: [], geral_x: null, geral_y: null, diagonais: { ativo: false, d1: null, d2: null }, estimadas: foto, fechado: false, finalizado: false });
   ed.zonaPts = []; ed.sel = ""; ed.docSinc = true;
   levDesMudou(antes); levDesDocSync(); levDesEnquadrar();
 }

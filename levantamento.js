@@ -104,12 +104,15 @@ function levEstadoAmb(a) {
   if (a.modo === "foto") return levPendentes(a).length ? { k: "and", rotulo: "foto: cotando" } : { k: "cot", rotulo: "foto cotada" };
   const d = levDesenhoDoAmbiente(a), rasc = lev.local && lev.local.rasc && lev.local.rasc[a.id], fonte = d.fonte || rasc || a, n = (fonte.cantos || []).length;
   if (!n) return { k: "sem", rotulo: "sem desenho" };
-  if (!d.fechado || d.origem !== "gravado") return { k: "and", rotulo: "em andamento" };      // "fechado" só depois de Finalizar; rascunho (mesmo com contorno fechado) é "em andamento"
-  return levPendentes(fonte).length ? { k: "fec", rotulo: "fechado" } : { k: "cot", rotulo: "cotado ✓" };
+  if (rasc && (rasc.cantos || []).length) return { k: "and", rotulo: "iniciado" };            // há rascunho em edição: nunca "fechado"
+  if (!d.fechado || d.origem !== "gravado") return { k: "and", rotulo: "iniciado" };
+  // "fechado" SÓ depois de tocar em Finalizar (a.finalizado === true, gravado no ambiente; limpo ao editar/Reiniciar). DADO ANTIGO sem o marcador (finalizado indefinido):
+  // vale a regra anterior de contorno fechado + cotas completas = "cotado ✓"; contorno fechado com cotas faltando = "iniciado".
+  const pend = levPendentes(fonte).length;
+  if (fonte.finalizado === false) return { k: "and", rotulo: "iniciado" };
+  if (fonte.finalizado === true) return pend ? { k: "fec", rotulo: "fechado" } : { k: "cot", rotulo: "cotado ✓" };
+  return pend ? { k: "and", rotulo: "iniciado" } : { k: "cot", rotulo: "cotado ✓" };
 }
-// FONTE ÚNICA do desenho de um ambiente (04/12/2026), usada pela composição do pavimento, pela lista, pelo status e pelas ferramentas de planta: nunca divergem.
-// Melhor desenho disponível: o gravado no ambiente (Finalizar) se tiver 3+ cantos; senão o rascunho do aparelho (Salvar) com 2+ cantos; senão o gravado com 2+ cantos.
-// Devolve { fonte, cantos, fechado, geo, pontos, origem }: `pontos` em cm (contorno fechado = geometria com as medidas; aberto = os cantos do croqui, desenhados como polilinha); [] se não há 2 pontos.
 function levDesenhoDoAmbiente(a) {
   const rasc = lev.local && lev.local.rasc && lev.local.rasc[a.id], nc = (f) => (f && f.cantos && f.cantos.length) || 0;
   let fonte = null, origem = "";
@@ -210,7 +213,8 @@ function levAvisos(amb) {
   amb.vaos.forEach((x) => { if (v[x.parede]) { const [a, b] = levIntervalo(x, v[x.parede].c); if (a < -0.5 || b > v[x.parede].c + 0.5) s.push(`${LEV_VAOS[x.tipo]} da parede P${x.parede + 1} passa do comprimento da parede.`); } });
   return s;
 }
-const levFaltaDoPav = (p) => p.ambientes.reduce((t, a) => t + levPendentes(a).length, 0);
+const levFaltaAmb = (a) => (levEstadoAmb(a).k === "sem" ? 0 : levPendentes(a).length);          // ambiente sem desenho não conta "faltam" (o pé-direito pendente sozinho não vale)
+const levFaltaDoPav = (p) => p.ambientes.reduce((t, a) => t + levFaltaAmb(a), 0);
 const levTotalFalta = () => (lev.doc ? lev.doc.pavimentos.reduce((t, p) => t + levFaltaDoPav(p), 0) : 0);
 
 // ------------------------------------------------------------------ guardar no aparelho e enviar ao Arq
@@ -306,7 +310,7 @@ function levTelaPavimento(el) {
       ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
         <div class="p">${a.modo === "foto" ? "Foto do croqui" : levTextoDesenho(a)}</div></div>
         <span class="lev-estado"><span class="lev-chip lev-st-${levEstadoAmb(a).k}">${levEstadoAmb(a).rotulo}</span>
-        <span class="lev-chip ${levCor(levPendentes(a).length)}">${levPendentes(a).length ? "faltam " + levPendentes(a).length : "ok"}</span></span></div>
+        ${levEstadoAmb(a).k === "sem" ? "" : `<span class="lev-chip ${levCor(levFaltaAmb(a))}">${levFaltaAmb(a) ? "faltam " + levFaltaAmb(a) : "ok"}</span>`}</span></div>
         <div class="lev-acoes">
         <button class="btn o peq" data-lev="amb-sobe" data-id="${a.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="amb-desce" data-id="${a.id}" ${i === pav.ambientes.length - 1 ? "disabled" : ""}>↓</button></div></div>`).join("")
         || '<div class="vazio">Nenhum ambiente neste pavimento.</div>'}
@@ -348,7 +352,7 @@ const levPav = { cv: null, pav: null, arrasto: null, escala: 1, ox: 0, oy: 0, aj
 // Ambiente sem desenho ainda: retângulo reservado (tracejado) para a pessoa poder arrastar e organizar (04/12/2026).
 const levReservado = [[0, 0], [300, 0], [300, 250], [0, 250]];
 const levSemDesenho = (a) => levDesenhoDoAmbiente(a).pontos.length < 2;
-function levTextoDesenho(a) { const d = levDesenhoDoAmbiente(a); return d.fechado && d.geo && d.origem === "gravado" ? `${d.geo.area} m²` : d.pontos.length ? "desenho em andamento" : "sem desenho ainda"; }
+function levTextoDesenho(a) { const d = levDesenhoDoAmbiente(a); return d.fechado && d.geo && d.origem === "gravado" ? `${d.geo.area} m²` : d.pontos.length ? "desenho iniciado" : "sem desenho ainda"; }
 function levMundo(a) {
   const g = a.pos.giro || 0, rot = ([x, y]) => (g === 90 ? [-y, x] : g === 180 ? [-x, -y] : g === 270 ? [y, -x] : [x, y]);
   const base = levDesenhoDoAmbiente(a).pontos;
