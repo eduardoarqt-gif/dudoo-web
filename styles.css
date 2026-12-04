@@ -143,6 +143,11 @@ html,body,*{touch-action:manipulation}
 
 /* Cronograma de obra (desenho do portal, em cronograma.css) e orçamento de obra (17/10/2026) */
 .cg-moldura{background:#fff;border-radius:12px;padding:10px;margin-top:8px;overflow:hidden}
+/* Cronograma: "#app *{max-width:100%}" espremia a grade (a coluna de etapas sumia na rolagem lateral). 04/12/2026 */
+#app .cg-cronograma .cg-grade,#app .cg-cronograma .cg-linha,#app .cg-cronograma .cg-trilho,#app .cg-cronograma .cg-fundos,#app .cg-cronograma .cg-fundo,#app .cg-cronograma .cg-barra,#app .cg-cronograma .cg-mes,#app .cg-cronograma .cg-dia,#app .cg-cronograma .cg-losango{max-width:none}
+.cg-cronograma .cg-rolagem{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+#app .cg-cronograma .cg-nome{box-shadow:3px 0 4px -2px rgba(0,0,0,.18);max-width:var(--cg-col-nome)}
+@media (min-width:701px) and (hover:none),(min-width:701px) and (pointer:coarse){.cg-cronograma{--cg-col-nome:200px}.cg-cronograma .cg-rolagem{max-height:min(72vh,720px)}}
 .obra-cat summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .obra-cat summary::-webkit-details-marker{display:none}
 .obra-cat summary .p{flex-basis:100%}
