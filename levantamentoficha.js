@@ -56,11 +56,20 @@ function levForm(titulo, campos, rotulo, aoSalvar) {
 function levRodaMontar(c) {
   const campo = document.getElementById("lf-" + c.k), el = document.getElementById("lf-roda-" + c.k); if (!campo || !el) return;
   if (typeof DudooRoda === "undefined") { campo.style.display = ""; el.style.display = "none"; return; }
-  const ini = levNum(campo.value), r = c.roda;
-  const roda = DudooRoda.criar(el, { min: r.min, max: r.max, passo: r.passo, unidade: r.un || "cm", valor: ini ?? r.padrao ?? r.min, aoMudar: (v) => { campo.value = levFmt(v); },
-    aoDigitar: () => { el.style.display = "none"; campo.style.display = ""; campo.focus(); if (campo.select) campo.select(); } });
-  el._roda = roda;
-  campo.addEventListener("blur", () => { const v = levNum(campo.value); if (v != null && v >= r.min && v <= r.max) { roda.definir(v); campo.style.display = "none"; el.style.display = ""; } });
+  const r = c.roda, passos = r.passos || [r.passo || 1]; let ip = Math.max(0, passos.indexOf(r.passo || passos[0]));
+  const ctl = document.createElement("div"); ctl.className = "lf-roda-ctl"; el.insertAdjacentElement("afterend", ctl);
+  const digitar = () => { el.style.display = "none"; ctl.style.display = "none"; campo.style.display = ""; campo.focus(); if (campo.select) campo.select(); };
+  const montar = (valor) => {
+    if (el._roda) el._roda.destruir();
+    el._roda = DudooRoda.criar(el, { min: r.min, max: r.max, passo: passos[ip], unidade: r.un === undefined ? "cm" : r.un, valor, aoMudar: (v) => { campo.value = levFmt(v); }, aoDigitar: digitar });
+    ctl.innerHTML = `<button type="button" class="btn o peq" data-rd="123" aria-label="Digitar no teclado">123</button>${passos.length > 1 ? `<button type="button" class="btn o peq" data-rd="passo" aria-label="Mudar o passo da roda">Passo ${levFmt(passos[ip])}</button>` : ""}`;
+  };
+  montar(levNum(campo.value) ?? r.padrao ?? r.min);
+  ctl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-rd]"); if (!b) return;
+    if (b.dataset.rd === "123") digitar(); else { ip = (ip + 1) % passos.length; montar(levNum(campo.value) ?? el._roda.valor()); }
+  });
+  campo.addEventListener("blur", () => { const v = levNum(campo.value); if (v != null && v >= r.min && v <= r.max) { el._roda.definir(v); campo.style.display = "none"; el.style.display = ""; ctl.style.display = ""; } });
 }
 function levRodaDefinir(k, v) { const el = document.getElementById("lf-roda-" + k), campo = document.getElementById("lf-" + k); if (campo) campo.value = levFmt(v); if (el && el._roda) { el._roda.definir(v); } }
 
@@ -91,7 +100,7 @@ function levDigitar(id) {
   if (t[0] === "vao" && t[2] === "medidas") return levVaoEditar(a, t[1]);
   const rotulo = levPendentes(a).find((c) => c.id === id);
   const podeEstimar = !/^(vao|div:|ponto:[^:]+:x)/.test(id) && !id.endsWith("diagonal");
-  levForm("Digitar a medida (cm)", [{ k: "v", rot: rotulo ? rotulo.rotulo : levNomeCota(a, id), ...(id === "pe_direito" ? { v: a.pe_direito, roda: { min: 200, max: 500, passo: 1, padrao: 270 } } : { num: true }) }, ...(podeEstimar ? [{ html: '<button type="button" class="btn o peq" id="lf-est2">Estimar pela foto (não consigo alcançar)</button>' }] : [])], "Salvar", (r) => {
+  levForm("Digitar a medida (cm)", [{ k: "v", rot: rotulo ? rotulo.rotulo : levNomeCota(a, id), ...(id === "pe_direito" ? { v: a.pe_direito, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270 } } : { num: true }) }, ...(podeEstimar ? [{ html: '<button type="button" class="btn o peq" id="lf-est2">Estimar pela foto (não consigo alcançar)</button>' }] : [])], "Salvar", (r) => {
     if (r.v == null) { avisar("Digite a medida em cm."); return false; }
     if (t[0] === "escada" && t[2] === "degrau") a.escadas.find((q) => q.id === t[1]).degraus_ind[+t[3] - 1][t[4]] = r.v; else levAplicarCota(a, id, r.v);
     levTocar();
@@ -137,16 +146,17 @@ document.addEventListener("click", (e) => {
 // ------------------------------------------------------------------ pé-direito e zonas
 function levPdAbrir() {
   const a = levAmb(); if (!a) return;
-  abrirFolha("Pé-direito · " + a.nome, `<label class="rot">Pé-direito do ambiente (cm)</label><input class="campo" id="lf-pd" inputmode="decimal" value="${levFmt(a.pe_direito)}">
+  abrirFolha("Pé-direito · " + a.nome, `<label class="rot">Pé-direito do ambiente (cm)</label><div id="lf-roda-pd"></div><input class="campo" id="lf-pd" inputmode="decimal" value="${levFmt(a.pe_direito)}" style="display:none">
     <div class="mini">Parte com forro rebaixado, pé-direito duplo ou sob viga/escada? Crie uma zona: no desenho, ferramenta "Zona", toque os cantos do trecho e feche. Cada zona vira uma cota a medir.</div>
-    ${(a.zonas_pd || []).map((z, i) => `<div class="card lev-card"><b>${esc(z.rotulo || "Zona " + (i + 1))}</b> <input class="campo lev-peq" id="lf-z${i}" inputmode="decimal" placeholder="PD cm" value="${levFmt(z.altura)}"> <input class="campo" id="lf-zr${i}" placeholder="Rótulo (forro, duplo...)" value="${esc(z.rotulo)}"> <label class="mini"><input type="checkbox" id="lf-zx${i}"> excluir</label></div>`).join("") || '<div class="mini">Nenhuma zona.</div>'}`, "Salvar", () => {
+    ${(a.zonas_pd || []).map((z, i) => `<div class="card lev-card"><b>${esc(z.rotulo || "Zona " + (i + 1))}</b> <input class="campo lev-peq" id="lf-z${i}" inputmode="decimal" placeholder="PD cm" value="${levFmt(z.altura)}"> <input class="campo" id="lf-zr${i}" placeholder="Rótulo (forro, duplo...)" value="${esc(z.rotulo)}"> <button type="button" class="btn peq" data-zx="${i}" style="background:#B3261E;color:#fff;border-color:#B3261E">Excluir</button></div>`).join("") || '<div class="mini">Nenhuma zona.</div>'}`, "Salvar", () => {
     a.pe_direito = levNum($("#lf-pd").value);
     if (a.pe_direito) delete a.estimadas.pe_direito;
     const zonas = a.zonas_pd || [];
     zonas.forEach((z, k) => { z.altura = levNum($("#lf-z" + k).value); z.rotulo = $("#lf-zr" + k).value.trim(); if (z.altura) delete a.estimadas["zona:" + z.id]; });
-    a.zonas_pd = zonas.filter((z, k) => !$("#lf-zx" + k).checked);
     levTocar();
   });
+  levRodaMontar({ k: "pd", roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270 } });
+  document.querySelectorAll("#folha [data-zx]").forEach((b) => b.addEventListener("click", () => { const z = (a.zonas_pd || [])[+b.dataset.zx]; if (!z || !confirm(`Excluir a zona ${z.rotulo || +b.dataset.zx + 1}?`)) return; fecharFolha(); levExcluirItem(a, "zonas_pd", z.id); }));
 }
 
 // ------------------------------------------------------------------ paredes em ângulo e diagonais de conferência
@@ -176,8 +186,8 @@ function levVaoEditar(a, id) {
   const v = a.vaos.find((x) => x.id === id); if (!v) return;
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
   levForm(`${LEV_VAOS[v.tipo]} · parede ${v.parede + 1}`, [
-    { k: "l", rot: "Largura (cm)", v: v.largura, roda: { min: 10, max: 400, passo: 1, padrao: 90 } }, { k: "h", rot: "Altura (cm)", v: v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, num: true },
-    { k: "d", rot: "Distância do canto até o vão (cm)", v: v.distancia, num: true },
+    { k: "l", rot: "Largura (cm)", v: v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: "Altura (cm)", v: v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
+    { k: "d", rot: "Distância do canto até o vão (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
     ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] }] : []),
     ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
@@ -246,7 +256,7 @@ function levEscadaEditar(i) {
   levForm(nova ? "Nova escada" : "Escada", [
     { k: "f", rot: "Tipo", v: e.formato, op: Object.entries(LEV_FORMATOS_ESCADA) },
     { k: "s", rot: "Sentido do giro", v: e.sentido, op: [["direita", "Vira à direita"], ["esquerda", "Vira à esquerda"]] },
-    { k: "l", rot: "Largura do lance (cm)", v: e.largura, num: true }, { k: "h", rot: "Altura total entre pisos (cm)", v: e.altura_total, num: true },
+    { k: "l", rot: "Largura do lance (cm)", v: e.largura, roda: { min: 40, max: 300, passo: 1, passos: [1, 5], padrao: 90 } }, { k: "h", rot: "Altura total entre pisos (cm)", v: e.altura_total, roda: { min: 100, max: 500, passo: 1, passos: [1, 5], padrao: 270 } },
     { k: "n", rot: `Número de degraus (vazio = calculado${c.n ? ": " + c.n : ""})`, v: e.n_degraus, num: true },
     { k: "pi", rot: `Pisada (cm, vazio = ${c.piso ? levFmt(c.piso) : "calculada"})`, v: e.piso, num: true }, { k: "es", rot: `Espelho (cm, vazio = ${c.espelho ? levFmt(c.espelho) : "calculado"})`, v: e.espelho, num: true },
     { k: "pa", rot: "Patamar (cm, quando houver)", v: e.patamar, num: true },
@@ -453,7 +463,7 @@ function levVistaToque(e, cv, a, i, comp, pd) {
 }
 function levPontoEditar(a, i, t) {
   levForm(`${LEV_SIGLAS[t.sigla]} · parede ${i + 1}`, [
-    { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, num: true }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, num: true },
+    { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, roda: { min: 0, max: 400, passo: 1, passos: [1, 5, 10], padrao: 30 } },
     { k: "s", rot: "Tipo", v: t.sigla, op: LEV_PONTOS_ORDEM.map((s) => [s, `${s} · ${LEV_SIGLAS[s]}`]) }, { k: "o", rot: "Nota curta", v: t.obs },
     { html: levBotaoExcluir("Excluir este ponto") },
   ], "Salvar", (r) => {
