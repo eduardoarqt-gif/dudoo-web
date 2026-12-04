@@ -246,3 +246,28 @@ body.qd-aberto #abas{display:none}
 .levd-painel{position:absolute;left:0;right:0;bottom:0;max-height:42vh;overflow-y:auto;background:#fff;border-top:1px solid #d8d4ca;padding:8px 12px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 14px rgba(0,0,0,.12)}
 .levd-p-topo{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.levd-p-item{padding:10px 8px;border-bottom:1px solid #eee;font-size:14px;color:#B3261E}
 #leve,#levf{display:flex;flex-direction:column;overflow-y:auto;padding:0}#leve .levd-painel,#levf .levd-painel{position:static;box-shadow:none}
+
+/* Home reorganizada (04/12/2026): uma barra só (perguntar ou anotar), agenda num cartão, listas com cabeçalho enxuto */
+.barra-dudoo{margin:12px 0 8px}
+.barra-dudoo input{width:100%;box-sizing:border-box;background:var(--branco);border:1px solid var(--borda);border-radius:12px;padding:13px 14px;font:inherit;color:var(--texto)}
+.barra-bt{display:flex;gap:8px;margin-top:8px}
+.barra-bt button{flex:1;border:0;border-radius:10px;padding:11px 8px;font:inherit;font-weight:500;background:var(--bronze);color:var(--sobre-bronze)}
+.barra-bt button.sec2{background:transparent;color:var(--texto);border:1px solid var(--borda)}
+.sec-linha{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.sec-linha h2.sec{margin-right:8px}
+.mini-btn{background:transparent;border:1px solid var(--borda);color:var(--texto2);border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px}
+.card.agenda{padding:6px 14px 8px}
+.ag-dia{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--bronze-esc);margin:10px 0 4px}
+.ag-dia b{font-weight:600}
+.ag-linha{display:flex;gap:12px;align-items:baseline;padding:5px 0;border-top:1px solid color-mix(in srgb,var(--borda) 60%,transparent)}
+.ag-dia + .ag-linha{border-top:0}
+.ag-hora{flex:0 0 52px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--bronze-esc);font-weight:600}
+.ag-tit{flex:1;min-width:0;font-size:15px}
+.ag-vazio{font-size:13.5px;color:var(--texto2);padding:3px 0}
+.ag-mais{margin-top:6px;border-top:1px solid var(--borda)}
+.ag-mais summary{cursor:pointer;list-style:none;padding:10px 0 4px;font-size:13px;color:var(--texto2)}
+.ag-mais summary::-webkit-details-marker{display:none}
+.ag-mais summary::after{content:" ▾"}
+.ag-mais[open] summary::after{content:" ▴"}
+.ag-mais.tarefas-mais{border-top:0;margin-top:2px}
+.ag-mais.tarefas-mais summary{text-align:center;padding:10px 0;border:1px dashed var(--borda);border-radius:12px;margin-bottom:8px}

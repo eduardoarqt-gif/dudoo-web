@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '54';
+const VERSAO_WEB = '55';
 const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
@@ -254,10 +254,8 @@ function listaDoDia() {
       <div class="t ${t.feita ? "feita" : ""}">${esc(t.titulo)}${etiqueta ? `<div class="p" style="color:${vermelho ? "var(--verm)" : "inherit"}">${esc(etiqueta)}</div>` : ""}</div>
       ${t.feita ? "" : `<button class="atualizar" data-dia-tirar="${esc(t.id)}" aria-label="Tirar do dia">Tirar</button>`}</div></div>`;
   }).join("");
-  return `<h2 class="sec">Hoje · ${dia.length ? `${feitas}/${dia.length} feitas` : "lista do dia"}</h2>
-    <form class="perg" data-form="dia-anotar"><input id="dia-novo" placeholder="Anotar no dia…" autocomplete="off"><button>+</button></form>
-    <button class="btn o atalho" data-acao="dia-puxar">Puxar de… metas, fila, tarefas, projetos</button>
-    ${linhas || '<div class="vazio">Nada na lista de hoje. Anote acima ou puxe de outras listas.</div>'}`;
+  return `<div class="sec-linha"><h2 class="sec">Meu dia · ${dia.length ? `${feitas}/${dia.length} feitas` : "lista do dia"}</h2><button class="mini-btn" data-acao="dia-puxar">Puxar de…</button></div>
+    ${linhas || '<div class="vazio">Nada na lista de hoje. Escreva na barra de cima e toque em "Anotar no dia", ou puxe de outras listas.</div>'}`;
 }
 
 // Checklist "o que levar" do levantamento de projeto (03/12/2026): toque no compromisso abre a lista; cada marca vai ao Dudoo.
@@ -322,14 +320,16 @@ function abrirLevar(visita) {
 }
 
 // Compromissos de hoje e amanhã logo abaixo dos atalhos (03/11/2026); a agenda da semana continua no fim da tela.
-function agendaHojeAmanha(dias) {
+function agendaHojeAmanha(dias, diasDepois) {
   const iso = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  const sem = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
   const h = new Date(), a = new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1);
-  const bloco = (rotulo, dt) => {
-    const lista = (dias[iso(dt)] || []).slice().sort((x, y) => String(x.hora).localeCompare(String(y.hora)));
-    return `<div class="card"><div class="p" style="margin:0 0 4px"><b>${rotulo}</b> · ${dataBr(iso(dt))}</div>${lista.map((e) => `<div class="t">${e.hora ? esc(e.hora) : "Dia todo"} ${esc(e.titulo)}${botaoLevar(e)}</div>`).join("") || '<div class="p">Nada marcado.</div>'}</div>`;
-  };
-  return bloco("Hoje", h) + bloco("Amanhã", a);
+  const linhas = (lista) => lista.slice().sort((x, y) => String(x.hora).localeCompare(String(y.hora)))
+    .map((e) => `<div class="ag-linha"><span class="ag-hora">${e.hora ? esc(e.hora) : "dia todo"}</span><span class="ag-tit">${esc(e.titulo)}${botaoLevar(e)}</span></div>`).join("");
+  const bloco = (rotulo, dt) => `<div class="ag-dia"><b>${rotulo}</b> · ${dataBr(iso(dt))}</div>${linhas(dias[iso(dt)] || []) || '<div class="ag-vazio">Nada marcado.</div>'}`;
+  const depois = (diasDepois || []).map((dia) => { const dt = new Date(dia + "T12:00"); return `<div class="ag-dia"><b>${sem[dt.getDay()]}</b> · ${dataBr(dia)}</div>${linhas(dias[dia])}`; }).join("");
+  return `<h2 class="sec">Agenda</h2><div class="card agenda">${bloco("Hoje", h)}${bloco("Amanhã", a)}
+    ${depois ? `<details class="ag-mais"><summary>Próximos dias · ${(diasDepois || []).length}</summary>${depois}</details>` : ""}</div>`;
 }
 
 // Atalho rápido na Home (03/12/2026): um cardzinho por projeto ativo; tocar abre o projeto direto.
@@ -361,20 +361,26 @@ function telaHoje() {
     <div class="topo-botoes"><button class="atualizar" data-aba-ir="notas" aria-label="Notas">Notas${novasNotas() ? `<span class="nbadge">${novasNotas()}</span>` : ""}</button>
     <button class="atualizar" data-aba-ir="leads" aria-label="Leads">Leads${leadsDevidos() ? `<span class="nbadge">${leadsDevidos()}</span>` : ""}</button>
     <button class="atualizar" data-acao="atualizar">Atualizar</button></div></div>
-    <form class="perg" data-form="pergunta"><input id="pergunta" placeholder="Pergunte ou peça algo ao Dudoo…" autocomplete="off"><button>Enviar</button></form>
+    <form class="barra-dudoo" data-form="barra"><input id="barra-texto" placeholder="Escreva aqui…" autocomplete="off" enterkeyhint="send">
+      <div class="barra-bt"><button type="submit" data-modo="perguntar">Perguntar ao Dudoo</button><button type="submit" data-modo="anotar" class="sec2">Anotar no dia</button></div></form>
     <div class="atalhos"><button class="btn o atalho" data-acao="nova-tarefa">+ Nova tarefa</button>
     <button class="btn o atalho" data-acao="cadastro-lead">Cadastro de leads</button></div>
     ${atalhosDeProjetos(d)}
-    ${agendaHojeAmanha(dias)}
     ${estado.demo ? '<div class="card toque" data-aba-ir="mais"><div class="t"><b>Conectar ao Dudoo</b><div class="p">Você está vendo dados de exemplo. Toque para colar o link de conexão.</div></div></div>' : ""}
     ${estado.erroConexao ? `<div class="card pendente"><div class="p" style="margin:0">${esc(estado.erroConexao)} Mostrando os últimos dados.</div></div>` : ""}
+    ${agendaHojeAmanha(dias, diasDepois)}
+    ${d.hoje.precisa.length ? `<h2 class="sec">Precisa de você · ${d.hoje.precisa.length}</h2>
+    ${d.hoje.precisa.map((i) => `<div class="card toque" data-precisa="${esc(i.id)}"><div class="linha"><div class="t">${esc(i.titulo)}<div class="p">${esc(i.detalhe)}</div></div><span class="pill ${i.cor || "c"} dir">${esc(i.badge)}</span></div></div>`).join("")}` : ""}
     ${listaDoDia()}
-    <h2 class="sec">Precisa de você · ${d.hoje.precisa.length}</h2>
-    ${d.hoje.precisa.map((i) => `<div class="card toque" data-precisa="${esc(i.id)}"><div class="linha"><div class="t">${esc(i.titulo)}<div class="p">${esc(i.detalhe)}</div></div><span class="pill ${i.cor || "c"} dir">${esc(i.badge)}</span></div></div>`).join("") || '<div class="vazio">Nada pendente agora.</div>'}
     <h2 class="sec">Tarefas · ${(d.hoje.tarefas || []).length}</h2>
-    ${(d.hoje.tarefas || []).map((t) => `<div class="card"><div class="linha"><button class="check" data-tarefa-hoje="${esc(t.id)}" aria-label="Concluir"></button><div class="t">${esc(t.titulo)}<div class="p">${t.projeto ? esc(t.projeto) : "Sem projeto"}${t.prazo ? ` · <span style="color:${t.atrasada ? "var(--verm)" : "inherit"}">${t.atrasada ? "atrasada · " : ""}${dataBr(t.prazo)}</span>` : ""}</div></div></div></div>`).join("") || '<div class="vazio">Sem tarefas abertas.</div>'}
-    ${diasDepois.length ? '<h2 class="sec">Próximos dias</h2>' : ""}
-    ${diasDepois.map((dia) => { const dt = new Date(dia + "T12:00"); return `<div class="card"><div class="p" style="margin:0 0 4px">${sem[dt.getDay()]} ${dataBr(dia)}${dia === hojeIso ? " · hoje" : ""}</div>${dias[dia].map((e) => `<div class="t">${esc(e.hora)} ${esc(e.titulo)}${botaoLevar(e)}</div>`).join("")}</div>`; }).join("") || '<div class="vazio">Sem compromissos nesta semana.</div>'}`;
+    ${tarefasHoje(d.hoje.tarefas || [])}`;
+}
+
+function tarefasHoje(tarefas) {
+  if (!tarefas.length) return '<div class="vazio">Sem tarefas abertas.</div>';
+  const linha = (t) => `<div class="card"><div class="linha"><button class="check" data-tarefa-hoje="${esc(t.id)}" aria-label="Concluir"></button><div class="t">${esc(t.titulo)}<div class="p">${t.projeto ? esc(t.projeto) : "Sem projeto"}${t.prazo ? ` · <span style="color:${t.atrasada ? "var(--verm)" : "inherit"}">${t.atrasada ? "atrasada · " : ""}${dataBr(t.prazo)}</span>` : ""}</div></div></div></div>`;
+  const primeiras = tarefas.slice(0, 5), resto = tarefas.slice(5);
+  return primeiras.map(linha).join("") + (resto.length ? `<details class="ag-mais tarefas-mais"><summary>Ver mais ${resto.length} tarefas</summary>${resto.map(linha).join("")}</details>` : "");
 }
 
 function telaProjetos() {
@@ -1417,6 +1423,20 @@ document.addEventListener("change", async (e) => {
   }
 });
 document.addEventListener("submit", (e) => {
+  const barra = e.target.closest("[data-form='barra']");
+  if (barra) {                                                    // uma barra só: o botão tocado decide se pergunta ao Dudoo ou anota no dia
+    e.preventDefault();
+    const campo = $("#barra-texto"), texto = (campo.value || "").trim(); if (!texto) return;
+    if (e.submitter && e.submitter.dataset.modo === "anotar") {
+      const d = estado.dados, nova = { id: "novo-" + Date.now(), titulo: texto, feita: false, origem: "", atraso: 0, urgente: false, prazo: "" };
+      comando("anotar_no_dia", { titulo: texto, local_id: nova.id }, () => { d.hoje.dia = d.hoje.dia || []; d.hoje.dia.push(nova); });
+    } else {
+      comando("pergunta", { texto });
+      avisar(estado.demo ? "Pergunta guardada (modo demonstração)." : "Pergunta enviada ao Dudoo.");
+      campo.value = "";
+    }
+    return;
+  }
   const anotar = e.target.closest("[data-form='dia-anotar']");
   if (anotar) {
     e.preventDefault();
