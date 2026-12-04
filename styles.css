@@ -274,3 +274,7 @@ body.qd-aberto #abas{display:none}
 /* Telas de desenho do levantamento têm fundo claro fixo: com o iPad em modo escuro, o texto dos botões saía claro sobre claro (04/12/2026). Variáveis claras só aqui. */
 #levd,#leve,#levf{--texto:#141412;--texto2:#6F6D68;--borda:#B9B4A8;--bronze:#9C8A6E;--sobre-bronze:#FFFFFF;color:#141412}
 .lev-estado{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.lev-st-sem{background:#ECE9E2;color:#555}.lev-st-and{background:#FFE9C7;color:#8a5a00}.lev-st-fec{background:#DCE9F7;color:#1F5A94}.lev-st-cot{background:#E1F3E6;color:#1B7F3B}
+
+.topo-icones{justify-content:space-between;align-items:center;gap:10px}
+.saud-titulo{font-family:'Cormorant Garamond',Georgia,serif;font-size:34px;font-weight:500;line-height:1.05;margin:0;min-width:0}
+.saudacao{margin-top:10px}

@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '67';
+const VERSAO_WEB = '68';
 const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
@@ -384,11 +384,11 @@ function telaHoje() {
   const data = hoje.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const saud = saudacaoDoDia(hoje);
   const ativos = d.projetos.filter((p) => p.estado === "ativo").length;
-  return `<div class="topo topo-icones"><div class="topo-botoes">
+  return `<div class="topo topo-icones"><h1 class="saud-titulo">${saud}, ${esc(d.usuario.nome)}.</h1><div class="topo-botoes">
     <button class="ic-topo" data-aba-ir="notas" aria-label="Notas">${ICONES_TOPO.notas}${novasNotas() ? `<span class="nbadge nb-ic">${novasNotas()}</span>` : ""}</button>
     <button class="ic-topo" data-aba-ir="leads" aria-label="Leads">${ICONES_TOPO.leads}${leadsDevidos() ? `<span class="nbadge nb-ic">${leadsDevidos()}</span>` : ""}</button>
     <button class="ic-topo" data-acao="atualizar" aria-label="Atualizar">${ICONES_TOPO.atualizar}</button></div></div>
-    <div class="saudacao"><div class="saud-data">${esc(data)}</div><h1>${saud}, ${esc(d.usuario.nome)}.</h1><div class="saud-sub">${ativos === 1 ? "1 projeto ativo" : `${ativos} projetos ativos`}${estado.demo ? " · dados de exemplo" : ""}</div></div>
+    <div class="saudacao"><div class="saud-data">${esc(data)}</div><div class="saud-sub">${ativos === 1 ? "1 projeto ativo" : `${ativos} projetos ativos`}${estado.demo ? " · dados de exemplo" : ""}</div></div>
     <form class="barra-dudoo" data-form="barra"><input id="barra-texto" placeholder="Escreva aqui…" autocomplete="off" enterkeyhint="send">
       <div class="barra-bt"><button type="submit" data-modo="perguntar">Perguntar ao Dudoo</button><button type="submit" data-modo="anotar" class="sec2">Anotar no dia</button></div></form>
     <div class="atalhos"><button class="btn o atalho" data-acao="nova-tarefa">+ Nova tarefa</button>
