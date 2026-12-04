@@ -285,6 +285,7 @@ function levTelaAmbiente(el) {
         <button class="btn o peq" data-lev="escadas">Escadas${(a.escadas || []).length ? " (" + a.escadas.length + ")" : ""}</button>
         <button class="btn o peq" data-lev="pinos">Pinos de detalhe${(a.pinos || []).length ? " (" + a.pinos.length + ")" : ""}</button>
         <button class="btn o peq" data-lev="angulos" ${a.cantos.length < 3 ? "disabled" : ""}>Paredes em ângulo e diagonais</button>
+        ${f.pav.tipo === "externo" ? `<button class="btn o peq" data-lev="piscinas">Piscina${(a.piscinas || []).length ? " (" + a.piscinas.length + ")" : ""}</button>` : ""}
       </div>
       ${levAvisos(a).map((t) => `<div class="card pendente"><div class="p" style="margin:0">${esc(t)}</div></div>`).join("")}
       <h2 class="sec">${falta.length ? "Falta medir · " + falta.length : "Tudo medido"}</h2>
@@ -464,7 +465,7 @@ function levEstrutura(acao, el) {
     case "pav-novo": pedirNome("Novo pavimento", "", (nome, tipo) => pavimentos.push(levNovoPav(nome, tipo)), true); break;
     case "pav-nome": { const p = pavimentos.find((x) => x.id === id); pedirNome("Renomear pavimento", p.nome, (nome) => { p.nome = nome; }); break; }
     case "pav-exclui": {
-      const p = pavimentos.find((x) => x.id === id), comDesenho = p.ambientes.filter((a) => levGeo(a).pontos.length || (a.foto.cotas || []).length).length;
+      const p = pavimentos.find((x) => x.id === id), comDesenho = p.ambientes.filter((a) => levGeo(a).pontos.length || (a.foto.cotas || []).length || (a.piscinas || []).length).length;
       if (!confirm(comDesenho ? `Excluir "${p.nome}" e os ${p.ambientes.length} ambiente(s), ${comDesenho} com levantamento feito? Isso apaga o levantamento deles. No projeto, ambientes com imagens ou itens só são arquivados.` : `Excluir "${p.nome}"${p.ambientes.length ? " e os " + p.ambientes.length + " ambiente(s)" : ""}?`)) break;
       p.ambientes.forEach((a) => lev.doc.removidos.push({ amb_id: a.amb_id || "", nome: a.nome }));
       lev.doc.pavimentos = pavimentos.filter((x) => x.id !== id); levMarcarSujo(); levDesenhar(); break;
@@ -475,7 +476,7 @@ function levEstrutura(acao, el) {
     case "amb-desce": { const p = atual(); mover(p.ambientes, p.ambientes.findIndex((a) => a.id === id), 1); break; }
     case "amb-nome": { const a = levAchar(lev.amb).amb; pedirNome("Renomear ambiente", a.nome, (nome) => { a.nome = nome; }); break; }
     case "amb-exclui": {
-      const f = levAchar(lev.amb), a = f.amb, tem = levGeo(a).pontos.length || (a.foto.cotas || []).length;
+      const f = levAchar(lev.amb), a = f.amb, tem = levGeo(a).pontos.length || (a.foto.cotas || []).length || (a.piscinas || []).length;
       if (!confirm(tem ? `"${a.nome}" já tem levantamento. Excluir mesmo? Isso apaga o desenho e as medidas (no projeto, se tiver imagens ou itens, o ambiente só é arquivado).` : `Excluir "${a.nome}"?`)) break;
       lev.doc.removidos.push({ amb_id: a.amb_id || "", nome: a.nome }); f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== a.id); delete lev.local.rasc[a.id];
       lev.tela = "pav"; levMarcarSujo(); levDesenhar(); break;

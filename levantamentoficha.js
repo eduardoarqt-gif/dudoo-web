@@ -193,6 +193,7 @@ function levVaoEditar(a, id) {
     ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
     { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
     ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
+    ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js)
     { html: levBotaoExcluir("Excluir este vão") },
   ], "Salvar", (r) => {
     Object.assign(v, { largura: r.l || v.largura, altura: r.h || v.altura, peitoril: r.p ?? v.peitoril, distancia: r.d, ref: r.ref, confirmado: true, obs: r.ob });
@@ -202,6 +203,7 @@ function levVaoEditar(a, id) {
     if (v.distancia != null && v.centralizado) v.centralizado = false;
     levTocar(); if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
+  if (typeof esqLigarFicha === "function") esqLigarFicha(a, v);
   const troca = (idSel, a1, a2) => { const s = document.getElementById(idSel); if (s) s.value = s.value === a1 ? a2 : a1; };
   levLigarExcluir(`Excluir este ${(LEV_VAOS[v.tipo] || "vão").toLowerCase()}?`, () => levExcluirItem(a, "vaos", id));
   const bAb = document.getElementById("lf-inv-ab"), bDob = document.getElementById("lf-inv-dob");
@@ -499,6 +501,7 @@ function levExtra(acao, el) {
     case "escada-nova": levEscadaEditar(null); break;
     case "escada-edita": levEscadaEditar(+el.dataset.i); break;
     case "pinos": levPinosAbrir(); break;
+    case "piscinas": if (typeof pisListaAbrir === "function") pisListaAbrir(); break;          // piscina.js (área externa)
     case "pino-edita": if (a) levPinoEditar(a, el.dataset.id); break;
     default: break;
   }
