@@ -27,7 +27,7 @@ const DudooPareamento = (() => {
   };
 
   const mensagemDaTroca = (status) => {
-    if (status === 404) return "Código inválido, vencido ou já usado. No Dudoo do computador, gere outro em Configurações → Dudoo Web → Parear celular.";
+    if (status === 404) return "Código inválido, vencido ou já usado. No Dudoo do computador, gere outro em Configurações → App no celular → Adicionar dispositivo.";
     if (status === 429) return "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
     if (status === 400) return "Digite o código de 8 caracteres que aparece no Dudoo.";
     return `O serviço não respondeu direito (erro ${status}). Tente de novo em instantes.`;

@@ -14,7 +14,7 @@
   tela.style.cssText = 'position:fixed;inset:0;z-index:20;background:var(--fundo,#fff);overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) 16px 24px';
   tela.innerHTML = '<div class="card"><div class="t" style="font-weight:700;font-size:18px">O Dudoo mudou de endereço</div>'
     + '<p>Agora ele abre em <b>arq.dudoo.app.br</b>.</p>'
-    + '<p class="p">1. No computador, abra o Dudoo e gere um código em Configurações → Dudoo Web → Parear celular.<br>'
+    + '<p class="p">1. No computador, abra o Dudoo e gere um código em Configurações → App no celular → Adicionar dispositivo.<br>'
     + '2. Toque em <b>Abrir no endereço novo</b> (no iPhone e no iPad, abra no Safari) e digite o código.<br>'
     + '3. Adicione à tela inicial, apague o ícone antigo e ative os avisos de novo.</p>'
     + '<p class="p" id="mudanca-fila" hidden></p>'

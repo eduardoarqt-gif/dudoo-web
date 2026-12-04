@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '58';
+const VERSAO_WEB = '59';
 const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
@@ -686,7 +686,7 @@ function textoConexao() {
 }
 
 function blocoConexao() {
-  return `<div class="p" style="margin:0 0 6px"><b>Conectar com código.</b> No Dudoo do computador, abra Configurações → Dudoo Web → Parear celular e digite aqui o código de 8 caracteres (vale 5 minutos e só funciona uma vez).</div>
+  return `<div class="p" style="margin:0 0 6px"><b>Conectar com código.</b> No Dudoo do computador, abra Configurações → App no celular → Adicionar dispositivo e digite aqui o código de 8 caracteres (vale 5 minutos e só funciona uma vez).</div>
     <input class="campo" id="cfg-codigo" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD 2345" style="margin-top:0;letter-spacing:.15em;text-transform:uppercase">
     <button class="btn" data-acao="parear-codigo">Conectar com código</button>
     <details style="margin-top:12px"><summary class="p" style="margin:0">Usar o link de conexão (método antigo)</summary>
