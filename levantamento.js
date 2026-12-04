@@ -311,7 +311,7 @@ function levTelaAmbiente(el) {
   el.innerHTML = `${levTopo(a.nome, "pav", `<span class="lev-chip ${levCor(falta.length)}">${falta.length ? "faltam " + falta.length : "ok"}</span>`)}
     <div class="lev-corpo"><div class="seg lev-seg"><button class="${a.modo === "desenho" ? "on" : ""}" data-lev="modo" data-modo="desenho">Desenhar no iPad</button><button class="${a.modo === "foto" ? "on" : ""}" data-lev="modo" data-modo="foto">Foto do croqui</button></div>
       <div class="mini">${a.modo === "foto" ? "Tire ou escolha a foto do croqui feito à mão e trace cada cota sobre ela." : "Toque nos cantos das paredes; o Dudoo cria a lista de cotas para você preencher."}</div>
-      ${a.modo !== "foto" && (a.cantos || []).length >= 2 ? '<canvas id="lev-previa" class="lev-previa" data-lev="editar" aria-label="Prévia do croqui: toque para abrir o desenho"></canvas>' : ""}
+      ${a.modo === "foto" ? "" : ((rasc ? lev.local.rasc[a.id] : a).cantos || []).length >= 2 ? '<canvas id="lev-previa" class="lev-previa" data-lev="editar" aria-label="Prévia do croqui: toque para abrir o desenho"></canvas>' : '<div class="lev-previa lev-previa-vazia" data-lev="editar">O desenho aparece aqui</div>'}
       <button class="btn" data-lev="editar">${rasc ? "Continuar de onde parou" : a.modo === "foto" ? "Abrir a foto e as cotas" : g.pontos.length ? "Abrir o desenho" : "Começar o desenho"}</button>
       ${converte ? '<button class="btn o" data-lev="converter">Converter as paredes medidas em desenho</button>' : ""}
       <div class="lev-grade">
@@ -431,7 +431,7 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
 function levPreviaAmbiente(a, cv, o) {
   cv = cv || document.getElementById("lev-previa"); if (!cv) return; o = o || { extra: true };
   const g = levGeo(a), fechado = !!a.fechado && g.pontos.length >= 3, m = fechado ? g.pontos : (a.cantos || []);
-  if (m.length < 2) { cv.style.display = "none"; return; }
+  if (m.length < 2) return;
   const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; cv.width = Math.max(100, Math.round(r.width * dpr)); cv.height = Math.max(100, Math.round(r.height * dpr));
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; m.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
   const pad = (o.pad || 30) * dpr, w = Math.max(x1 - x0, 50), h = Math.max(y1 - y0, 50), s = Math.min((cv.width - 2 * pad) / w, (cv.height - 2 * pad) / h);
