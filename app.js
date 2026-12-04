@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '72';
+const VERSAO_WEB = '73';
 const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
 const $ = (s) => document.querySelector(s);
@@ -36,15 +36,15 @@ async function chamarApi(caminho, opcoes) {
 
 // Aparelho sem acesso: some tudo que era do escritório e fica só a base + o aviso (a tela de entrada mostra a mensagem).
 let desconectando = false;
-async function desconectarAparelho() {
+async function desconectarAparelho(motivo) {
   if (desconectando) return;
   desconectando = true;
   try {
     const base = cfg().base || DudooPareamento.BASE_PADRAO;
     const { envios } = await DudooPareamento.apagarDadosDoAparelho({ storage: localStorage, indexedDB: window.indexedDB, nomesBancos: ["dudoo_web_escolhas", "dudoo_web_plantas", "dudoo_web_pdfs", "dudoo_lev_fotos"] }, CHAVE_FILA);
-    gravar(CHAVE_CFG, { base, token: "", chave: "", chaveId: "", pareadoEm: "", revogada: true });
+    gravar(CHAVE_CFG, { base, token: "", chave: "", chaveId: "", pareadoEm: "", revogada: true, motivo: motivo || "" });
     estado.dados = null; estado.fila = []; estado.projeto = null; estado.liberado = false;
-    estado.erroConexao = DudooPareamento.MENSAGEM_DESCONECTADO + (envios ? ` ${envios} envio(s) que ainda não tinham saído deste aparelho foram descartados.` : "");
+    estado.erroConexao = (motivo === "link_antigo" ? DudooPareamento.MENSAGEM_LINK_ANTIGO : DudooPareamento.MENSAGEM_DESCONECTADO) + (envios ? ` ${envios} envio(s) que ainda não tinham saído deste aparelho foram descartados.` : "");
     desenhar();
   } finally { desconectando = false; }
 }
@@ -423,7 +423,7 @@ function telaHoje() {
     <div class="atalhos"><button class="btn o atalho" data-acao="nova-tarefa">+ Nova tarefa</button>
     <button class="btn o atalho" data-acao="cadastro-lead">Cadastro de leads</button></div>
     ${atalhosDeProjetos(d)}
-    ${estado.demo ? '<div class="card toque" data-aba-ir="mais"><div class="t"><b>Conectar ao Dudoo</b><div class="p">Você está vendo dados de exemplo. Toque para colar o link de conexão.</div></div></div>' : ""}
+    ${estado.demo ? '<div class="card toque" data-aba-ir="mais"><div class="t"><b>Conectar ao Dudoo</b><div class="p">Você está vendo dados de exemplo. Toque para conectar com o código de pareamento.</div></div></div>' : ""}
     ${estado.erroConexao ? `<div class="card pendente"><div class="p" style="margin:0">${esc(estado.erroConexao)} Mostrando os últimos dados.</div></div>` : ""}
     ${agendaHojeAmanha(dias, diasDepois)}
     ${d.hoje.precisa.length ? `<h2 class="sec">Precisa de você · ${d.hoje.precisa.length}</h2>
@@ -710,8 +710,7 @@ function telaFinanceiro() {
 function textoConexao() {
   const c = cfg();
   if (c.chave) return "Conectado com a chave deste celular" + (c.pareadoEm ? ` (pareado em ${DudooPareamento.dataCompleta(c.pareadoEm)})` : "");
-  if (c.revogada && !c.token) return "Celular desconectado do Dudoo: faça um novo pareamento com o código";
-  return "Conectado pelo link antigo (pareie com código para trocar por uma chave própria deste celular)";
+  return "Celular desconectado do Dudoo: faça um novo pareamento com o código";
 }
 
 function blocoConexao() {
@@ -720,11 +719,7 @@ function blocoConexao() {
     <input class="campo" id="cfg-nome-aparelho" type="text" autocomplete="off" maxlength="40" value="${esc(DudooPareamento.nomeSugerido(navigator.userAgent, navigator.maxTouchPoints))}" placeholder="Ex.: iPad do escritório" style="margin-top:0">
     <label for="cfg-codigo" style="display:block;font-size:12.5px;color:var(--texto2);margin-top:10px">Código</label>
     <input class="campo" id="cfg-codigo" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD 2345" style="margin-top:0;letter-spacing:.15em;text-transform:uppercase">
-    <button class="btn" data-acao="parear-codigo">Conectar com código</button>
-    <details style="margin-top:12px"><summary class="p" style="margin:0">Usar o link de conexão (método antigo)</summary>
-      <div class="p" style="margin:8px 0 6px">Cole o link que o Dudoo copiou (Configurações → Dudoo Web → Copiar link de conexão do iPhone).</div>
-      <textarea class="campo" id="cfg-link" placeholder="https://arq.dudoo.app.br/#c=..." style="min-height:70px;margin-top:0"></textarea>
-      <button class="btn o" data-acao="colar-link">Conectar pelo link</button></details>`;
+    <button class="btn" data-acao="parear-codigo">Conectar com código</button>`;
 }
 
 // Ferramentas (18/10/2026): o mesmo menu do Dudoo do computador — Ferramentas → Geral · Notas · Quadro. Regra: toda tela do app segue o menu e a sub-aba do PC.
@@ -780,7 +775,7 @@ function telaMais() {
 function semConexao() { return !DudooPareamento.temCredencial(cfg()); }
 
 function telaEntrada() {
-  const aviso = cfg().revogada ? `<div class="card pendente" style="margin-top:14px"><div class="p" style="margin:0">${esc(estado.erroConexao || DudooPareamento.MENSAGEM_DESCONECTADO)}</div></div>` : "";
+  const aviso = cfg().revogada ? `<div class="card pendente" style="margin-top:14px"><div class="p" style="margin:0">${esc(DudooPareamento.mensagemDeEntrada(cfg(), estado.erroConexao))}</div></div>` : "";
   return `<div class="bloqueio"><h1>Dudoo Arq</h1><div class="mini">Aplicativo particular. Para entrar neste aparelho, digite o código de pareamento.</div>${aviso}
     <div class="card" style="margin-top:18px;text-align:left">${blocoConexao()}</div></div>`;
 }
@@ -1461,11 +1456,6 @@ document.addEventListener("click", async (e) => {
         await carregar(true); await enviarFila(); desenhar(); avisar(estado.erroConexao || "Celular pareado com o Dudoo.");
       } catch (erro) { avisar(String(erro.message || erro)); }
       finally { botao.disabled = false; }
-    } else if (a === "colar-link") {
-      const texto = (($("#cfg-link") || {}).value || "").trim();
-      const ok = conectarPorLink(texto);
-      if (!ok) { avisar("Link inválido. Copie de novo no Dudoo."); return; }
-      await carregar(true); await enviarFila(); desenhar(); avisar(estado.erroConexao || "Conectado ao Dudoo.");
     } else if (a === "whatsapp-projeto") avisar("Abre o WhatsApp do cliente quando o Dudoo estiver conectado.");
   }
 });
@@ -1523,24 +1513,16 @@ document.addEventListener("submit", (e) => {
 });
 
 window.addEventListener("online", enviarFila);
-// Link de conexão (#c=<base64url {b: endereço, t: chave}>): salva a conexão. Aceita o link inteiro ou só o trecho "c=...".
-function conectarPorLink(texto) {
-  try {
-    const m = /c=([A-Za-z0-9_-]+)/.exec(String(texto || ""));
-    if (!m) return false;
-    let b = m[1].replace(/-/g, "+").replace(/_/g, "/");
-    while (b.length % 4) b += "=";
-    const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b), (ch) => ch.charCodeAt(0))));
-    if (!(c && c.b && c.t)) return false;
-    gravar(CHAVE_CFG, { base: String(c.b), token: String(c.t) });
-    return true;
-  } catch (e) { return false; }
-}
-function lerLinkDeConexao() {
-  if (/[#&]c=/.test(location.hash || "")) {
-    conectarPorLink(location.hash);
-    history.replaceState(null, "", location.pathname + location.search);
-  }
+// Link de conexão antigo (#c=...) DESLIGADO em 04/12/2026: quem abrir um link desses (ou tiver só o token guardado) cai na tela de código com aviso claro, sem travar.
+// Devolve true se havia link/token antigo (a conexão guardada vira "desconectada" e tudo que era do escritório é apagado deste aparelho).
+async function tratarLinkAntigo() {
+  const veioLink = /[#&]c=/.test(location.hash || "");
+  if (veioLink) history.replaceState(null, "", location.pathname + location.search);
+  const c = cfg();
+  if (!veioLink && !DudooPareamento.ehLinkAntigo(c)) return false;
+  if (c.chave) return false;                                   // já tem chave própria: o link velho é só ignorado
+  await desconectarAparelho("link_antigo");
+  return true;
 }
 
 // O Quadro (quadro.js) é carregado daqui se o index.html em cache for de antes dele existir (iOS guarda o index.html por mais tempo que o app.js).
@@ -1564,7 +1546,7 @@ function garantirRevisaoJs() {
 
 (async function iniciar() {
   window.addEventListener("load", garantirQuadroJs);            // depois de todos os <script>: se o index.html já traz o quadro.js, não carrega duas vezes
-  lerLinkDeConexao();
+  await tratarLinkAntigo();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* sem suporte: segue */ }
   estado.dados = ler(CHAVE_DADOS, null);
   const abaPedida = new URLSearchParams(location.search).get("aba");                      // toque numa notificação com o app fechado

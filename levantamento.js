@@ -335,9 +335,13 @@ function levTelaAmbiente(el) {
 // ------------------------------------------------------------------ página do pavimento: ambientes no lugar, arrastar e encaixar
 const levPav = { cv: null, pav: null, arrasto: null, escala: 1, ox: 0, oy: 0, ajustado: false, sel: "" };
 
+// Ambiente sem desenho ainda: retângulo reservado (tracejado) para a pessoa poder arrastar e organizar (04/12/2026).
+const levReservado = [[0, 0], [300, 0], [300, 250], [0, 250]];
+const levSemDesenho = (a) => levGeo(a).pontos.length < 3;
 function levMundo(a, geo) {
   const g = a.pos.giro || 0, rot = ([x, y]) => (g === 90 ? [-y, x] : g === 180 ? [-x, -y] : g === 270 ? [y, -x] : [x, y]);
-  return (geo || levGeo(a)).pontos.map((p) => { const r = rot(p); return [r[0] + a.pos.x, r[1] + a.pos.y]; });
+  const base = (geo || levGeo(a)).pontos;
+  return (base.length < 3 ? levReservado : base).map((p) => { const r = rot(p); return [r[0] + a.pos.x, r[1] + a.pos.y]; });
 }
 function levLimites(pav) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -367,6 +371,16 @@ function levPavDesenhar() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   levPav.pav.ambientes.forEach((a) => {
     const m = levMundo(a); if (m.length < 3) return;
+    if (levSemDesenho(a)) {
+      const X = (p) => p[0] * s + levPav.ox, Y = (p) => p[1] * s + levPav.oy;
+      ctx.save(); ctx.beginPath(); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath();
+      ctx.fillStyle = a.id === levPav.sel ? "rgba(156,138,110,.25)" : "rgba(156,138,110,.08)"; ctx.fill();
+      ctx.setLineDash([10, 7]); ctx.lineWidth = 2; ctx.strokeStyle = "#8a8578"; ctx.stroke(); ctx.setLineDash([]);
+      const cx = m.reduce((t, p) => t + p[0], 0) / m.length, cy = m.reduce((t, p) => t + p[1], 0) / m.length;
+      ctx.fillStyle = "#555"; ctx.textAlign = "center"; ctx.font = `600 ${Math.max(14, 34 * s)}px Jost, sans-serif`; ctx.fillText(a.nome, X([cx, cy]), Y([cx, cy]));
+      ctx.font = `${Math.max(11, 22 * s)}px Jost, sans-serif`; ctx.fillText("sem desenho ainda", X([cx, cy]), Y([cx, cy]) + Math.max(16, 34 * s));
+      ctx.restore(); return;
+    }
     levMiniAmbiente(ctx, a, m, s, levPav.ox, levPav.oy, { fechado: true, sel: a.id === levPav.sel });
   });
 }
@@ -450,8 +464,8 @@ function levPavUp() {
 function levArrumarEmFila(pav, silencioso) {
   let x = 0;
   pav.ambientes.forEach((a) => {
-    const g = levGeo(a); if (g.pontos.length < 3) return;
-    const xs = g.pontos.map((p) => p[0]), ys = g.pontos.map((p) => p[1]);
+    const g = levGeo(a), pts = g.pontos.length < 3 ? levReservado : g.pontos;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     a.pos = { x: x - Math.min(...xs), y: -Math.min(...ys), giro: 0 }; x += Math.max(...xs) - Math.min(...xs) + lev.doc.espessura_parede * 3;
   });
   if (!silencioso) { levMarcarSujo(); levAjustarVista(); levPavDesenhar(); }
@@ -461,7 +475,7 @@ function levEncaixar(pav, amb) {
   const esp = lev.doc.espessura_parede, limite = Math.max(40, esp * 3), meu = levMundo(amb);
   let melhor = null;
   pav.ambientes.forEach((o) => {
-    if (o.id === amb.id) return;
+    if (o.id === amb.id || levSemDesenho(o) || levSemDesenho(amb)) return;
     const outro = levMundo(o), og = levGeo(o);
     for (let i = 0; i < meu.length; i++) {
       const a = meu[i], b = meu[(i + 1) % meu.length], dx = b[0] - a[0], dy = b[1] - a[1], comp = Math.hypot(dx, dy); if (comp < 1) continue;
