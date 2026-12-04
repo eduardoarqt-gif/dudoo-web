@@ -281,7 +281,7 @@ function levDesenhar() {
         <button class="btn o peq" data-lev="pav-nome" data-id="${p.id}">Renomear</button><button class="btn o peq" data-lev="pav-exclui" data-id="${p.id}">Excluir</button></div></div>`).join("")
       || '<div class="vazio">Nenhum pavimento ainda. Comece criando o térreo.</div>'}
     <button class="btn" data-lev="pav-novo">+ Pavimento</button>
-    <div class="mini" style="margin-top:12px">Espessura da parede (cm), para os desenhos e o DXF: <input class="campo lev-peq" id="lev-esp" inputmode="decimal" value="${levFmt(lev.doc.espessura_parede)}"></div>
+    <div class="mini" style="margin-top:12px">Espessura da parede (cm), para os desenhos e o DXF: <input class="campo lev-peq" id="lev-esp" readonly value="${levFmt(lev.doc.espessura_parede)}"></div>
     <div class="mini lev-tempo">Tempo no levantamento: <b id="lev-tempo-txt">${levFmtHora(levCronSeg())}</b> <button class="btn o peq" data-lev="cron-pausa">${lev.cron.pausado ? "Retomar" : "Pausar"}</button> <button class="btn o peq" data-lev="cron-ajusta">Ajustar</button></div>
     <button class="btn o" data-lev="offline">Preparar para trabalhar offline${lev.local.offlineOk ? " ✓" : ""}</button>
     <button class="btn o" data-lev="enviar">Enviar ao Dudoo agora</button>${lev.local.sujo ? '<div class="mini">Há alterações ainda não enviadas ao computador.</div>' : ""}</div>`;
@@ -561,12 +561,14 @@ function levEstrutura(acao, el) {
 document.addEventListener("click", (e) => {
   const abrir = e.target.closest && e.target.closest("[data-acao='levantamento']");
   if (abrir) { e.preventDefault(); e.stopPropagation(); levAbrir(estado.projeto); return; }
+  if (e.target && e.target.id === "lev-esp") {                                       // espessura da parede da obra: roda (toque no campo)
+    e.preventDefault(); e.stopPropagation();
+    levForm("Espessura da parede da obra (cm)", [{ k: "v", rot: "Para os desenhos e o DXF", v: lev.doc.espessura_parede, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: LEV_ESPESSURA } }], "Salvar", (r) => { lev.doc.espessura_parede = r.v || LEV_ESPESSURA; levMarcarSujo(); levDesenhar(); });
+    return;
+  }
   const el = e.target.closest && e.target.closest("#lev [data-lev], #folha [data-lev]");   // #folha: botões dentro das folhas (escada-nova, escada-edita, pino-edita) ficam fora do #lev
   if (!el) return;
   e.stopPropagation(); levEstrutura(el.dataset.lev, el);
-}, true);
-document.addEventListener("change", (e) => {
-  if (e.target && e.target.id === "lev-esp") { lev.doc.espessura_parede = levNum(e.target.value) || LEV_ESPESSURA; levMarcarSujo(); }
 }, true);
 window.addEventListener("resize", () => { if (levPav.cv) { levAjustarVista(); levPavDesenhar(); } });
 

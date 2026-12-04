@@ -179,7 +179,7 @@ body.qd-aberto #abas{display:none}
 .esc-cabeca{align-items:flex-start}
 .esc-cabeca .btn{width:auto;margin:0;flex:none}
 .esc-tirar{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:14px}
-.esc-tirar span{display:flex;gap:8px;align-items:center}
+.esc-tirar .btn{margin-left:auto}
 .esc-marcar{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px}
 .esc-visor{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.93)}
 .esc-trilho{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior:contain;scrollbar-width:none}

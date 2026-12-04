@@ -14,6 +14,10 @@ const pisAmbiente = () => (lev.amb ? (levAchar(lev.amb) || {}).amb : null);
 const pisSnap = () => JSON.stringify(pis.p);
 const pisMTxt = (cm) => (cm == null ? "" : String(Math.round(cm) / 100).replace(".", ","));                 // cm → "1,4" (metros)
 const pisCm = (m) => (m == null ? null : m < 10 ? Math.round(m * 100) : Math.round(m));                   // digitou 1,4 → 140 cm; digitou 140 → 140 cm
+// Rodas de medida (núcleo DudooRoda, via levRodaMontar do levantamento): centímetros e metros; "recolhida" = campo que só abre a roda ao tocar (formulários com vários valores)
+const PIS_RODA_CM = { min: 1, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 100, recolhida: true }, PIS_RODA_M = { min: 0.3, max: 5, passo: 0.05, passos: [0.05, 0.1, 0.5], padrao: 1.4, un: "m", recolhida: true };
+let pisCotaSeq = 0;
+const pisCampoRoda = (k, rot, v) => `<label class="rot">${rot}</label><div id="lf-roda-${k}"></div><input class="campo" id="lf-${k}" inputmode="decimal" value="${esc(v ?? "")}" autocomplete="off" style="display:none">`;
 const pisNum = (id) => levNum(($("#lf-" + id) || {}).value);
 const pisTxt = (id) => ((($("#lf-" + id) || {}).value) || "").trim();
 
@@ -40,7 +44,7 @@ function pisNovaPerguntar() {
 }
 function pisMedidasPerguntar(nome, fmt) {
   if (fmt === "livre") { fecharFolha(); pisCriar(nome, fmt, [], []); return; }
-  const campo = (k, rot) => `<label class="rot">${rot}</label><input class="campo" id="lf-${k}" inputmode="decimal" autocomplete="off">`;
+  const campo = (k, rot) => pisCampoRoda(k, rot, "");
   const html = fmt === "retangular" ? campo("a", "Comprimento (cm)") + campo("b", "Largura (cm)")
     : campo("a", "Comprimento total (cm)") + campo("b", "Largura total (cm)") + campo("c", "Largura do braço vertical (cm)") + campo("d", "Espessura do braço horizontal (cm)")
       + '<div class="mini">Forma de L: o braço horizontal fica em cima; o vertical desce à esquerda.</div>';
@@ -51,6 +55,7 @@ function pisMedidasPerguntar(nome, fmt) {
     if (!C || !D || C >= A || D >= B) { avisar("O braço tem de ser menor que a piscina inteira."); return false; }
     pisCriar(nome, fmt, [[0, 0], [A, 0], [A, D], [C, D], [C, B], [0, B]], [A, D, A - C, B - D, C, B]);
   });
+  (fmt === "retangular" ? ["a", "b"] : ["a", "b", "c", "d"]).forEach((k) => levRodaMontar({ k, roda: PIS_RODA_CM }));
 }
 function pisCriar(nome, fmt, cantos, medidas) {
   const a = pisAmbiente(); if (!a) return;
@@ -302,27 +307,30 @@ function pisPinca(fase) {
 // ------------------------------------------------------------------ formulários
 function pisLadoMedir(i) {
   const p = pis.p, g = levGeo(p), pts = pisPts(), a = pts[i], b = pts[(i + 1) % pts.length], croqui = a && b ? Math.round(Math.hypot(b[0] - a[0], b[1] - a[1])) : null;
-  abrirFolha(`Lado ${i + 1}`, `<label class="rot">Medida do lado ${i + 1} (cm)</label><input class="campo" id="lf-m" inputmode="decimal" value="${esc(levFmt(p.paredes[i] && p.paredes[i].medida))}" autocomplete="off">
+  abrirFolha(`Lado ${i + 1}`, `<label class="rot">Medida do lado ${i + 1} (cm)</label><div id="lf-roda-m"></div><input class="campo" id="lf-m" inputmode="decimal" value="${esc(levFmt(p.paredes[i] && p.paredes[i].medida))}" autocomplete="off" style="display:none">
     <div class="mini">${g.pontos.length ? "No desenho hoje: ~" + levFmt(croqui) + " cm." : ""}</div>`, "Salvar", () => {
     const antes = pisSnap(), m = pisNum("m"); while (p.paredes.length < p.cantos.length) p.paredes.push({ medida: null });
     p.paredes[i].medida = m; pisMudou(antes);
   });
+  levRodaMontar({ k: "m", roda: { min: 1, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: croqui || 100 } });
 }
 function pisProfEditar(i, onde) {
   const p = pis.p, q = i == null ? null : p.profundidade.pontos[i];
-  abrirFolha("Profundidade neste ponto", `<label class="rot">Profundidade (m, ex.: 1,40)</label><input class="campo" id="lf-v" inputmode="decimal" value="${esc(q ? pisMTxt(q.valor) : "")}" autocomplete="off">${q ? levBotaoExcluir("Excluir este ponto") : ""}`, "Salvar", () => {
+  abrirFolha("Profundidade neste ponto", `<label class="rot">Profundidade (m, ex.: 1,40)</label><div id="lf-roda-v"></div><input class="campo" id="lf-v" inputmode="decimal" value="${esc(q ? pisMTxt(q.valor) : "")}" autocomplete="off" style="display:none">${q ? levBotaoExcluir("Excluir este ponto") : ""}`, "Salvar", () => {
     const antes = pisSnap(), v = pisCm(pisNum("v")); if (!v) { avisar("Digite a profundidade."); return false; }
     if (q) q.valor = v; else p.profundidade.pontos.push({ id: "f" + levId(), x: onde[0], y: onde[1], valor: v });
     pisMudou(antes);
   });
+  levRodaMontar({ k: "v", roda: PIS_RODA_M });
   if (q) levLigarExcluir("Excluir este ponto de profundidade?", () => { const antes = pisSnap(); p.profundidade.pontos.splice(i, 1); pisMudou(antes); });
 }
 function pisDetalhes() {
   const p = pis.p, pr = p.profundidade, pa = p.prainha, bo = p.borda, cm = p.casa_maquinas;
-  const campo = (id, rot, v, m) => `<label class="rot">${rot}</label><input class="campo" id="lf-${id}" ${m ? 'inputmode="decimal"' : ""} value="${esc(v ?? "")}" autocomplete="off">`;
+  const campo = (id, rot, v, m) => (m ? pisCampoRoda(id, rot, v) : `<label class="rot">${rot}</label><input class="campo" id="lf-${id}" value="${esc(v ?? "")}" autocomplete="off">`);
   const lista = (id, rot, ops, atual) => `<label class="rot">${rot}</label><select class="campo" id="lf-${id}">${ops.map(([v, t]) => `<option value="${esc(v)}" ${String(atual ?? "") === String(v) ? "selected" : ""}>${esc(t || "—")}</option>`).join("")}</select>`;
   const pts = pisPts(), dCasa = cm.x != null && pts.length >= 3 ? pisDistBorda([cm.x, cm.y], pts) : null;
-  const linhaCota = (c) => `<div class="pis-lin" data-cota="${esc(c.id || "")}"><input class="campo" data-r placeholder="Ex.: distância ao muro" value="${esc(c.rotulo || "")}"><input class="campo" data-m inputmode="decimal" placeholder="cm" style="max-width:90px" value="${esc(levFmt(c.medida))}"><label class="mini"><input type="checkbox" data-x> excluir</label></div>`;
+  const linhaCota = (c) => { const n = ++pisCotaSeq; return `<div class="pis-lin" data-cota="${esc(c.id || "")}" data-n="${n}"><input class="campo" data-r placeholder="Ex.: distância ao muro" value="${esc(c.rotulo || "")}"><input class="campo" data-m id="lf-pc${n}" inputmode="decimal" placeholder="cm" style="max-width:90px;display:none" value="${esc(levFmt(c.medida))}"><button type="button" class="btn peq" data-x style="background:#B3261E;color:#fff;border-color:#B3261E">Excluir</button><div id="lf-roda-pc${n}"></div></div>`; };
+  const rodaCota = () => document.querySelectorAll("#pis-cotas .pis-lin:not([data-rodou])").forEach((l) => { l.dataset.rodou = "1"; levRodaMontar({ k: "pc" + l.dataset.n, roda: PIS_RODA_CM }); });
   abrirFolha("Piscina · detalhes",
     campo("nome", "Nome", p.nome)
     + '<div class="pis-sec">Profundidade</div>'
@@ -341,7 +349,10 @@ function pisDetalhes() {
     + '<div class="pis-sec">Cotas</div><div id="pis-cotas">' + p.cotas.map(linhaCota).join("") + '</div><button type="button" class="btn o peq" id="pis-cota-nova" style="margin-top:8px">+ Cota</button>'
     + '<div class="pis-sec">Observação</div><textarea class="campo" id="lf-obs" rows="3">' + esc(p.obs) + "</textarea>"
     + levBotaoExcluir("Excluir esta piscina"), "Salvar", () => pisDetalhesSalvar());
-  document.getElementById("pis-cota-nova").addEventListener("click", () => document.getElementById("pis-cotas").insertAdjacentHTML("beforeend", linhaCota({})));
+  [["punica", PIS_RODA_M], ["prasa", PIS_RODA_M], ["pfunda", PIS_RODA_M], ["paprof", PIS_RODA_M], ["pals", PIS_RODA_CM], ["pacomp", PIS_RODA_CM], ["blarg", PIS_RODA_CM], ["cdpar", PIS_RODA_CM], ["cdpis", PIS_RODA_CM]].forEach(([k, roda]) => levRodaMontar({ k, roda }));
+  rodaCota();
+  document.getElementById("pis-cotas").addEventListener("click", (e) => { const b = e.target.closest("[data-x]"), l = b && b.closest(".pis-lin"); if (l) { l.dataset.removida = "1"; l.style.display = "none"; } });   // Excluir a cota (some já; vale ao salvar)
+  document.getElementById("pis-cota-nova").addEventListener("click", () => { document.getElementById("pis-cotas").insertAdjacentHTML("beforeend", linhaCota({})); rodaCota(); });
   [["pis-marca-pa", "prainha"], ["pis-marca-cm", "casa"]].forEach(([id, t]) => document.getElementById(id).addEventListener("click", () => { pisDetalhesSalvar(); fecharFolha(); if (pis.aberto) { avisar("Feche o contorno antes."); return; } pis.tool = t; pisFerramentas(); pisPintar(); }));
   levLigarExcluir(`Excluir a piscina "${p.nome}" e tudo que foi marcado nela?`, () => { const a = pisAmbiente(); if (a) a.piscinas = (a.piscinas || []).filter((x) => x.id !== p.id); const el = document.getElementById("levp"); if (el) el.remove(); pis.p = null; levMarcarSujo(); if (lev.tela === "amb") levDesenhar(); });
 }
@@ -353,7 +364,7 @@ function pisDetalhesSalvar() {
   Object.assign(p.prainha, { tem: $("#lf-ptem").value === "sim", largura: pisNum("pals"), comprimento: pisNum("pacomp"), profundidade: pisCm(pisNum("paprof")), posicao: $("#lf-papos").value });
   Object.assign(p.borda, { largura: pisNum("blarg"), tipo: $("#lf-btipo").value, material: pisTxt("bmat") });
   Object.assign(p.casa_maquinas, { dist_parede: pisNum("cdpar"), dist_piscina: pisNum("cdpis"), obs: pisTxt("cobs") });
-  p.cotas = [...document.querySelectorAll("#pis-cotas .pis-lin")].filter((l) => !l.querySelector("[data-x]").checked)
+  p.cotas = [...document.querySelectorAll("#pis-cotas .pis-lin")].filter((l) => l.dataset.removida !== "1")
     .map((l) => ({ id: l.dataset.cota || "k" + levId(), rotulo: l.querySelector("[data-r]").value.trim(), medida: levNum(l.querySelector("[data-m]").value) })).filter((c) => c.rotulo || c.medida);
   p.obs = ($("#lf-obs").value || "").trim();
   if (p.prainha.tem && p.prainha.x == null && !pis.aberto) avisar("Marque a prainha no croqui (Marcar no croqui).");

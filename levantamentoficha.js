@@ -63,18 +63,21 @@ function levRodaMontar(c) {
   const montar = (valor) => {
     if (el._roda) el._roda.destruir();
     el._roda = DudooRoda.criar(el, { min: r.min, max: r.max, passo: passos[ip], unidade: r.un === undefined ? "cm" : r.un, valor, aoMudar: (v) => { campo.value = levFmt(v); }, aoDigitar: digitar });
-    ctl.innerHTML = `<button type="button" class="btn o peq" data-rd="123" aria-label="Digitar no teclado">123</button>${passos.length > 1 ? `<button type="button" class="btn o peq" data-rd="passo" aria-label="Mudar o passo da roda">Passo ${levFmt(passos[ip])}</button>` : ""}${recolhida ? '<button type="button" class="btn o peq" data-rd="fechar">Pronto</button>' : ""}`;
+    ctl.innerHTML = `<button type="button" class="btn o peq" data-rd="123" aria-label="Digitar no teclado">123</button>${passos.length > 1 ? `<button type="button" class="btn o peq" data-rd="passo" aria-label="Mudar o passo da roda">Passo ${levFmt(passos[ip])}</button>` : ""}${recolhida ? '<button type="button" class="btn o peq" data-rd="fechar">Pronto</button><button type="button" class="btn o peq" data-rd="limpar">Limpar</button>' : ""}`;
   };
-  const abrir = () => { campo.style.display = "none"; el.style.display = ""; ctl.style.display = ""; montar(levNum(campo.value) ?? r.padrao ?? r.min); };
+  const abrir = () => {                                                  // tocou para ajustar: o valor que a roda mostra passa a valer ("Limpar" volta a vazio)
+    const v = Math.max(r.min, Math.min(r.max, levNum(campo.value) ?? r.padrao ?? r.min)); if (campo.value.trim() === "") campo.value = levFmt(v);
+    campo.style.display = "none"; el.style.display = ""; ctl.style.display = ""; montar(v);
+  };
   if (recolhida) { campo.readOnly = true; campo.placeholder = campo.placeholder || "Toque para ajustar"; campo.style.display = ""; el.style.display = "none"; ctl.style.display = "none"; campo.addEventListener("click", () => { if (campo.readOnly) abrir(); }); }
   else montar(levNum(campo.value) ?? r.padrao ?? r.min);
   ctl.addEventListener("click", (e) => {
     const b = e.target.closest("[data-rd]"); if (!b) return;
-    if (b.dataset.rd === "123") digitar(); else if (b.dataset.rd === "fechar") recolher(); else { ip = (ip + 1) % passos.length; montar(levNum(campo.value) ?? el._roda.valor()); }
+    if (b.dataset.rd === "123") digitar(); else if (b.dataset.rd === "fechar") recolher(); else if (b.dataset.rd === "limpar") { campo.value = ""; recolher(); } else { ip = (ip + 1) % passos.length; montar(levNum(campo.value) ?? el._roda.valor()); }
   });
   campo.addEventListener("blur", () => {
     if (!digitando) return; digitando = false;
-    const v = levNum(campo.value); if (v == null || v < r.min || v > r.max) return;
+    const v = levNum(campo.value); if (v == null && recolhida) { recolher(); return; } if (v == null || v < r.min || v > r.max) return;
     if (recolhida) { recolher(); return; }
     el._roda.definir(v); campo.style.display = "none"; el.style.display = ""; ctl.style.display = "";
   });

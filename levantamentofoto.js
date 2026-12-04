@@ -70,10 +70,11 @@ function levEstPainel() {
   else if (est.modo === "proporcao") dica = est.passo === "ref" ? "1) Arraste sobre a foto a linha da REFERÊNCIA conhecida (ex.: altura da porta)." : est.passo === "alvo" ? "2) Arraste a linha do trecho que quer medir." : "Resultado abaixo.";
   else dica = est.cantos.length < 4 ? `1) Toque os 4 cantos do retângulo conhecido (porta/janela): ${["superior esquerdo", "superior direito", "inferior direito", "inferior esquerdo"][est.cantos.length]}.` : est.passo === "alvo" ? "2) Arraste a linha do trecho que quer medir." : "Resultado abaixo.";
   p.innerHTML = `<div>${seg("proporcao", "Proporção (uma linha)")}${seg("retangulo", "Retângulo de referência (mais preciso)")}</div><div class="mini">${dica}</div>
-    ${est.modo === "proporcao" ? `<label class="rot">Medida real da referência (cm)</label><input class="campo" id="leve-ref" inputmode="decimal" value="${est.cm || ""}">`
-      : `<label class="rot">Largura real do retângulo (cm)</label><input class="campo" id="leve-w" inputmode="decimal" value="${est.w || ""}"><label class="rot">Altura real do retângulo (cm)</label><input class="campo" id="leve-h" inputmode="decimal" value="${est.h || ""}">`}
+    ${est.modo === "proporcao" ? `<label class="rot">Medida real da referência (cm)</label><div id="lf-roda-eref"></div><input class="campo" id="lf-eref" inputmode="decimal" value="${est.cm || ""}" style="display:none">`
+      : `<label class="rot">Largura real do retângulo (cm)</label><div id="lf-roda-ew"></div><input class="campo" id="lf-ew" inputmode="decimal" value="${est.w || ""}" style="display:none"><label class="rot">Altura real do retângulo (cm)</label><div id="lf-roda-eh"></div><input class="campo" id="lf-eh" inputmode="decimal" value="${est.h || ""}" style="display:none">`}
     <div class="lev-acoes"><button class="btn o peq" data-leve="calcula">Calcular</button><button class="btn o peq" data-leve="limpa">Recomeçar</button></div>
     ${est.res ? `<div class="card"><b>≈ ${levFmt(est.res.valor_cm)} cm</b> <span class="mini">(margem de erro aproximada ${levFmt(est.res.margem_pct)}%)</span></div><button class="btn" data-leve="usar">Usar como medida estimada</button>` : ""}`;
+  [["eref", 90], ["ew", 90], ["eh", 210]].forEach(([k, pad]) => { if (document.getElementById("lf-roda-" + k)) levRodaMontar({ k, roda: { min: 1, max: 1000, passo: 1, passos: [1, 5, 10], padrao: pad, recolhida: true } }); });   // roda recolhida (núcleo DudooRoda): toque no campo para ajustar
 }
 function levEstPonto(e) { const cv = document.getElementById("leve-cv"), r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / est.esc, (e.clientY - r.top) / est.esc]; }
 function levEstPintar() {
@@ -98,8 +99,8 @@ function levEstUp() {
 }
 function levEstCalcular() {
   try {
-    if (est.modo === "proporcao") { est.cm = levNum(($("#leve-ref") || {}).value) || 0; if (!est.ref || !est.alvo) throw new Error("Marque a referência e o trecho."); est.res = levEstProporcao(est.ref[0], est.ref[1], est.cm, est.alvo[0], est.alvo[1]); est.res.metodo = "proporcao"; }
-    else { est.w = levNum(($("#leve-w") || {}).value) || 0; est.h = levNum(($("#leve-h") || {}).value) || 0; if (est.cantos.length < 4 || !est.alvo) throw new Error("Marque os 4 cantos e o trecho."); est.res = levEstMedirRetangulo(est.cantos, est.w, est.h, est.alvo[0], est.alvo[1]); est.res.metodo = "homografia"; }
+    if (est.modo === "proporcao") { est.cm = levNum(($("#lf-eref") || {}).value) || 0; if (!est.ref || !est.alvo) throw new Error("Marque a referência e o trecho."); est.res = levEstProporcao(est.ref[0], est.ref[1], est.cm, est.alvo[0], est.alvo[1]); est.res.metodo = "proporcao"; }
+    else { est.w = levNum(($("#lf-ew") || {}).value) || 0; est.h = levNum(($("#lf-eh") || {}).value) || 0; if (est.cantos.length < 4 || !est.alvo) throw new Error("Marque os 4 cantos e o trecho."); est.res = levEstMedirRetangulo(est.cantos, est.w, est.h, est.alvo[0], est.alvo[1]); est.res.metodo = "homografia"; }
   } catch (err) { est.res = null; avisar(err.message); }
   levEstPainel();
 }
@@ -168,7 +169,7 @@ function levFotoUp() {
 }
 function levFotoDigitar(i) {
   const c = lf.cotas[i]; if (!c) return;
-  levForm("Cota da foto", [{ k: "r", rot: "Nome da cota", v: c.rotulo }, { k: "v", rot: "Medida (cm)", num: true, v: c.medida }, { html: '<button type="button" class="btn o peq" id="lf-est">Estimar pela foto</button>' }], "Salvar", (r) => {
+  levForm("Cota da foto", [{ k: "r", rot: "Nome da cota", v: c.rotulo }, { k: "v", rot: "Medida (cm)", v: c.medida, roda: { min: 1, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 100 } }, { html: '<button type="button" class="btn o peq" id="lf-est">Estimar pela foto</button>' }], "Salvar", (r) => {
     c.rotulo = r.r || c.rotulo; c.medida = r.v; if (r.v) delete lf.a.estimadas["foto:" + c.id]; levFotoMontar();
   });
   const b = document.getElementById("lf-est"); if (b) b.addEventListener("click", () => { levEstimarDaCota(c); });

@@ -254,7 +254,7 @@ function escFormularioItem(codigo, itemId) {
   const v = atual || {};
   const ambientes = [...new Set((lista.itens || []).map((i) => i.ambiente).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const campo = (id, rotulo, valor, dica, extra) => `<label class="rot">${rotulo}</label><input class="campo" id="${id}" value="${esc(valor || "")}" placeholder="${esc(dica || "")}" autocomplete="off" ${extra || ""}>`;
-  const fotos = (v.fotos || []).map((f) => `<label class="esc-tirar">${escImagem(entrada.pasta, f, "esc-mini")}<span><input type="checkbox" data-esc-tirar="${esc(f)}"> Tirar esta foto</span></label>`).join("");
+  const fotos = (v.fotos || []).map((f) => `<div class="esc-tirar" data-esc-tirar="${esc(f)}">${escImagem(entrada.pasta, f, "esc-mini")}<button type="button" class="btn peq" data-esc-excluir style="background:#B3261E;color:#fff;border-color:#B3261E">Excluir</button></div>`).join("");
   abrirFolha(atual ? "Editar item" : "Novo item", `${campo("esc-item-nome", "O que precisa ser escolhido", v.item, "Ex.: tecido da cabeceira")}
     ${campo("esc-item-ambiente", "Ambiente", v.ambiente, "Geral", 'list="esc-ambientes"')}<datalist id="esc-ambientes">${ambientes.map((a) => `<option value="${esc(a)}">`).join("")}</datalist>
     ${campo("esc-item-quantidade", "Quantidade", v.quantidade, "Ex.: 6")}${campo("esc-item-medidas", "Medidas", v.medidas, "Ex.: 180 x 120 cm")}${campo("esc-item-obs", "Observação", v.observacao)}
@@ -264,7 +264,7 @@ function escFormularioItem(codigo, itemId) {
     const id = atual ? atual.id : escId();
     const item = { id, lista_id: atual ? atual.lista_id : (daTela ? daTela.id : "inicial"), item: t("#esc-item-nome"), ambiente: t("#esc-item-ambiente") || "Geral", quantidade: t("#esc-item-quantidade"),
       medidas: t("#esc-item-medidas"), observacao: t("#esc-item-obs"), comprador: v.comprador || "", em: escAgora() };
-    const menos = [...document.querySelectorAll("input[data-esc-tirar]")].filter((c) => c.checked).map((c) => c.dataset.escTirar);
+    const menos = [...document.querySelectorAll(".esc-tirar[data-removida]")].map((l) => l.dataset.escTirar);
     const arquivos = [...$("#esc-item-fotos").files];
     const mais = arquivos.map(() => `fotos/celular-${id}-${escId()}.jpg`);
     const guardar = () => escPor({ codigo, pasta: entrada.pasta, item_id: id, item, fotos_mais: mais, fotos_menos: menos });
@@ -272,6 +272,7 @@ function escFormularioItem(codigo, itemId) {
     Promise.all(arquivos.map((a, n) => escReduzir(a).then((bytes) => escGuardarFoto(entrada.pasta + "/" + mais[n], bytes)))).then(guardar).catch((e) => avisar(e.message || String(e)));
     return true;
   });
+  document.querySelectorAll("#folha [data-esc-excluir]").forEach((b) => b.addEventListener("click", () => { const l = b.closest(".esc-tirar"); l.dataset.removida = "1"; l.style.display = "none"; }));   // Excluir a foto: some já; vale ao salvar
 }
 // Visor (30/11/2026, Eduardo: "ir passando pro lado e ver as outras"): todas as fotos da tela (ou da folha aberta), arrastando pro lado; tocar na foto amplia.
 function escAmpliar(foto) {
