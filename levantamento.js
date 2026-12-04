@@ -404,27 +404,38 @@ function levPavDesenhar() {
 }
 // UM desenhista de ambiente para a planta do pavimento e para a prévia da tela do ambiente (04/12/2026): contorno com quinas em esquadro (miter) e pontas retas, nome no meio.
 // `m` = pontos em cm; `o.extra` liga vãos, pinos e o número de cada parede (prévia do croqui em andamento); `o.fechado` fecha o contorno e pinta o piso.
+function levForaNormal(s, pts) {                                       // normal unitária da parede s apontando para FORA do contorno fechado pts (a face interna é a linha; a espessura cresce para fora)
+  const dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l = Math.hypot(dx, dy) || 1; let nx = dy / l, ny = -dx / l;
+  const mx = (s[0][0] + s[1][0]) / 2, my = (s[0][1] + s[1][1]) / 2;
+  if (pts && pts.length >= 3 && levDentro([mx + nx * 0.5, my + ny * 0.5], pts)) { nx = -nx; ny = -ny; }
+  return [nx, ny];
+}
 function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
   const X = (p) => p[0] * s + ox, Y = (p) => p[1] * s + oy, n = m.length;
   ctx.save();
   ctx.beginPath(); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); if (o.fechado) ctx.closePath();
   if (o.fechado) { ctx.fillStyle = o.sel ? "rgba(156,138,110,.35)" : "rgba(156,138,110,.18)"; ctx.fill(); }
   const esp = Math.max(2, levEsp(a) * s);
-  ctx.lineWidth = esp; ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.miterLimit = 4; ctx.stroke();
+  const fc = !!o.fechado && n >= 3;                                                                 // fechado: a espessura vai para FORA da face interna (recorta o lado de dentro)
+  if (fc) { ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); ctx.clip("evenodd"); ctx.beginPath(); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); }
+  ctx.lineWidth = fc ? esp * 2 : esp; ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.miterLimit = 4; ctx.stroke();
+  if (fc) ctx.restore();
+  const desl = (sg) => { if (!fc) return [0, 0]; const nf = levForaNormal(sg, m); return [nf[0] * esp / 2, nf[1] * esp / 2]; };        // meia espessura para fora (px)
   const seg = (i) => (i < n - 1 || (o.fechado && n > 2) ? [m[i], m[(i + 1) % n]] : null);
-  if (o.destaque != null && seg(o.destaque)) { const sg = seg(o.destaque); ctx.lineWidth = esp + 2; ctx.strokeStyle = "#D32F2F"; ctx.beginPath(); ctx.moveTo(X(sg[0]), Y(sg[0])); ctx.lineTo(X(sg[1]), Y(sg[1])); ctx.stroke(); }      // parede em foco (Vista da parede)
+  if (o.destaque != null && seg(o.destaque)) { const sg = seg(o.destaque); const [dx0, dy0] = desl(sg); ctx.lineWidth = esp + 2; ctx.strokeStyle = "#D32F2F"; ctx.beginPath(); ctx.moveTo(X(sg[0]) + dx0, Y(sg[0]) + dy0); ctx.lineTo(X(sg[1]) + dx0, Y(sg[1]) + dy0); ctx.stroke(); }      // parede em foco (Vista da parede)
   if (o.extra) {
     (a.vaos || []).forEach((v) => {
       const sg = seg(v.parede); if (!sg) return;
       const L = Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) || 1, ux = (sg[1][0] - sg[0][0]) / L, uy = (sg[1][1] - sg[0][1]) / L, [ini, fim] = levIntervalo(v, L);
       const p0 = [sg[0][0] + ux * ini, sg[0][1] + uy * ini], p1 = [sg[0][0] + ux * fim, sg[0][1] + uy * fim];
-      ctx.lineWidth = esp + 2; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(X(p0), Y(p0)); ctx.lineTo(X(p1), Y(p1)); ctx.stroke();
-      ctx.lineWidth = 2; ctx.strokeStyle = v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.beginPath(); ctx.moveTo(X(p0), Y(p0)); ctx.lineTo(X(p1), Y(p1)); ctx.stroke();
+      const [sx, sy] = desl(sg);
+      ctx.lineWidth = esp + 1; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(X(p0) + sx, Y(p0) + sy); ctx.lineTo(X(p1) + sx, Y(p1) + sy); ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.beginPath(); ctx.moveTo(X(p0) + sx, Y(p0) + sy); ctx.lineTo(X(p1) + sx, Y(p1) + sy); ctx.stroke();
     });
     (a.pinos || []).forEach((q) => {
       let p = [q.x, q.y];
       if (q.parede != null) { const sg = seg(q.parede); if (!sg) return; const L = Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) || 1, d = Math.max(0, Math.min(L, q.x || 0)); p = [sg[0][0] + (sg[1][0] - sg[0][0]) / L * d, sg[0][1] + (sg[1][1] - sg[0][1]) / L * d]; }
-      ctx.fillStyle = "#6B4FA0"; ctx.beginPath(); ctx.arc(X(p), Y(p), 8, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "600 10px Jost, sans-serif"; ctx.textAlign = "center"; ctx.fillText(q.numero, X(p), Y(p) + 3.5);
+      ctx.fillStyle = "#6B4FA0"; ctx.beginPath(); ctx.arc(X(p), Y(p), 10, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "600 10px Jost, sans-serif"; ctx.textAlign = "center"; ctx.fillText("D" + q.numero, X(p), Y(p) + 3.5);
     });
   }
   if (o.extra || o.destaque != null) {

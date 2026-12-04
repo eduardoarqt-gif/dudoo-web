@@ -157,7 +157,10 @@ function levDesPintar() {
   {
     const ss = []; for (let i = 0; i < n; i++) { const s = levDesParedeSeg(i); if (s) { segs.push(s); ss.push(s); } }
     const perto = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.5;
-    ctx.save(); ctx.lineWidth = esp; ctx.lineCap = "butt"; ctx.lineJoin = "miter"; ctx.miterLimit = 4; ctx.strokeStyle = "#555"; ctx.beginPath();
+    const fc = a.fechado && pts.length >= 3 && ss.length === n;       // fechado: a espessura vai para fora da face (recorta o lado de dentro)
+    ctx.save();
+    if (fc) { ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); pts.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.clip("evenodd"); }
+    ctx.lineWidth = fc ? esp * 2 : esp; ctx.lineCap = "butt"; ctx.lineJoin = "miter"; ctx.miterLimit = 4; ctx.strokeStyle = "#555"; ctx.beginPath();
     ss.forEach((s, k) => {
       const [x0, y0] = levDesTela(...s[0]), [x1, y1] = levDesTela(...s[1]), ant = k ? levDesTela(...ss[k - 1][1]) : null;
       if (!ant || !perto(ant, [x0, y0])) ctx.moveTo(x0, y0);
@@ -171,10 +174,11 @@ function levDesPintar() {
     const s = levDesParedeSeg(v.parede); if (!s || !vet) return;
     const comp = vet[v.parede].c, [ini, fim] = levIntervalo(v, comp), ux = vet[v.parede].ux, uy = vet[v.parede].uy, p0 = [s[0][0] + ux * ini, s[0][1] + uy * ini], p1 = [s[0][0] + ux * fim, s[0][1] + uy * fim];
     const [x0, y0] = levDesTela(...p0), [x1, y1] = levDesTela(...p1);
-    ctx.lineCap = "butt"; ctx.lineWidth = esp + 2; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    const nf = a.fechado && pts.length >= 3 ? levDesForaNormal(s, pts) : null, sx = nf ? nf[0] * esp / 2 : 0, sy = nf ? nf[1] * esp / 2 : 0;      // centro da espessura (fechado: meia espessura para fora da face)
+    ctx.lineCap = "butt"; ctx.lineWidth = esp + 1; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(x0 + sx, y0 + sy); ctx.lineTo(x1 + sx, y1 + sy); ctx.stroke();
     const pend = !v.confirmado || (v.distancia == null && !v.centralizado);
     ctx.strokeStyle = pend ? "#B3261E" : v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.lineWidth = 2;
-    if (v.tipo === "janela" || v.tipo === "porta_janela") { const nx = -uy * esp * 0.4, ny = ux * esp * 0.4; [-1, 0, 1].forEach((k) => { ctx.beginPath(); ctx.moveTo(x0 + nx * k, y0 + ny * k); ctx.lineTo(x1 + nx * k, y1 + ny * k); ctx.stroke(); }); }
+    if (v.tipo === "janela" || v.tipo === "porta_janela") { const nx = -uy * esp * 0.4, ny = ux * esp * 0.4; [-1, 0, 1].forEach((k) => { ctx.beginPath(); ctx.moveTo(x0 + sx + nx * k, y0 + sy + ny * k); ctx.lineTo(x1 + sx + nx * k, y1 + sy + ny * k); ctx.stroke(); }); }
     if (v.tipo === "porta" || v.tipo === "porta_janela") { const l = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0), ini0 = v.dobradica === "inicio", [hx, hy] = ini0 ? [x0, y0] : [x1, y1], base = ini0 ? ang : ang + Math.PI, sinal = (v.abertura === "dentro" ? 1 : -1) * (levDesOrient(a) > 0 ? -1 : 1) * (ini0 ? -1 : 1); ctx.beginPath(); ctx.arc(hx, hy, l, base, base + sinal * Math.PI / 2, sinal < 0); ctx.stroke(); ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(base + sinal * Math.PI / 2) * l, hy + Math.sin(base + sinal * Math.PI / 2) * l); ctx.stroke(); }
     if (v.tipo === "vao_livre") { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
   });
@@ -224,6 +228,10 @@ function levTrechoAngulo(a, i) {
 
 // ------------------------------------------------------------------ forma inteira do vão desenhado (acerto do toque): faixa na parede + arco/folha da porta + folhas da janela
 // Em coordenadas do mundo (cm do croqui); a escala do desenho é a mesma da parede: largura do vão (cm) = comprimento desenhado do vão.
+// Convenção das paredes (04/12/2026): o contorno desenhado/medido é a FACE INTERNA da parede (onde a trena encosta; é assim no servidor e no DXF); a espessura cresce PARA FORA.
+// Contorno fechado: o traço da parede é pintado só do lado de fora da face, e a abertura (distância 0 = no canto, máx. = comprimento livre entre faces) é recortada nessa faixa externa.
+// Contorno aberto não tem "fora": segue centrado na linha. Dado antigo não muda: a distância já era contada de face a face; só o desenho passou a respeitar isso.
+const levDesForaNormal = (s, pts) => levForaNormal(s, pts);                  // (levantamento.js)
 function levDesVaoForma(v) {
   const a = ed.amb, vet = levDesVet(a);
   const s = levDesParedeSeg(v.parede), vt = vet[v.parede]; if (!s || !vt) return null;
