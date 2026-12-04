@@ -143,7 +143,9 @@ function levTrechoAngulo(a, i) {
 function levDesDistSeg(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
 function levDesDown(e) {
   const cv = e.currentTarget; cv.setPointerCapture(e.pointerId);
-  ed.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+  const agora = Date.now();
+  ed.ptrs.forEach((v, k) => { if (agora - v.t > 3000) ed.ptrs.delete(k); });          // toque que ficou "preso" (levantou sem avisar) não pode virar pinça para sempre
+  ed.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: agora, tol: e.pointerType === "mouse" ? 5 : 14 });
   if (ed.ptrs.size === 2) { const [a, b] = [...ed.ptrs.values()]; ed.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), esc: ed.esc }; ed.arrasto = null; return; }
   const w = levDesMundo(e.clientX, e.clientY), raio = 20 / ed.esc, a = ed.amb, pts = levDesPontosGeo();
   ed.arrasto = { tipo: "pan", ox: ed.ox, oy: ed.oy, cx: e.clientX, cy: e.clientY, mexeu: false };
@@ -161,7 +163,7 @@ function levDesMove(e) {
   p.x = e.clientX; p.y = e.clientY;
   if (ed.ptrs.size === 2 && ed.pinch) { const [a, b] = [...ed.ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); levDesZoom((d / ed.pinch.d) * ed.pinch.esc / ed.esc, (a.x + b.x) / 2, (a.y + b.y) / 2); return; }
   const g = ed.arrasto; if (!g) return;
-  if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 6) g.mexeu = true;
+  if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > (p.tol || 6)) g.mexeu = true;       // dedo e caneta tremem mais que o mouse: toque curto com folga é toque, não arrasto
   if (!g.mexeu) return;
   const w = levDesMundo(e.clientX, e.clientY), a = ed.amb;
   if (g.tipo === "pan") { ed.ox = g.ox + e.clientX - g.cx; ed.oy = g.oy + e.clientY - g.cy; levDesPintar(); }

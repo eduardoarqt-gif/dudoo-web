@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '60';
+const VERSAO_WEB = '61';
 const VERSAO_WEB_DATA = '04/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
@@ -687,6 +687,9 @@ function textoConexao() {
 
 function blocoConexao() {
   return `<div class="p" style="margin:0 0 6px"><b>Conectar com código.</b> No Dudoo do computador, abra Configurações → App no celular → Adicionar dispositivo e digite aqui o código de 8 caracteres (vale 5 minutos e só funciona uma vez).</div>
+    <label for="cfg-nome-aparelho" style="display:block;font-size:12.5px;color:var(--texto2);margin-top:10px">Nome do aparelho</label>
+    <input class="campo" id="cfg-nome-aparelho" type="text" autocomplete="off" maxlength="40" value="${esc(DudooPareamento.nomeSugerido(navigator.userAgent, navigator.maxTouchPoints))}" placeholder="Ex.: iPad do escritório" style="margin-top:0">
+    <label for="cfg-codigo" style="display:block;font-size:12.5px;color:var(--texto2);margin-top:10px">Código</label>
     <input class="campo" id="cfg-codigo" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD 2345" style="margin-top:0;letter-spacing:.15em;text-transform:uppercase">
     <button class="btn" data-acao="parear-codigo">Conectar com código</button>
     <details style="margin-top:12px"><summary class="p" style="margin:0">Usar o link de conexão (método antigo)</summary>
@@ -1257,7 +1260,7 @@ document.addEventListener("click", async (e) => {
     else if (a === "push-ativar") {
       try {
         const inscricao = await DudooPush.ativar((d.push || {}).chave_publica);
-        comando("registrar_push", { inscricao, aparelho: DudooPareamento.rotuloDoAparelho(navigator.userAgent) }, null);
+        comando("registrar_push", { inscricao, aparelho: DudooPareamento.nomeSugerido(navigator.userAgent, navigator.maxTouchPoints) }, null);
         estado.pushSit = await DudooPush.situacao(); desenhar();
         avisar("Avisos ativados. O Dudoo confirma no próximo ciclo (até 15 min).");
       } catch (erro) { avisar(String(erro.message || erro)); }
@@ -1421,7 +1424,7 @@ document.addEventListener("click", async (e) => {
       botao.disabled = true;
       try {
         const c = cfg();
-        const nova = await DudooPareamento.trocarCodigo(c.base || DudooPareamento.BASE_PADRAO, campo ? campo.value : "", DudooPareamento.rotuloDoAparelho(navigator.userAgent), fetch);
+        const nova = await DudooPareamento.trocarCodigo(c.base || DudooPareamento.BASE_PADRAO, campo ? campo.value : "", (($("#cfg-nome-aparelho") || {}).value || "").trim() || DudooPareamento.nomeSugerido(navigator.userAgent, navigator.maxTouchPoints), fetch, DudooPareamento.descreverAparelho(navigator.userAgent, navigator.maxTouchPoints));
         gravar(CHAVE_CFG, { base: c.base || DudooPareamento.BASE_PADRAO, token: c.token || "", chave: nova.chave, chaveId: nova.chaveId, pareadoEm: nova.criadoEm || new Date().toISOString(), revogada: false });
         if (campo) campo.value = "";
         await carregar(true); await enviarFila(); desenhar(); avisar(estado.erroConexao || "Celular pareado com o Dudoo.");
