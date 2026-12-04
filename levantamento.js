@@ -65,7 +65,22 @@ function levVetores(amb) {
     }
     saida.push(v);
   }
-  return saida;
+  return levAjustarLivres(amb, saida);
+}
+// Paredes AINDA SEM MEDIDA (a "?") valem só o croqui: se o croqui deixou de fechar porque outra parede ganhou medida (ex.: a de cima passou a 400), elas se ajustam,
+// mantendo a direção de cada uma, para o contorno continuar fechado e sem parede torta (04/12/2026). Mínima mudança de comprimento (mínimos quadrados); precisa de duas
+// paredes livres não paralelas, senão não há como fechar (aparece a lacuna) e nada muda. Parede medida, em ângulo ou com ângulo informado nunca é mexida.
+function levAjustarLivres(amb, saida) {
+  const n = saida.length; if (n < 3) return saida;
+  const livres = []; for (let i = 0; i < n; i++) { const pa = amb.paredes[i]; if (!(pa && (pa.medida || pa.angulo || pa.angular))) livres.push(i); }
+  if (livres.length < 2) return saida;
+  let ex = 0, ey = 0; saida.forEach((v) => { ex += v.ux * v.c; ey += v.uy * v.c; });
+  if (Math.hypot(ex, ey) <= LEV_TOLERANCIA) return saida;
+  let a = 0, b = 0, c = 0; livres.forEach((i) => { const v = saida[i]; a += v.ux * v.ux; b += v.ux * v.uy; c += v.uy * v.uy; });
+  const det = a * c - b * b; if (a * c <= 0 || det / (a * c) < 0.05) return saida;               // só paralelas: não dá para fechar por elas
+  const lx = (c * -ex - b * -ey) / det, ly = (a * -ey - b * -ex) / det, novo = saida.map((v) => ({ ...v }));
+  for (const i of livres) { const v = novo[i]; v.c = v.c + v.ux * lx + v.uy * ly; if (!(v.c >= 5)) return saida; }   // parede sumiria ou inverteria: não mexe
+  return novo;
 }
 function levGeo(amb) {
   const n = amb.cantos.length;
@@ -212,10 +227,10 @@ function levDesenhar() {
   const faltam = levTotalFalta();
   el.innerHTML = `${levTopo("Levantamento · " + lev.proj.codigo, "sair", faltam ? `<span class="lev-chip lev-falta">faltam ${faltam}</span>` : "")}
     <div class="lev-corpo"><div class="mini">${esc(lev.proj.nome)}. Crie os pavimentos e os ambientes; cada ambiente tem a sua página de levantamento e o pavimento mostra todos juntos.</div>
-    ${lev.doc.pavimentos.map((p, i) => `<div class="card lev-card"><div class="linha"><div class="t toque" data-lev="pav" data-id="${p.id}"><b>${esc(p.nome)}</b>
+    ${lev.doc.pavimentos.map((p, i) => `<div class="card lev-card toque" data-lev="pav" data-id="${p.id}"><div class="linha"><div class="t"><b>${esc(p.nome)}</b>
         <div class="p">${p.tipo === "externo" ? "Área externa" : "Interno"} · ${p.ambientes.length} ambiente(s)</div></div>
         <span class="lev-chip ${levCor(levFaltaDoPav(p))}">${levFaltaDoPav(p) ? "faltam " + levFaltaDoPav(p) : "ok"}</span></div>
-      <div class="lev-acoes"><button class="btn o peq" data-lev="pav" data-id="${p.id}">Abrir</button>
+      <div class="lev-acoes">
         <button class="btn o peq" data-lev="pav-sobe" data-id="${p.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="pav-desce" data-id="${p.id}" ${i === lev.doc.pavimentos.length - 1 ? "disabled" : ""}>↓</button>
         <button class="btn o peq" data-lev="pav-nome" data-id="${p.id}">Renomear</button><button class="btn o peq" data-lev="pav-exclui" data-id="${p.id}">Excluir</button></div></div>`).join("")
       || '<div class="vazio">Nenhum pavimento ainda. Comece criando o térreo.</div>'}
@@ -232,10 +247,10 @@ function levTelaPavimento(el) {
     <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar.</div>
       <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
       <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button></div>
-      ${pav.ambientes.map((a, i) => `<div class="card lev-card"><div class="linha"><div class="t toque" data-lev="amb" data-id="${a.id}"><b>${esc(a.nome)}</b>
+      ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
         <div class="p">${a.modo === "foto" ? "Foto do croqui" : levGeo(a).pontos.length ? `${levGeo(a).area} m²` : "sem desenho ainda"}</div></div>
         <span class="lev-chip ${levCor(levPendentes(a).length)}">${levPendentes(a).length ? "faltam " + levPendentes(a).length : "ok"}</span></div>
-        <div class="lev-acoes"><button class="btn o peq" data-lev="amb" data-id="${a.id}">Abrir</button>
+        <div class="lev-acoes">
         <button class="btn o peq" data-lev="amb-sobe" data-id="${a.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="amb-desce" data-id="${a.id}" ${i === pav.ambientes.length - 1 ? "disabled" : ""}>↓</button></div></div>`).join("")
         || '<div class="vazio">Nenhum ambiente neste pavimento.</div>'}
       <button class="btn" data-lev="amb-novo">+ Ambiente</button></div>`;
@@ -304,7 +319,7 @@ function levPavDesenhar() {
     const sel = a.id === levPav.sel;
     ctx.beginPath(); m.forEach(([x, y], i) => (i ? ctx.lineTo(x * s + levPav.ox, y * s + levPav.oy) : ctx.moveTo(x * s + levPav.ox, y * s + levPav.oy))); ctx.closePath();
     ctx.fillStyle = sel ? "rgba(156,138,110,.35)" : "rgba(156,138,110,.18)"; ctx.fill();
-    ctx.lineWidth = Math.max(2, esp * s); ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.stroke();
+    ctx.lineWidth = Math.max(2, levEsp(a) * s); ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.stroke();
     const cx = m.reduce((t, p) => t + p[0], 0) / m.length, cy = m.reduce((t, p) => t + p[1], 0) / m.length;
     ctx.fillStyle = "#222"; ctx.font = `600 ${Math.max(14, 34 * s)}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(a.nome, cx * s + levPav.ox, cy * s + levPav.oy);
   });
@@ -453,10 +468,13 @@ function levCronIniciar() {
   clearInterval(c.timer); c.timer = setInterval(levCronTick, 1000);
 }
 function levHoje() { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+// A tela do levantamento é a lista (#lev) ou qualquer overlay de desenho/foto/cotas aberto por cima dela.
+const levTelaDoLevantamentoAberta = () => !!(document.getElementById("lev") || document.getElementById("levd") || document.getElementById("leve") || document.getElementById("levf"));
 function levCronTick() {
   const c = lev.cron, agora = Date.now();
-  if (!document.getElementById("lev")) return levCronPausar();
-  if (!c.pausado && (document.hidden || agora - c.toque > LEV_OCIOSO_S * 1000)) { c.pausado = true; c.ultimo = 0; levCronGuardar(); levCronMostrar(); return; }
+  if (!levTelaDoLevantamentoAberta()) { levCronPausar(); levCronMostrar(); return; }
+  // Conta direto enquanto a tela do levantamento está aberta e ativa (04/12/2026): só pausa com o app em segundo plano ou a tela do aparelho apagada; olhar o desenho sem tocar NÃO pausa.
+  if (!c.pausado && document.hidden) { c.pausado = true; c.ultimo = 0; levCronGuardar(); levCronMostrar(); return; }
   levCronSomar(agora);
   if (Math.floor(c.seg) % 15 === 0) levCronGuardar();
   levCronMostrar();
@@ -467,7 +485,7 @@ function levCronMostrar() {
   if (b) b.textContent = levFmtHora(levCronSeg());
 }
 function levCronGuardar() { if (!lev.local) return; lev.local.cron = { seg: lev.cron.seg, id: lev.cron.id, dia: lev.cron.dia }; levGravar(); }
-function levCronPausar() { levCronSomar(Date.now()); lev.cron.pausado = true; lev.cron.ultimo = 0; clearInterval(lev.cron.timer); if (lev.proj) levCronGuardar(); }
+function levCronPausar() { levCronSomar(Date.now()); lev.cron.pausado = true; lev.cron.ultimo = 0; clearInterval(lev.cron.timer); if (lev.proj) levCronGuardar(); levCronMostrar(); }
 function levCronRetomar() { lev.cron.pausado = false; lev.cron.ultimo = Date.now(); lev.cron.toque = Date.now(); clearInterval(lev.cron.timer); lev.cron.timer = setInterval(levCronTick, 1000); }
 function levCronZerar() { lev.cron.seg = 0; lev.cron.id = levId() + Date.now().toString(36); lev.cron.dia = levHoje(); lev.cron.ultimo = lev.cron.pausado ? 0 : Date.now(); levCronGuardar(); }
 function levHorasParaEnviar() {
@@ -477,7 +495,7 @@ function levHorasParaEnviar() {
   const f = lev.amb ? levAchar(lev.amb) : null;
   return { id: lev.cron.id, data: lev.cron.dia || levHoje(), segundos: seg, ambiente: f ? f.amb.nome : "", pavimento: f ? f.pav.nome : "" };
 }
-["pointerdown", "keydown", "touchstart"].forEach((t) => document.addEventListener(t, () => { lev.cron.toque = Date.now(); if (lev.cron.pausado && lev.cron.auto && document.getElementById("lev")) { lev.cron.auto = false; levCronRetomar(); } }, true));
+["pointerdown", "keydown", "touchstart"].forEach((t) => document.addEventListener(t, () => { lev.cron.toque = Date.now(); if (lev.cron.pausado && lev.cron.auto && levTelaDoLevantamentoAberta()) { lev.cron.auto = false; levCronRetomar(); } }, true));
 
 // ------------------------------------------------------------------ tela sempre ligada (Screen Wake Lock) enquanto o levantamento está aberto
 let levTrava = null;
@@ -492,7 +510,7 @@ async function levTelaLigada(ligar) {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (lev.querTela) levCronPausar(); return; }
-  if (lev.querTela && document.getElementById("lev")) { levTelaLigada(true); lev.cron.auto = true; lev.cron.toque = Date.now(); levCronRetomar(); }
+  if (lev.querTela && levTelaDoLevantamentoAberta()) { levTelaLigada(true); lev.cron.auto = true; lev.cron.toque = Date.now(); levCronRetomar(); }
 });
 
 // ------------------------------------------------------------------ offline: armazenamento persistente, fila de fotos e envio automático ao voltar a internet

@@ -151,6 +151,7 @@ function levVaoEditar(a, id) {
     ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] }] : []),
     ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, num: true }] : []),
     { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
+    ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
     { html: '<label class="rot"><input type="checkbox" id="lf-apagar"> Excluir este vão</label>' },
   ], "Salvar", (r) => {
     if ($("#lf-apagar").checked) { a.vaos = a.vaos.filter((x) => x.id !== id); levTocar(); return; }
@@ -161,6 +162,10 @@ function levVaoEditar(a, id) {
     if (v.distancia != null && v.centralizado) v.centralizado = false;
     levTocar(); if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
+  const troca = (idSel, a1, a2) => { const s = document.getElementById(idSel); if (s) s.value = s.value === a1 ? a2 : a1; };
+  const bAb = document.getElementById("lf-inv-ab"), bDob = document.getElementById("lf-inv-dob");
+  if (bAb) bAb.addEventListener("click", () => troca("lf-ab", "dentro", "fora"));
+  if (bDob) bDob.addEventListener("click", () => troca("lf-dob", "inicio", "fim"));
 }
 
 // ------------------------------------------------------------------ escadas
