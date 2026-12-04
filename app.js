@@ -4,12 +4,12 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '53';
+const VERSAO_WEB = '54';
 const VERSAO_WEB_DATA = '03/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref";
 const $ = (s) => document.querySelector(s);
 const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
-const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sem armazenamento: segue em memória */ } };
+const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; /* sem armazenamento: segue em memória */ } };
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const brl = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const dataBr = (iso) => { const [a, m, d] = String(iso || "").split("-"); return d ? `${d}/${m}` : ""; };
@@ -69,6 +69,7 @@ async function carregar(forcar) {
     const j = await r.json();
     if (j.vazio || !j.hoje) throw new Error("O Dudoo ainda não publicou os dados. Abra o Dudoo no computador.");
     estado.dados = normalizarFinanceiro(j);
+    conferirEnvios(j);
     levarSobrepor(estado.dados);                                       // checklist do levantamento: o que ainda não chegou ao Dudoo continua marcado
     gravar(CHAVE_DADOS, estado.dados);
     if (typeof processarPlantasRecebidas === "function") processarPlantasRecebidas(j);          // prévias de planta pedidas pelo Quadro
@@ -84,7 +85,7 @@ async function carregar(forcar) {
 function comando(tipo, payload, aplicarLocal) {
   const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, tipo, payload, criado: new Date().toISOString(), status: "pendente" };
   estado.fila.push(item);
-  gravar(CHAVE_FILA, estado.fila);
+  if (!gravar(CHAVE_FILA, estado.fila) && ENVIOS_CONFERIDOS.includes(tipo)) avisar("Atenção: o aparelho está sem espaço para guardar este envio. Não feche o app até ele ser enviado.");
   if (aplicarLocal) aplicarLocal();
   enviarFila();
   desenhar();
@@ -103,9 +104,50 @@ async function enviarFila() {
       item.status = "enviado";
     } catch (e) { break; }
   }
-  estado.fila = estado.fila.filter((i) => i.status === "pendente" || (Date.now() - Date.parse(i.criado)) < 86400000);
+  estado.fila = estado.fila.filter((i) => i.status === "pendente" || (Date.now() - Date.parse(i.criado)) < prazoDoEnvio(i));
   gravar(CHAVE_FILA, estado.fila);
   desenhar();
+}
+
+// CONFERÊNCIA DUPLA (03/12/2026): "enviado ao Wix" não é "chegou no Dudoo". Foto com medida e levantamento ficam guardados no aparelho até o Dudoo do
+// computador devolver o id do comando na foto (snapshot.comandos.ok); se devolver como erro, aparece o motivo e dá para reenviar. Nada some sozinho.
+const ENVIOS_CONFERIDOS = ["medida_foto", "levantamento_obra"];
+const PRAZO_ENVIO_CONFERIDO = 30 * 86400000;
+const NOME_ENVIO = { medida_foto: "Foto com medida", levantamento_obra: "Levantamento de obra" };
+function prazoDoEnvio(i) {
+  if (i.status === "confirmado") return 86400000;
+  return ENVIOS_CONFERIDOS.includes(i.tipo) ? PRAZO_ENVIO_CONFERIDO : 86400000;   // não confirmado: 30 dias; os demais comandos seguem 24 h
+}
+function conferirEnvios(foto) {
+  const c = foto && foto.comandos;
+  if (!c) return;
+  const ok = new Set(c.ok || []), erros = new Map((c.erros || []).map((e) => [e.id, e.erro]));
+  let mudou = false;
+  for (const i of estado.fila) {
+    if (!ENVIOS_CONFERIDOS.includes(i.tipo) || (i.status !== "enviado" && i.status !== "erro")) continue;
+    if (ok.has(i.id)) { i.status = "confirmado"; delete i.erro; if (i.payload) delete i.payload.imagem; mudou = true; }       // já chegou: libera o espaço da foto
+    else if (erros.has(i.id)) { i.status = "erro"; i.erro = erros.get(i.id); mudou = true; }
+  }
+  if (mudou) gravar(CHAVE_FILA, estado.fila);
+}
+const enviosAguardando = () => estado.fila.filter((i) => ENVIOS_CONFERIDOS.includes(i.tipo) && (i.status === "pendente" || i.status === "enviado" || i.status === "erro"));
+function blocoEnvios() {
+  const l = enviosAguardando();
+  if (!l.length) return "";
+  const rotulo = { pendente: "ainda não saiu do aparelho (sem internet?)", enviado: "enviado, aguardando o Dudoo do computador abrir", erro: "o Dudoo deu erro" };
+  return `<h2 class="sec">Envios para conferir · ${l.length}</h2>` + l.map((i) => `<div class="card"><div class="linha"><div class="t">${esc(NOME_ENVIO[i.tipo] || i.tipo)} · ${esc(i.payload.ambiente || i.payload.projeto || "")}</div></div>
+    <div class="p" style="margin:0 0 6px">${rotulo[i.status]}${i.erro ? " — " + esc(i.erro) : ""} · ${new Date(i.criado).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</div>
+    ${i.status === "pendente" ? "" : `<button class="btn o peq" data-acao="reenviar-envio" data-id="${esc(i.id)}">Reenviar</button>`}</div>`).join("");
+}
+function reenviarEnvio(id) {
+  const i = estado.fila.find((x) => x.id === id);
+  if (!i) return;
+  i.status = "substituido"; i.criado = new Date(0).toISOString();                 // o antigo sai da fila; o novo leva o mesmo local_id (o Dudoo não duplica)
+  const novo = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, tipo: i.tipo, payload: i.payload, criado: new Date().toISOString(), status: "pendente" };
+  estado.fila.push(novo);
+  gravar(CHAVE_FILA, estado.fila);
+  enviarFila();
+  avisar("Reenviando.");
 }
 const pendentes = () => estado.fila.filter((i) => i.status === "pendente").length;
 
@@ -655,6 +697,7 @@ function telaMais() {
     <h2 class="sec">Ponto</h2><div class="card"><div class="linha"><div class="t">${ponto ? "Você está com o ponto aberto" : "Ainda não bateu o ponto"}</div></div><button class="btn" data-acao="ponto">${ponto ? "Registrar saída" : "Registrar entrada"}</button></div>
     <h2 class="sec">Conexão com o Dudoo</h2><div class="card"><div class="p" style="margin:0 0 8px">${estado.demo ? "Modo demonstração (dados de exemplo)." : textoConexao() + (estado.ultimaAtualizacao ? " · atualizado às " + estado.ultimaAtualizacao : "")}${estado.erroConexao ? " · " + esc(estado.erroConexao) : ""}${pendentes() ? ` · ${pendentes()} ação(ões) aguardando envio` : ""}</div>
       ${blocoConexao()}</div>
+    ${blocoEnvios()}
     <h2 class="sec">Notificações</h2>${blocoNotificacoes()}
     <h2 class="sec">Sobre</h2><div class="card"><div class="p" style="margin:0">Dudoo Web versão ${VERSAO_WEB} · ${VERSAO_WEB_DATA} · Adicione à Tela de Início para abrir como app.</div></div>`;
 }
@@ -1158,6 +1201,7 @@ document.addEventListener("click", async (e) => {
   }
   if ((el = q("[data-acao]"))) {
     const a = el.dataset.acao;
+    if (a === "reenviar-envio") { reenviarEnvio(el.dataset.id); return; }
     if (a === "atualizar") { await carregar(true); await enviarFila(); desenhar(); avisar(estado.demo ? "Modo demonstração." : "Atualizado."); }
     else if (a === "push-ativar") {
       try {
