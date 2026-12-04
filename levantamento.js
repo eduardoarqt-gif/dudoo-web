@@ -102,11 +102,21 @@ function levIntervalo(vao, comp) {
 // Situação do desenho do ambiente na lista (04/12/2026): sem desenho · em andamento (cantos marcados ou rascunho aberto, contorno ainda aberto) · fechado (paredes fechadas, faltam medidas) · cotado (fechado e sem nada pendente).
 function levEstadoAmb(a) {
   if (a.modo === "foto") return levPendentes(a).length ? { k: "and", rotulo: "foto: cotando" } : { k: "cot", rotulo: "foto cotada" };
-  const rasc = lev.local && lev.local.rasc && lev.local.rasc[a.id], fonte = rasc || a, n = (fonte.cantos || []).length;
+  const d = levDesenhoDoAmbiente(a), rasc = lev.local && lev.local.rasc && lev.local.rasc[a.id], fonte = d.fonte || rasc || a, n = (fonte.cantos || []).length;
   if (!n) return { k: "sem", rotulo: "sem desenho" };
-  const fechado = n >= 3 && fonte.fechado !== false;
-  if (!fechado) return { k: "and", rotulo: "em andamento" };
+  if (!d.fechado || d.origem !== "gravado") return { k: "and", rotulo: "em andamento" };      // "fechado" só depois de Finalizar; rascunho (mesmo com contorno fechado) é "em andamento"
   return levPendentes(fonte).length ? { k: "fec", rotulo: "fechado" } : { k: "cot", rotulo: "cotado ✓" };
+}
+// FONTE ÚNICA do desenho de um ambiente (04/12/2026), usada pela composição do pavimento, pela lista, pelo status e pelas ferramentas de planta: nunca divergem.
+// Melhor desenho disponível: o gravado no ambiente (Finalizar) se tiver 3+ cantos; senão o rascunho do aparelho (Salvar) com 2+ cantos; senão o gravado com 2+ cantos.
+// Devolve { fonte, cantos, fechado, geo, pontos, origem }: `pontos` em cm (contorno fechado = geometria com as medidas; aberto = os cantos do croqui, desenhados como polilinha); [] se não há 2 pontos.
+function levDesenhoDoAmbiente(a) {
+  const rasc = lev.local && lev.local.rasc && lev.local.rasc[a.id], nc = (f) => (f && f.cantos && f.cantos.length) || 0;
+  let fonte = null, origem = "";
+  if (a.modo !== "foto") { if (nc(a) >= 3) { fonte = a; origem = "gravado"; } else if (nc(rasc) >= 2) { fonte = rasc; origem = "rascunho"; } else if (nc(a) >= 2) { fonte = a; origem = "gravado"; } }
+  if (!fonte) return { fonte: null, cantos: [], fechado: false, geo: null, pontos: [], origem: "" };
+  const cantos = fonte.cantos, fechado = cantos.length >= 3 && fonte.fechado !== false, geo = cantos.length >= 3 ? levGeo(fonte) : null;
+  return { fonte, cantos, fechado, geo, pontos: fechado && geo ? geo.pontos : cantos.map((p) => [p[0], p[1]]), origem };
 }
 function levPendentes(amb) {
   const f = [];
@@ -294,7 +304,7 @@ function levTelaPavimento(el) {
       <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
       <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button></div>
       ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
-        <div class="p">${a.modo === "foto" ? "Foto do croqui" : levGeo(a).pontos.length ? `${levGeo(a).area} m²` : "sem desenho ainda"}</div></div>
+        <div class="p">${a.modo === "foto" ? "Foto do croqui" : levTextoDesenho(a)}</div></div>
         <span class="lev-estado"><span class="lev-chip lev-st-${levEstadoAmb(a).k}">${levEstadoAmb(a).rotulo}</span>
         <span class="lev-chip ${levCor(levPendentes(a).length)}">${levPendentes(a).length ? "faltam " + levPendentes(a).length : "ok"}</span></span></div>
         <div class="lev-acoes">
@@ -337,11 +347,12 @@ const levPav = { cv: null, pav: null, arrasto: null, escala: 1, ox: 0, oy: 0, aj
 
 // Ambiente sem desenho ainda: retângulo reservado (tracejado) para a pessoa poder arrastar e organizar (04/12/2026).
 const levReservado = [[0, 0], [300, 0], [300, 250], [0, 250]];
-const levSemDesenho = (a) => levGeo(a).pontos.length < 3;
-function levMundo(a, geo) {
+const levSemDesenho = (a) => levDesenhoDoAmbiente(a).pontos.length < 2;
+function levTextoDesenho(a) { const d = levDesenhoDoAmbiente(a); return d.fechado && d.geo && d.origem === "gravado" ? `${d.geo.area} m²` : d.pontos.length ? "desenho em andamento" : "sem desenho ainda"; }
+function levMundo(a) {
   const g = a.pos.giro || 0, rot = ([x, y]) => (g === 90 ? [-y, x] : g === 180 ? [-x, -y] : g === 270 ? [y, -x] : [x, y]);
-  const base = (geo || levGeo(a)).pontos;
-  return (base.length < 3 ? levReservado : base).map((p) => { const r = rot(p); return [r[0] + a.pos.x, r[1] + a.pos.y]; });
+  const base = levDesenhoDoAmbiente(a).pontos;
+  return (base.length < 2 ? levReservado : base).map((p) => { const r = rot(p); return [r[0] + a.pos.x, r[1] + a.pos.y]; });
 }
 function levLimites(pav) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -370,7 +381,7 @@ function levPavDesenhar() {
   const ctx = cv.getContext("2d"), s = levPav.escala, esp = lev.doc.espessura_parede;
   ctx.clearRect(0, 0, cv.width, cv.height);
   levPav.pav.ambientes.forEach((a) => {
-    const m = levMundo(a); if (m.length < 3) return;
+    const m = levMundo(a); if (m.length < 2) return;
     if (levSemDesenho(a)) {
       const X = (p) => p[0] * s + levPav.ox, Y = (p) => p[1] * s + levPav.oy;
       ctx.save(); ctx.beginPath(); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath();
@@ -381,7 +392,7 @@ function levPavDesenhar() {
       ctx.font = `${Math.max(11, 22 * s)}px Jost, sans-serif`; ctx.fillText("sem desenho ainda", X([cx, cy]), Y([cx, cy]) + Math.max(16, 34 * s));
       ctx.restore(); return;
     }
-    levMiniAmbiente(ctx, a, m, s, levPav.ox, levPav.oy, { fechado: true, sel: a.id === levPav.sel });
+    levMiniAmbiente(ctx, a, m, s, levPav.ox, levPav.oy, { fechado: levDesenhoDoAmbiente(a).fechado, rotulo: true, sel: a.id === levPav.sel });
   });
 }
 // UM desenhista de ambiente para a planta do pavimento e para a prévia da tela do ambiente (04/12/2026): contorno com quinas em esquadro (miter) e pontas retas, nome no meio.
@@ -421,7 +432,7 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
       const foco = i === o.destaque; ctx.fillStyle = foco ? "#D32F2F" : "#fff"; ctx.strokeStyle = foco ? "#D32F2F" : "#555"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 9, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = foco ? "#fff" : "#222"; ctx.fillText(i + 1, px, py + 4);
     }
   }
-  if (o.fechado) {
+  if (o.fechado || o.rotulo) {
     const cx = m.reduce((t, p) => t + p[0], 0) / n, cy = m.reduce((t, p) => t + p[1], 0) / n;
     ctx.fillStyle = "#222"; ctx.font = `600 ${o.fonte || Math.max(14, 34 * s)}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(a.nome, cx * s + ox, cy * s + oy);
   }
@@ -441,9 +452,13 @@ function levPreviaAmbiente(a, cv, o) {
   ctx.restore();
 }
 function levPavPonto(e) { const r = levPav.cv.getBoundingClientRect(), k = levPav.cv.width / r.width; return [((e.clientX - r.left) * k - levPav.ox) / levPav.escala, ((e.clientY - r.top) * k - levPav.oy) / levPav.escala]; }
+function levPertoDoTraco(p, m, tol) {       // desenho aberto de 2 pontos (uma parede só): toque perto do traço seleciona/arrasta
+  const [a, b] = m, dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)) <= tol;
+}
 function levDentro(p, poly) { let d = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) d = !d; } return d; }
 function levPavDown(e) {
-  const p = levPavPonto(e), achou = [...levPav.pav.ambientes].reverse().find((a) => { const m = levMundo(a); return m.length > 2 && levDentro(p, m); });
+  const p = levPavPonto(e), achou = [...levPav.pav.ambientes].reverse().find((a) => { const m = levMundo(a); return m.length > 2 ? levDentro(p, m) : levPertoDoTraco(p, m, 25 / levPav.escala); });
   levPav.sel = achou ? achou.id : ""; levPav.arrasto = achou ? { id: achou.id, p0: p, x0: achou.pos.x, y0: achou.pos.y } : null;
   if (levPav.arrasto) levPav.cv.setPointerCapture(e.pointerId);
   levPavDesenhar();
@@ -464,7 +479,7 @@ function levPavUp() {
 function levArrumarEmFila(pav, silencioso) {
   let x = 0;
   pav.ambientes.forEach((a) => {
-    const g = levGeo(a), pts = g.pontos.length < 3 ? levReservado : g.pontos;
+    const g = levDesenhoDoAmbiente(a), pts = g.pontos.length < 2 ? levReservado : g.pontos;
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     a.pos = { x: x - Math.min(...xs), y: -Math.min(...ys), giro: 0 }; x += Math.max(...xs) - Math.min(...xs) + lev.doc.espessura_parede * 3;
   });
@@ -475,8 +490,8 @@ function levEncaixar(pav, amb) {
   const esp = lev.doc.espessura_parede, limite = Math.max(40, esp * 3), meu = levMundo(amb);
   let melhor = null;
   pav.ambientes.forEach((o) => {
-    if (o.id === amb.id || levSemDesenho(o) || levSemDesenho(amb)) return;
-    const outro = levMundo(o), og = levGeo(o);
+    if (o.id === amb.id || !levDesenhoDoAmbiente(o).fechado || !levDesenhoDoAmbiente(amb).fechado) return;
+    const outro = levMundo(o), og = levDesenhoDoAmbiente(o).geo;
     for (let i = 0; i < meu.length; i++) {
       const a = meu[i], b = meu[(i + 1) % meu.length], dx = b[0] - a[0], dy = b[1] - a[1], comp = Math.hypot(dx, dy); if (comp < 1) continue;
       const ux = dx / comp, uy = dy / comp;
