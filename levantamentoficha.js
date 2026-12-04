@@ -312,17 +312,50 @@ const LEV_FOTOS_DB = "dudoo_lev_fotos";
 function levFotosDb() { return new Promise((res, rej) => { const q = indexedDB.open(LEV_FOTOS_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("f"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
 async function levFotoGuardar(id, dataUrl) { const db = await levFotosDb(); return new Promise((res) => { const t = db.transaction("f", "readwrite"); t.objectStore("f").put(dataUrl, id); t.oncomplete = () => res(); }); }
 async function levFotoLer(id) { const db = await levFotosDb(); return new Promise((res) => { const q = db.transaction("f").objectStore("f").get(id); q.onsuccess = () => res(q.result || ""); q.onerror = () => res(""); }); }
+// Desenho livre do detalhe (04/12/2026): tela cheia com o motor do núcleo (DudooDesenho, mesma barra do Quadro), numa página lógica de 1000 x 700; devolve a lista de itens ao tocar em Pronto.
+const LEV_DET_W = 1000, LEV_DET_H = 700;
+function levDetDesenhoAbrir(inicial, aoPronto) {
+  if (typeof DudooDesenho === "undefined") { avisar("O desenho livre não carregou neste aparelho."); return; }
+  let itens = levClone(inicial || []), z = 1, ox = 0, oy = 0;
+  const el = document.createElement("div"); el.id = "levdet"; el.style.cssText = "position:fixed;inset:0;z-index:99999;background:#EFECE6;touch-action:none";
+  el.innerHTML = '<canvas id="levdet-cv" style="position:absolute;inset:0;touch-action:none"></canvas><div id="levdet-dd"></div><div style="position:absolute;top:10px;left:10px;display:flex;gap:8px;z-index:5"><button type="button" class="btn peq" data-det="ok">Pronto</button><button type="button" class="btn o peq" data-det="cancela">Cancelar</button></div>';
+  document.body.appendChild(el);
+  const cv = el.querySelector("#levdet-cv"), ctx = cv.getContext("2d");
+  const ajustar = () => { const dpr = window.devicePixelRatio || 1; cv.width = Math.round(window.innerWidth * dpr); cv.height = Math.round(window.innerHeight * dpr); cv.style.width = window.innerWidth + "px"; cv.style.height = window.innerHeight + "px"; z = Math.min((window.innerWidth - 24) / LEV_DET_W, (window.innerHeight - 80) / LEV_DET_H); ox = (window.innerWidth - LEV_DET_W * z) / 2; oy = 60 + (window.innerHeight - 80 - LEV_DET_H * z) / 2; };
+  const dd = DudooDesenho.criar({
+    itens: () => itens, definirItens: (nova) => { itens = nova; },
+    paraLogico: (cx, cy) => [(cx - ox) / z, (cy - oy) / z], zoom: () => z, zoomBase: () => z, fatorEspessura: () => 1 / z,
+    repintar: () => pintar(), aoMudar: () => {},
+    pedirTexto: (x, y, colocar) => levForm("Texto no desenho", [{ k: "t", rot: "Escreva a anotação" }], "Colocar", (r) => { if (!r.t) return false; colocar(r.t); }),
+    gesto: () => {},
+  });
+  function pintar() { const dpr = window.devicePixelRatio || 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, window.innerWidth, window.innerHeight); ctx.save(); ctx.translate(ox, oy); ctx.scale(z, z); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, LEV_DET_W, LEV_DET_H); ctx.strokeStyle = "#cfc9bc"; ctx.lineWidth = 1 / z; ctx.strokeRect(0, 0, LEV_DET_W, LEV_DET_H); dd.pintar(ctx); ctx.restore(); }
+  cv.addEventListener("pointerdown", (e) => dd.ponteiroBaixo(e)); cv.addEventListener("pointermove", (e) => dd.ponteiroMove(e)); cv.addEventListener("pointerup", (e) => dd.ponteiroCima(e)); cv.addEventListener("pointercancel", (e) => dd.ponteiroCima(e));
+  const redim = () => { ajustar(); pintar(); }; window.addEventListener("resize", redim);
+  const fechar = () => { window.removeEventListener("resize", redim); try { dd.desmontarBarra(); } catch (x) { /* barra já fora */ } el.remove(); };
+  el.querySelector('[data-det="ok"]').addEventListener("click", () => { const r = itens; fechar(); aoPronto(r); });
+  el.querySelector('[data-det="cancela"]').addEventListener("click", fechar);
+  ajustar(); el.querySelector("#levdet-dd").style.setProperty("--dd-topo", "70px"); dd.montarBarra(el.querySelector("#levdet-dd"), {}); pintar();
+}
+function levDetPrevia(canvas, itens) {                                      // miniatura do desenho do detalhe na ficha
+  const ctx = canvas.getContext("2d"), k = canvas.width / LEV_DET_W; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!itens || !itens.length || typeof DudooDesenho === "undefined") return;
+  try { const d = DudooDesenho.criar({ itens: () => itens, definirItens: () => {}, paraLogico: (x, y) => [x, y], zoom: () => k, zoomBase: () => k, fatorEspessura: () => 1 / k, repintar: () => {}, aoMudar: () => {}, pedirTexto: () => {}, gesto: () => {} }); ctx.save(); ctx.scale(k, k); d.pintar(ctx); ctx.restore(); } catch (x) { /* sem miniatura */ }
+}
 function levNumeroPino(a) { return (a.pinos || []).reduce((m, p) => Math.max(m, p.numero || 0), 0) + 1; }
 function levPinoEditar(a, id, onde) {
   let p = a.pinos.find((x) => x.id === id), novo = false;
   if (!p) { p = Object.assign({ id: "n" + levId(), numero: levNumeroPino(a), titulo: "", obs: "", x: 0, y: 0, parede: null, altura: null, fotos: [], novas: [] }, onde || {}); novo = true; }
   p.novas = p.novas || [];
   const fotos = () => `<div class="lev-fotos">${p.fotos.map((f) => `<button type="button" class="lev-foto" data-lev-foto="${esc(f)}">foto</button>`).join("")}</div>`;
-  abrirFolha(`Pino ${p.numero}`, `<label class="rot">Título curto</label><input class="campo" id="lf-pt" value="${esc(p.titulo)}" placeholder="rebaixo, nicho, desnível, trinca...">
-    <label class="rot">Observação</label><textarea class="campo" id="lf-po" rows="3">${esc(p.obs)}</textarea>${fotos()}
+  let desenho = levClone(p.desenho || []);
+  abrirFolha(`Detalhe D${p.numero}`, `<label class="rot">Título curto</label><input class="campo" id="lf-pt" value="${esc(p.titulo)}" placeholder="rebaixo, nicho, desnível, trinca...">
+    <label class="rot">Observação / comentário</label><textarea class="campo" id="lf-po" rows="3">${esc(p.obs)}</textarea>
+    <label class="rot">Desenho livre (Apple Pencil ou dedo)</label><canvas id="lf-dprev" width="400" height="280" style="width:100%;max-width:400px;border:1px solid #d8d4ca;border-radius:8px;background:#fff"></canvas>
+    <div><button type="button" class="btn o peq" id="lf-ddes">${desenho.length ? "Editar desenho" : "Desenhar"}</button>${desenho.length ? '<button type="button" class="btn o peq" id="lf-dlimpa">Apagar desenho</button>' : ""}</div>${fotos()}
     <label class="rot">Adicionar foto (câmera ou galeria)</label><input type="file" accept="image/*" id="lf-pf" multiple>
-    ${novo ? "" : levBotaoExcluir("Excluir este pino")}`, "Salvar", () => {
-    p.titulo = $("#lf-pt").value.trim(); p.obs = $("#lf-po").value.trim();
+    ${novo ? "" : levBotaoExcluir("Excluir este detalhe")}`, "Salvar", () => {
+    p.titulo = $("#lf-pt").value.trim(); p.obs = $("#lf-po").value.trim(); if (desenho.length) p.desenho = desenho; else delete p.desenho;
     const arquivos = [...($("#lf-pf").files || [])];
     if (novo) a.pinos.push(p);
     levTocar();
@@ -331,24 +364,27 @@ function levPinoEditar(a, id, onde) {
         const img = await comprimirImagem(arq), fid = "pf" + levId() + Date.now().toString(36).slice(-4);
         await levFotoGuardar(fid, img); p.fotos.push(fid); p.novas.push(fid); levGravar();
         const { data, hora } = medDataLocal();
-        await levFilaFoto({ id: fid, ambiente: `${a.nome} - Pino ${p.numero}${p.titulo ? " " + p.titulo : ""}`, data, hora, medidas: [], tipo_foto: "pino" }, img);
+        await levFilaFoto({ id: fid, ambiente: `${a.nome} - Detalhe D${p.numero}${p.titulo ? " " + p.titulo : ""}`, data, hora, medidas: [], tipo_foto: "pino" }, img);
         p.novas = p.novas.filter((x) => x !== fid); levMarcarSujo();
       } catch (e) { avisar("Não consegui guardar uma das fotos."); }
     });
     if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
-  if (!novo) levLigarExcluir(`Excluir o pino ${p.numero} e as fotos dele?`, () => { (p.fotos || []).forEach((f) => levFotoApagarLocal(f)); levExcluirItem(a, "pinos", p.id); if (typeof levDesRedesenhar === "function") levDesRedesenhar(); });
+  const prev = document.getElementById("lf-dprev"); if (prev) levDetPrevia(prev, desenho);
+  const bd = document.getElementById("lf-ddes"); if (bd) bd.addEventListener("click", () => levDetDesenhoAbrir(desenho, (nova) => { desenho = nova; levDetPrevia(document.getElementById("lf-dprev") || prev, desenho); bd.textContent = desenho.length ? "Editar desenho" : "Desenhar"; }));
+  const bl = document.getElementById("lf-dlimpa"); if (bl) bl.addEventListener("click", () => { desenho = []; levDetPrevia(prev, desenho); bl.remove(); bd.textContent = "Desenhar"; });
+  if (!novo) levLigarExcluir(`Excluir o detalhe D${p.numero} e as fotos dele?`, () => { (p.fotos || []).forEach((f) => levFotoApagarLocal(f)); levExcluirItem(a, "pinos", p.id); if (typeof levDesRedesenhar === "function") levDesRedesenhar(); });
 }
 async function levFotoVer(fid) {
   const img = await levFotoLer(fid); if (!img) { avisar("Esta foto está em outro aparelho: ela já foi para a pasta de fotos de obra do projeto."); return; }
-  const el = document.createElement("div"); el.id = "med-ver"; el._m = { imagem: img, data: levHoje(), medidas: ["Pino"] };
-  el.innerHTML = `<div class="med-topo"><button class="btn o peq" data-med-fechar-ver>Fechar</button><b>Pino</b><button class="btn o peq" data-med-compartilhar>Salvar / enviar</button></div><img src="${img}" alt="">`;
+  const el = document.createElement("div"); el.id = "med-ver"; el._m = { imagem: img, data: levHoje(), medidas: ["Detalhe"] };
+  el.innerHTML = `<div class="med-topo"><button class="btn o peq" data-med-fechar-ver>Fechar</button><b>Detalhe</b><button class="btn o peq" data-med-compartilhar>Salvar / enviar</button></div><img src="${img}" alt="">`;
   document.body.appendChild(el);
 }
 function levPinosAbrir() {
   const a = levAmb(); if (!a) return;
-  abrirFolha("Pinos de detalhe · " + a.nome, `${(a.pinos || []).map((p) => `<div class="card lev-card toque" data-lev="pino-edita" data-id="${p.id}"><b>${p.numero}</b> ${esc(p.titulo || "sem título")} <span class="mini">${p.fotos.length} foto(s)${p.parede != null ? " · parede P" + (p.parede + 1) : ""}</span></div>`).join("") || '<div class="mini">Nenhum pino.</div>'}
-    <div class="mini">Para criar: na tela de desenho, ferramenta Pino, toque o ponto da planta; ou na Vista da parede.</div>`, "Fechar", () => true);
+  abrirFolha("Detalhes · " + a.nome, `${(a.pinos || []).map((p) => `<div class="card lev-card toque" data-lev="pino-edita" data-id="${p.id}"><b>D${p.numero}</b> ${esc(p.titulo || "sem título")} <span class="mini">${p.fotos.length} foto(s)${(p.desenho || []).length ? " · desenho" : ""}${p.obs ? " · texto" : ""}${p.parede != null ? " · parede P" + (p.parede + 1) : ""}</span></div>`).join("") || '<div class="mini">Nenhum detalhe.</div>'}
+    <div class="mini">Para criar: botão "Adicionar detalhe" na ficha do ambiente, ou na tela de desenho a ferramenta Detalhe; ou na Vista da parede. Cada detalhe pode ter desenho livre, fotos e texto.</div>`, "Fechar", () => true);
 }
 
 // ------------------------------------------------------------------ vista (elevação) da parede, com pontos existentes
@@ -366,9 +402,9 @@ function levVistaDesenhar() {
   const i = levVista.parede, falta = levPendentes(a).filter((c) => c.id.startsWith("ponto:") && (a.paredes[i].pontos || []).some((t) => c.id.includes(t.id))).length;
   el.innerHTML = `<div class="lev-topo"><button class="btn o peq" data-levv="sair">‹ Voltar</button><b>${esc(a.nome)} · parede P${i + 1}</b><span class="lev-chip ${falta ? "lev-falta" : "lev-ok"}">${falta ? "faltam " + falta : "ok"}</span></div>
     <div class="lev-vista-barra">${a.paredes.map((_, k) => `<button class="btn ${k === i ? "" : "o"} peq" data-levv="parede" data-k="${k}">P${k + 1}</button>`).join("")}</div>
-    <div class="lev-vista-barra">${LEV_PONTOS_ORDEM.map((s) => `<button class="btn ${levVista.modo === "ponto" && levVista.tipo === s ? "" : "o"} peq" data-levv="tipo" data-s="${s}" title="${LEV_SIGLAS[s]}">${s}</button>`).join("")}<button class="btn ${levVista.modo === "pino" ? "" : "o"} peq" data-levv="pino">Pino</button><button class="btn o peq" data-levv="enquadra" aria-label="Voltar ao enquadramento" title="Voltar ao enquadramento">⤢</button></div>
+    <div class="lev-vista-barra">${LEV_PONTOS_ORDEM.map((s) => `<button class="btn ${levVista.modo === "ponto" && levVista.tipo === s ? "" : "o"} peq" data-levv="tipo" data-s="${s}" title="${LEV_SIGLAS[s]}">${s}</button>`).join("")}<button class="btn ${levVista.modo === "pino" ? "" : "o"} peq" data-levv="pino">Detalhe</button><button class="btn o peq" data-levv="enquadra" aria-label="Voltar ao enquadramento" title="Voltar ao enquadramento">⤢</button></div>
     <div class="lev-quadro lev-vista"><canvas id="levv-cv"></canvas></div>
-    <div class="mini">${levVista.modo === "pino" ? "Toque na parede para criar um pino de detalhe." : `Toque na parede para marcar: ${LEV_SIGLAS[levVista.tipo]}. Depois toque no ponto e digite a distância do canto e a altura do piso (ficam vermelhos até digitar).`}</div>
+    <div class="mini">${levVista.modo === "pino" ? "Toque na parede para criar um detalhe (desenho, foto e texto)." : `Toque na parede para marcar: ${LEV_SIGLAS[levVista.tipo]}. Depois toque no ponto e digite a distância do canto e a altura do piso (ficam vermelhos até digitar).`}</div>
     <canvas id="levv-mini" class="lev-vmini" aria-label="Planta do ambiente com a parede P${i + 1} em vermelho"></canvas>`;
   const cv = document.getElementById("levv-cv"), r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   cv.width = Math.max(200, Math.round(r.width * dpr)); cv.height = Math.max(200, Math.round(r.height * dpr));
@@ -521,6 +557,7 @@ function levExtra(acao, el) {
     case "escada-nova": levEscadaEditar(null); break;
     case "escada-edita": levEscadaEditar(+el.dataset.i); break;
     case "pinos": levPinosAbrir(); break;
+    case "detalhe-novo": if (a && typeof levDesAbrir === "function") { levDesAbrir(a); ed.tool = "pino"; ed.ajuda = "pino"; levDesFerramentas(); levDesPintar(); avisar("Toque na planta onde fica o detalhe."); } break;
     case "piscinas": if (typeof pisListaAbrir === "function") pisListaAbrir(); break;          // piscina.js (área externa)
     case "pino-edita": if (a) levPinoEditar(a, el.dataset.id); break;
     default: break;

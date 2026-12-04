@@ -333,7 +333,8 @@ function levTelaAmbiente(el) {
         <button class="btn o peq ${a.cantos.length < 3 ? "lev-sem-desenho" : ""}" data-lev="vista">Vista da parede</button>
         <button class="btn o peq" data-lev="pdireito">Pé-direito e zonas${(a.zonas_pd || []).length ? " (" + a.zonas_pd.length + ")" : ""}</button>
         <button class="btn o peq" data-lev="escadas">Escadas${(a.escadas || []).length ? " (" + a.escadas.length + ")" : ""}</button>
-        <button class="btn o peq" data-lev="pinos">Pinos de detalhe${(a.pinos || []).length ? " (" + a.pinos.length + ")" : ""}</button>
+        <button class="btn o peq" data-lev="pinos">Detalhes${(a.pinos || []).length ? " (" + a.pinos.length + ")" : ""}</button>
+        <button class="btn peq" data-lev="detalhe-novo">Adicionar detalhe</button>
         <button class="btn o peq ${a.cantos.length < 3 ? "lev-sem-desenho" : ""}" data-lev="angulos">Paredes em ângulo e diagonais</button>
         ${f.pav.tipo === "externo" ? `<button class="btn o peq" data-lev="piscinas">Piscina${(a.piscinas || []).length ? " (" + a.piscinas.length + ")" : ""}</button>` : ""}
       </div>

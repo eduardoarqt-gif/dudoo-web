@@ -38,10 +38,10 @@ function levDesMontar() {
 const LEV_AJUDA = {
   canto: { t: "Cantos: desenha as paredes do ambiente.", p: ["Toque num ponto, ou toque e arraste, para traçar cada parede (perto de 0, 45 e 90 graus ela encaixa; \"Ângulo livre\" solta).", "Continue por qualquer das duas pontas: toque na ponta inicial (ponto vermelho) ou na final para escolher de qual sai o próximo traço (anel verde); o botão Fechar contorno, ou soltar perto da outra ponta, fecha.", "Toque num canto para selecionar: arraste a alça laranja para esticar ou use Medida, Remover nó ou Apagar canto."] },
   canto_fechado: { t: "Cantos: contorno fechado.", p: ["Toque num canto para selecionar; arraste a alça laranja para esticar a parede.", "Arraste a partir de um canto ou de um ponto de parede para traçar uma divisória.", "Toque numa parede para destacá-la ou numa medida (ex.: 1 · 400) para digitar."] },
-  mover: { t: "Mover: reposiciona e edita os itens do desenho.", p: ["Arraste um canto, escada, pino ou zona para a nova posição.", "Arraste uma abertura ao longo da parede (solte em outra parede para trocar); aparecem as distâncias até os cantos.", "Toque, sem arrastar, para editar o item ou destacar a parede."] },
+  mover: { t: "Mover: reposiciona e edita os itens do desenho.", p: ["Arraste um canto, escada, detalhe ou zona para a nova posição.", "Arraste uma abertura ao longo da parede (solte em outra parede para trocar); aparecem as distâncias até os cantos.", "Toque, sem arrastar, para editar o item ou destacar a parede."] },
   vao: { t: "Aberturas: porta, janela, porta-janela ou vão livre.", p: ["Escolha o tipo na linha de baixo (Medidas padrão ajusta os tamanhos iniciais).", "Toque na parede: a abertura aparece na hora; sem soltar, arraste para ajustar a posição (as cotas até os cantos aparecem) e solte para abrir as medidas. No contorno aberto o lado do toque define para onde a porta abre.", "Tocar numa abertura já criada edita; arrastar a move."] },
   zona: { t: "Zona PD: área com pé-direito diferente (forro rebaixado, viga...).", p: ["Toque nos pontos do contorno da zona.", "Toque em Fechar zona (precisa de 3 pontos ou mais).", "Escreva o rótulo e digite o pé-direito da zona."] },
-  pino: { t: "Pino: marca um detalhe com título, observação e fotos.", p: ["Toque no ponto da planta onde está o detalhe.", "Escreva o título e a observação e adicione fotos.", "Toque no pino depois para editar ou excluir."] },
+  pino: { t: "Detalhe: marca um ponto com desenho livre, fotos e texto.", p: ["Toque no ponto da planta onde está o detalhe (aparece como D1, D2...).", "Escreva o título e o comentário, desenhe à mão e adicione fotos; arraste com a ferramenta Mover para reposicionar.", "Toque no marcador depois para editar ou excluir."] },
   apagar: { t: "Apagar parede: tira uma parede do desenho.", p: ["Toque na parede que quer apagar.", "Se ela tiver aberturas ou deixar o contorno aberto, o Dudoo pede confirmação.", "Errou? O botão desfazer, na direita, volta."] },
   livre: { t: "Ortogonal / Ângulo livre: como as novas paredes encaixam.", p: ["Ortogonal encaixa as paredes em 0, 45 e 90 graus.", "Ângulo livre deixa a parede ir exatamente onde você soltar.", "Toque de novo no botão para alternar."] },
   cotas: { t: "Cotas: lista do que falta medir.", p: ["Toque numa linha para destacar a parede na planta.", "Use Digitar para informar a medida da trena.", "Quando tudo estiver medido o botão mostra ✓."] },
@@ -66,7 +66,7 @@ function levDesFerramentas() {
     + (ed.tool === "canto" && !ed.croqui && !ed.amb.fechado && ed.amb.cantos.length >= 3 ? '<button class="btn o peq" data-levd="fechar">Fechar contorno</button>' : "")
     + (ed.tool === "canto" && !ed.croqui && levDesNosColineares().length ? `<button class="btn o peq" data-levd="limparnos">Limpar nós (${levDesNosColineares().length})</button>` : "")
     + (ed.sel.startsWith("e:") ? '<button class="btn o peq" data-levd="girar">Girar escada</button>' : "");
-  f.innerHTML = `<div class="levd-ferr-l">${b("canto", "Cantos")}${b("mover", "Mover")}${b("vao", "Aberturas")}${b("zona", "Zona PD")}${b("pino", "Pino")}${b("apagar", "Apagar parede")}
+  f.innerHTML = `<div class="levd-ferr-l">${b("canto", "Cantos")}${b("mover", "Mover")}${b("vao", "Aberturas")}${b("zona", "Zona PD")}${b("pino", "Detalhe")}${b("apagar", "Apagar parede")}
 
     <button class="btn ${ed.livre ? "" : "o"} peq" data-levd="livre">${ed.livre ? "Ângulo livre" : "Ortogonal"}</button><button class="btn o peq" data-levd="painel">Cotas ${levPendentes(ed.amb).length || "✓"}</button>
     <button class="btn o peq" data-levd="espessura">Espessura ${levFmt(levEsp(ed.amb))}${ed.amb.espessura_parede ? "*" : ""}</button><button class="btn o peq" data-levd="croqui">Desenho livre</button><button class="btn o peq" data-levd="ajuda" aria-label="Ajuda desta ferramenta" title="Ajuda">?</button></div>${sub ? `<div class="levd-ferr-l levd-sub">${sub}</div>` : ""}${levDesAjudaHtml()}`;
@@ -206,7 +206,7 @@ function levDesPintar() {
   if (ed.tool === "canto" && ed.selCanto >= 0 && ed.selCanto < a.cantos.length && !ed.croqui) { const [hx, hy] = levDesTela(...(pts[ed.selCanto] || a.cantos[ed.selCanto])); ctx.beginPath(); ctx.arc(hx, hy, 16, 0, 7); ctx.fillStyle = "rgba(226,87,43,.18)"; ctx.fill(); ctx.strokeStyle = "#E2572B"; ctx.lineWidth = 3; ctx.stroke(); }      // alça do canto selecionado
   levDesPintarCotasArr(ctx);
   // pinos da planta
-  (a.pinos || []).forEach((q) => { const pp = levDesPinoPos(q); if (!pp) return; const [x, y] = levDesTela(pp[0], pp[1]); ctx.fillStyle = "#6B4FA0"; ctx.beginPath(); ctx.arc(x, y, 11, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "600 12px Jost, sans-serif"; ctx.textAlign = "center"; ctx.fillText(q.numero, x, y + 4); });
+  (a.pinos || []).forEach((q) => { const pp = levDesPinoPos(q); if (!pp) return; const [x, y] = levDesTela(pp[0], pp[1]); ctx.font = "700 13px Jost, sans-serif"; ctx.textAlign = "center"; const tx = "D" + q.numero, pw = ctx.measureText(tx).width + 14; ctx.fillStyle = "#6B4FA0"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - pw / 2, y - 12, pw, 24, 12) : ctx.rect(x - pw / 2, y - 12, pw, 24); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(tx, x, y + 4.5); });      // marcador numerado do detalhe (D1, D2...), tocar abre e Mover arrasta
   levDesPintarAnotacoes(ctx);
   levDesPintarGuias(ctx);
   levDesPrevia(ctx, r);
@@ -890,7 +890,7 @@ document.addEventListener("click", (e) => {
 // "Reiniciar": ambiente em BRANCO. Apaga cantos, paredes (medidas e ângulos), vãos, escadas, zonas, pinos (todos), desenho livre, diagonais, estimativas e as cotas gerais.
 // Fica só: nome/id/posição no pavimento, pé-direito já digitado, ficha do ambiente, espessura própria e a foto do croqui. Grava na hora (rascunho e documento) e entra no desfazer.
 function levDesReiniciar() {
-  if (!confirm("Apagar TUDO deste ambiente e começar do zero?\n\nSão apagados: cantos, paredes e medidas, aberturas, escadas, zonas de pé-direito, pinos, o desenho livre e as diagonais.\nFicam só: o nome, o pé-direito digitado e a ficha. Dá para desfazer logo em seguida.")) return;
+  if (!confirm("Apagar TUDO deste ambiente e começar do zero?\n\nSão apagados: cantos, paredes e medidas, aberturas, escadas, zonas de pé-direito, detalhes, o desenho livre e as diagonais.\nFicam só: o nome, o pé-direito digitado e a ficha. Dá para desfazer logo em seguida.")) return;
   const a = ed.amb, antes = JSON.stringify(a), foto = {};          // este desfazer leva o desenho livre junto (o snapshot normal não leva)
   Object.keys(a.estimadas || {}).forEach((k) => { if (k.startsWith("foto:")) foto[k] = a.estimadas[k]; });
   Object.assign(a, { anotacoes: [], divisorias: [], cantos: [], paredes: [], vaos: [], zonas_pd: [], escadas: [], pinos: [], geral_x: null, geral_y: null, diagonais: { ativo: false, d1: null, d2: null }, estimadas: foto, fechado: false, finalizado: false });
