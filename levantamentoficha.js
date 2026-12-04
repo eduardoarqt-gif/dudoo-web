@@ -196,6 +196,7 @@ function levAngulosAbrir() {
 }
 
 // ------------------------------------------------------------------ vãos (editar)
+const levNumZ = (txt) => { const n = parseFloat(String(txt ?? "").replace(",", ".")); return String(txt ?? "").trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };      // aceita ZERO (distância 0 = encostada no canto; levNum trata 0 como vazio e centralizava a abertura)
 function levVaoEditar(a, id) {
   const v = a.vaos.find((x) => x.id === id); if (!v) return;
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
@@ -210,7 +211,8 @@ function levVaoEditar(a, id) {
     ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
     { html: levBotaoExcluir("Excluir esta abertura") },
   ], "Salvar", (r) => {
-    Object.assign(v, { largura: r.l || v.largura, altura: r.h || v.altura, peitoril: r.p ?? v.peitoril, distancia: r.d, ref: r.ref, confirmado: true, obs: r.ob });
+    const campoD = document.getElementById("lf-d"), campoP = document.getElementById("lf-p"), dist = campoD ? levNumZ(campoD.value) : r.d, peit = campoP ? levNumZ(campoP.value) : r.p;
+    Object.assign(v, { largura: r.l || v.largura, altura: r.h || v.altura, peitoril: peit ?? v.peitoril, distancia: dist, ref: r.ref, confirmado: true, obs: r.ob });
     if (porta) { v.dobradica = r.dob; v.abertura = r.ab; }
     if (janela || porta) { v.folhas = r.fo; v.n_folhas = Math.max(1, Math.min(6, Math.round(r.nf || 1))); }
     v.centralizado = /^s/i.test(r.cen || "");

@@ -347,8 +347,10 @@ function levDesArrastarItem(g, w) {
   const a = ed.amb;
   if (g.tipo === "vao") {
     const v = a.vaos.find((q) => q.id === g.id), pj = levDesProjetar(w); if (!v || !pj) return;
-    const ini = Math.max(0, Math.min(Math.max(0, pj.c - v.largura), Math.round(pj.t * pj.c - v.largura / 2)));
+    let ini = Math.max(0, Math.min(Math.max(0, pj.c - v.largura), Math.round(pj.t * pj.c - v.largura / 2)));
+    const fimMax = Math.max(0, pj.c - v.largura); if (ini < 6) ini = 0; else if (fimMax - ini < 6) ini = fimMax;                       // encaixe leve nos cantos da parede (distância 0 é válida)
     v.parede = pj.i; v.distancia = ini; v.ref = "inicio"; v.centralizado = false;
+    if (g.novo && !a.fechado) v.abertura = (w[0] - pj.s[0][0]) * -(pj.s[1][1] - pj.s[0][1]) + (w[1] - pj.s[0][1]) * (pj.s[1][0] - pj.s[0][0]) > 0 ? "dentro" : "fora";      // contorno aberto: lado do toque na parede onde ele está
     ed.cotasArr = levDesCotaPontas(pj.i, ini, ini + v.largura, pj.c);
   } else if (g.tipo === "pino") {
     const q = a.pinos.find((x) => x.id === g.id); if (!q) return;
@@ -385,7 +387,7 @@ function levDesNovoVao(w, parede) {                                    // cria a
     const v = { id: "v" + levId(), tipo: ed.vaoTipo, parede: parede, largura: pad[0], altura: pad[1], peitoril: pad[2], confirmado: false, distancia: null, centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "dentro",
       folhas: ed.vaoTipo === "janela" ? "correr" : ed.vaoTipo === "vao_livre" ? "fixa" : "abrir", n_folhas: ed.vaoTipo === "janela" ? 2 : 1, obs: "" };
     if (!a.fechado) { const s = levDesParedeSeg(parede), dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1]; v.abertura = (w[0] - s[0][0]) * -dy + (w[1] - s[0][1]) * dx > 0 ? "dentro" : "fora"; }      // lado do toque = sentido da abertura
-  a.vaos.push(v); levDesArrastarItem({ tipo: "vao", id: v.id }, w);       // centra no toque e liga as cotas temporárias
+  a.vaos.push(v); levDesArrastarItem({ tipo: "vao", id: v.id, novo: true }, w);       // centra no toque e liga as cotas temporárias
   return { v, antes };
 }
 function levDesToque(cx, cy) {
