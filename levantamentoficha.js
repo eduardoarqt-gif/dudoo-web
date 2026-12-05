@@ -397,7 +397,7 @@ function levPinosAbrir() {
 }
 
 // ------------------------------------------------------------------ vista (elevação) da parede, com pontos existentes
-const LEV_PONTOS_ORDEM = ["TB", "TM", "TL", "IS", "AF", "AQ", "EG", "GS", "EVH", "QD", "OUT"];
+const LEV_PONTOS_ORDEM = ["TM", "TV", "IS", "AF", "AQ", "EG", "GS", "EVH", "QD", "OUT"];
 const levVista = { aberto: false, parede: 0, tipo: "TB", escala: 1, ox: 0, oy: 0, modo: "ponto", z: 1, dx: 0, dy: 0, base: null };      // z/dx/dy: zoom (1x a 6x) e deslocamento da pinça sobre o enquadramento base
 function levVistaAbrir() {
   const a = levAmb(); if (!a || a.cantos.length < 3) return;
@@ -411,7 +411,7 @@ function levVistaDesenhar() {
   const i = levVista.parede, falta = levPendentes(a).filter((c) => c.id.startsWith("ponto:") && (a.paredes[i].pontos || []).some((t) => c.id.includes(t.id))).length;
   el.innerHTML = `<div class="lev-topo"><button class="btn o peq" data-levv="sair">‹ Voltar</button><b>${esc(a.nome)} · parede ${LEV_PAR}${i + 1}</b><span class="lev-chip ${falta ? "lev-falta" : "lev-ok"}">${falta ? "faltam " + falta : "ok"}</span></div>
     <div class="lev-vista-barra">${a.paredes.map((_, k) => `<button class="btn ${k === i ? "" : "o"} peq" data-levv="parede" data-k="${k}">${LEV_PAR}${k + 1}</button>`).join("")}</div>
-    <div class="lev-vista-corpo"><div class="lev-vista-barra lev-vista-vert">${LEV_PONTOS_ORDEM.map((s) => `<button class="btn ${levVista.modo === "ponto" && levVista.tipo === s ? "" : "o"} peq" data-levv="tipo" data-s="${s}" title="${LEV_SIGLAS[s]}">${s}</button>`).join("")}<button class="btn ${levVista.modo === "pino" ? "" : "o"} peq" data-levv="pino">Detalhe</button><button class="btn o peq" data-levv="enquadra" aria-label="Voltar ao enquadramento" title="Voltar ao enquadramento">⤢</button></div>
+    <div class="lev-vista-corpo"><div class="lev-vista-barra lev-vista-vert">${LEV_PONTOS_ORDEM.map((s) => `<button class="btn ${levVista.modo === "ponto" && (levVista.tipo === s || (s === "TM" && (levVista.tipo === "TB" || levVista.tipo === "TL"))) ? "" : "o"} peq" data-levv="tipo" data-s="${s}" title="${s === "TM" ? "Tomada (a altura vem da medida)" : LEV_SIGLAS[s]}">${s === "TM" ? "TOM" : s}</button>`).join("")}<button class="btn ${levVista.modo === "pino" ? "" : "o"} peq" data-levv="pino">Detalhe</button><button class="btn o peq" data-levv="enquadra" aria-label="Voltar ao enquadramento" title="Voltar ao enquadramento">⤢</button></div>
     <div class="lev-quadro lev-vista"><canvas id="levv-cv"></canvas></div></div>
     <div class="mini">${levVista.modo === "pino" ? "Toque na parede para criar um detalhe (desenho, foto e texto)." : `Toque na parede para marcar: ${LEV_SIGLAS[levVista.tipo]}. Depois toque no ponto e digite a distância do canto e a altura do piso (ficam vermelhos até digitar).`}</div>
     <canvas id="levv-mini" class="lev-vmini" aria-label="Planta do ambiente com a parede ${LEV_PAR}${i + 1} em vermelho"></canvas>`;
@@ -559,9 +559,10 @@ function levPontoEditar(a, i, t) {
   levForm(`${LEV_SIGLAS[t.sigla]} · parede ${LEV_PAR}${i + 1}`, [
     { html: levBotaoExcluir("Excluir este ponto").replace("margin-top:12px", "margin-top:0;margin-bottom:6px") },      // no topo: com as duas rodas o botão ficava fora da tela
     { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, roda: { min: 0, max: 400, passo: 1, passos: [1, 5, 10], padrao: 30 } },
-    { k: "s", rot: "Tipo", v: t.sigla, op: LEV_PONTOS_ORDEM.map((s) => [s, `${s} · ${LEV_SIGLAS[s]}`]) }, { k: "o", rot: "Nota curta", v: t.obs },
+    { k: "s", rot: "Tipo", v: (t.sigla === "TB" || t.sigla === "TL") ? "TM" : t.sigla, op: LEV_PONTOS_ORDEM.map((s) => [s, s === "TM" ? "TOM · Tomada" : `${s} · ${LEV_SIGLAS[s]}`]) }, { k: "o", rot: "Nota curta", v: t.obs },
   ], "Salvar", (r) => {
-    t.x = r.x; t.altura = r.a; t.sigla = r.s; t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null;
+    t.x = r.x; t.altura = r.a; t.sigla = r.s;
+    if (t.sigla === "TB" || t.sigla === "TM" || t.sigla === "TL") t.sigla = t.altura == null ? "TM" : t.altura <= 35 ? "TB" : t.altura <= 150 ? "TM" : "TL";       // tomada é um botão só: baixa/média/alta sai da altura medida t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null;
     levMarcarSujo(); levVistaDesenhar();
   });
   levLigarExcluir("Excluir este ponto?", () => { a.paredes[i].pontos = a.paredes[i].pontos.filter((q) => q.id !== t.id); levMarcarSujo(); levVistaDesenhar(); });
