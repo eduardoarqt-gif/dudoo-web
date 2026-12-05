@@ -321,7 +321,7 @@ function levDetDesenhoAbrir(inicial, aoPronto) {
   if (typeof DudooDesenho === "undefined") { avisar("O desenho livre não carregou neste aparelho."); return; }
   let itens = levClone(inicial || []), z = 1, ox = 0, oy = 0;
   const el = document.createElement("div"); el.id = "levdet"; el.style.cssText = "position:fixed;inset:0;z-index:99999;background:#EFECE6;touch-action:none";
-  el.innerHTML = '<canvas id="levdet-cv" style="position:absolute;inset:0;touch-action:none"></canvas><div id="levdet-dd"></div><div style="position:absolute;top:10px;left:10px;display:flex;gap:8px;z-index:5"><button type="button" class="btn peq" data-det="ok">Pronto</button><button type="button" class="btn o peq" data-det="cancela">Cancelar</button></div>';
+  el.innerHTML = '<canvas id="levdet-cv" style="position:absolute;inset:0;touch-action:none"></canvas><div id="levdet-dd"></div><div style="position:absolute;top:10px;right:10px;display:flex;gap:8px;z-index:5"><button type="button" class="btn peq" data-det="ok">Pronto</button><button type="button" class="btn o peq" data-det="cancela">Cancelar</button></div>';
   document.body.appendChild(el);
   const cv = el.querySelector("#levdet-cv"), ctx = cv.getContext("2d");
   const ajustar = () => { const dpr = window.devicePixelRatio || 1; cv.width = Math.round(window.innerWidth * dpr); cv.height = Math.round(window.innerHeight * dpr); cv.style.width = window.innerWidth + "px"; cv.style.height = window.innerHeight + "px"; z = Math.min((window.innerWidth - 24) / LEV_DET_W, (window.innerHeight - 80) / LEV_DET_H); ox = (window.innerWidth - LEV_DET_W * z) / 2; oy = 60 + (window.innerHeight - 80 - LEV_DET_H * z) / 2; };
