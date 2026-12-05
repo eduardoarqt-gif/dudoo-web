@@ -16,7 +16,13 @@ const LEV_FICHA = [
 ];
 const LEV_ESCADA_REGRAS = { espelhoMin: 15, espelhoIdeal: 17, espelhoMax: 18, pisoMin: 25, blondelMin: 63, blondelMax: 64, larguraMin: 80 };
 const LEV_FORMATOS_ESCADA = { reta: "Reta", l_patamar: "Em L com patamar", l_leque: "Em L com leque", u_patamar: "Em U com patamar", u_leque: "Em U com leque", curva: "Curva (helicoidal)" };
-const levAmb = () => ((typeof ed !== "undefined" && ed.amb && document.getElementById("levd")) ? ed.amb : lev.amb ? (levAchar(lev.amb) || {}).amb : null);      // com o desenho aberto, o ambiente é o RASCUNHO dele
+const levAmb = () => {
+  if (typeof ed !== "undefined" && ed.amb && document.getElementById("levd")) return ed.amb;
+  if (!lev.amb) return null;
+  const real = (levAchar(lev.amb) || {}).amb; if (!real) return null;
+  const rasc = lev.local && lev.local.rasc && lev.local.rasc[real.id];
+  return rasc && (rasc.cantos || []).length >= 2 ? rasc : real;      // (05/12/2026) enquanto há rascunho do desenho ele é o ambiente de verdade: o Finalizar grava o rascunho POR CIMA do gravado, então a vista da parede e as fichas têm de enxergar e editar o rascunho (senão perdem a porta e os pontos)
+};      // com o desenho aberto, o ambiente é o RASCUNHO dele
 // ------------------------------------------------------------------ excluir item (vão, pino, escada, zona): botão vermelho + confirmação curta; entra no desfazer do desenho e no rascunho
 const levBotaoExcluir = (rot) => `<button type="button" class="btn peq" id="lf-excluir" style="background:#B3261E;color:#fff;border-color:#B3261E;margin-top:12px;width:100%">${rot}</button>`;
 function levLigarExcluir(pergunta, fazer) {
@@ -434,7 +440,7 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
     ctx.fillStyle = "#1f4f73"; ctx.fillText(`${LEV_VAOS[v.tipo]} ${levFmt(levVaoFolha(v).l)}x${levFmt(levVaoFolha(v).h)}${v.peitoril ? " pt " + levFmt(v.peitoril) : ""}`, X((ini + fim) / 2), Y((topo + base) / 2));
   });
   (a.paredes[i].pontos || []).forEach((t) => {
-    const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = t.altura != null ? pd - t.altura : pd - (t.gy != null ? pd - t.gy : 100), px = X(cx), py = Y(cy);
+    const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = pd - (t.altura ?? t.gy ?? 100), px = X(cx), py = Y(cy);
     ctx.strokeStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.fillStyle = "#fff"; ctx.lineWidth = 2 * dpr; ctx.fillRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr); ctx.strokeRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr);
     ctx.fillStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.font = `${10 * dpr}px Jost, sans-serif`; ctx.fillText(t.sigla, px, py + 4 * dpr);
     if (!pend) {                                                                                // cotas do ponto (04/12/2026): horizontal (do canto de início) e vertical (do piso), linha fina com tracinhos e o número FORA da linha
@@ -516,7 +522,7 @@ function levVistaRepintar(g) {
 function levVistaToque(e, cv, a, i, comp, pd) {
   const r = cv.getBoundingClientRect(), k = cv.width / r.width, px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k, s = levVista.escala;
   const x = (px - levVista.ox) / s, y = (py - levVista.oy) / s, dpr = window.devicePixelRatio || 1, raio = 22 * dpr / s;
-  const t = (a.paredes[i].pontos || []).find((q) => Math.hypot((q.x != null ? q.x : q.gx ?? comp / 2) - x, (q.altura != null ? pd - q.altura : pd - (q.gy != null ? pd - q.gy : 100)) - y) < raio);
+  const t = (a.paredes[i].pontos || []).find((q) => Math.hypot((q.x != null ? q.x : q.gx ?? comp / 2) - x, (pd - (q.altura ?? q.gy ?? 100)) - y) < raio);
   if (t) return levPontoEditar(a, i, t);
   const pin = (a.pinos || []).find((q) => q.parede === i && Math.hypot(q.x - x, pd - (q.altura || 0) - y) < raio);
   if (pin) return levPinoEditar(a, pin.id);
