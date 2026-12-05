@@ -205,21 +205,31 @@ function levDesPintar() {
     const dist = (a.fechado ? esp : esp / 2) + 24;                    // do contorno até a linha de cota: passa a espessura da parede (fechado: toda para fora)
     itens.push({ i, A, B, nx, ny, ux, uy, dist, txt, w, sug, calc, pend, est, p, ang, curto: Math.hypot(B[0] - A[0], B[1] - A[1]) < w + 12, off: 0 });
   }
+  const cen = itens.length ? [itens.reduce((t, it) => t + (it.A[0] + it.B[0]) / 2, 0) / itens.length, itens.reduce((t, it) => t + (it.A[1] + it.B[1]) / 2, 0) / itens.length] : [0, 0];
+  itens.forEach((it) => { const m = [(it.A[0] + it.B[0]) / 2, (it.A[1] + it.B[1]) / 2], sg = (it.ux * (m[0] - cen[0]) + it.uy * (m[1] - cen[1])) >= 0 ? 1 : -1; it.tdx = it.ux * sg; it.tdy = it.uy * sg; });      // parede curta: a chamada segue a direção da própria parede, para FORA do desenho
   const caixas = [];
   const bate = (x, y, w) => caixas.some(([cx, cy, cw, ch]) => Math.abs(x - (cx + cw / 2)) < (w + cw) / 2 + 3 && Math.abs(y - (cy + ch / 2)) < ch + 2);
-  itens.forEach((it) => {                                             // posição do número: abaixo da linha de cota; parede curta ou número em cima de outro -> desliza ao longo da linha
-    const mx = (it.A[0] + it.B[0]) / 2 + it.nx * (it.dist + 13 + (it.curto ? 30 : 0)), my = (it.A[1] + it.B[1]) / 2 + it.ny * (it.dist + 13 + (it.curto ? 30 : 0));
+  itens.forEach((it) => {                                             // posição do número: abaixo da linha de cota; parede curta -> na ponta da chamada, fora do desenho; se bater em outro número, desliza
+    const m = [(it.A[0] + it.B[0]) / 2, (it.A[1] + it.B[1]) / 2];
+    const mx = it.curto ? m[0] + it.tdx * (it.dist + 52) : m[0] + it.nx * (it.dist + 13), my = it.curto ? m[1] + it.tdy * (it.dist + 52) : m[1] + it.ny * (it.dist + 13);
+    const sx = it.curto ? it.nx : it.ux, sy = it.curto ? it.ny : it.uy;
     let cx = mx, cy = my;
-    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { cx = mx + it.ux * k * (it.w + 4) * (it.curto ? 1 : 0.7); cy = my + it.uy * k * (it.w + 4) * (it.curto ? 1 : 0.7); if (!bate(cx, cy, it.w)) break; }
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { cx = mx + sx * k * (it.w + 4) * (it.curto ? 0.8 : 0.7); cy = my + sy * k * (it.w + 4) * (it.curto ? 0.8 : 0.7); if (!bate(cx, cy, it.w)) break; }
     it.tx = cx; it.ty = cy; caixas.push([cx - it.w / 2, cy - 11, it.w, 22]);
   });
   itens.forEach((it) => {
     const { i, A, B, nx, ny, ux, uy, dist, txt, sug, calc, pend, est, p, ang } = it, ca = [A[0] + nx * dist, A[1] + ny * dist], cb = [B[0] + nx * dist, B[1] + ny * dist];
     ctx.save();
-    ctx.strokeStyle = "#E8908A"; ctx.lineWidth = 1; [[A, ca], [B, cb]].forEach(([o, c]) => { ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(c[0] + nx * 5, c[1] + ny * 5); ctx.stroke(); });      // linhas de chamada, saindo exatamente do canto
-    ctx.strokeStyle = sug ? "#F0A58C" : "#E2572B"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ca[0], ca[1]); ctx.lineTo(cb[0], cb[1]); ctx.stroke();
-    ctx.lineWidth = 2; [ca, cb].forEach((c) => { ctx.beginPath(); ctx.moveTo(c[0] - nx * 4, c[1] - ny * 4); ctx.lineTo(c[0] + nx * 4, c[1] + ny * 4); ctx.stroke(); });
-    if (it.curto) { ctx.strokeStyle = "#9C9A93"; ctx.lineWidth = 0.8; const m = [(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2]; ctx.beginPath(); ctx.moveTo(m[0], m[1] + 0); ctx.lineTo(it.tx - nx * 11, it.ty - ny * 11); ctx.stroke(); ctx.fillStyle = "#9C9A93"; ctx.beginPath(); ctx.arc(m[0], m[1], 2, 0, 7); ctx.fill(); }      // número deslocado: fio até a linha
+    if (it.curto) {
+      // Parede curta (04/12/2026, Eduardo): sem cota própria; um PONTO em cima da linha da parede e uma chamada vermelho-claro puxando o número para FORA do desenho (acima das outras cotas).
+      const m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      ctx.strokeStyle = "#E8908A"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(it.tx - it.tdx * 10, it.ty - it.tdy * 10); ctx.stroke();
+      ctx.fillStyle = "#E2572B"; ctx.beginPath(); ctx.arc(m[0], m[1], 3.2, 0, 7); ctx.fill();
+    } else {
+      ctx.strokeStyle = "#E8908A"; ctx.lineWidth = 1; [[A, ca], [B, cb]].forEach(([o, c]) => { ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(c[0] + nx * 5, c[1] + ny * 5); ctx.stroke(); });      // linhas de chamada, saindo exatamente do canto
+      ctx.strokeStyle = sug ? "#F0A58C" : "#E2572B"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ca[0], ca[1]); ctx.lineTo(cb[0], cb[1]); ctx.stroke();
+      ctx.lineWidth = 2; [ca, cb].forEach((c) => { ctx.beginPath(); ctx.moveTo(c[0] - nx * 4, c[1] - ny * 4); ctx.lineTo(c[0] + nx * 4, c[1] + ny * 4); ctx.stroke(); });
+    }
     ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = pend && !sug ? "#B3261E" : sug ? "#8A8880" : est ? "#C27A00" : "#D2481C";
     ctx.fillText(txt, it.tx, it.ty + 4.5); ed.rotulos.push({ i, x: it.tx, y: it.ty, w: it.w, sug: !!sug });
     // nome da parede: etiqueta pequena do lado de dentro (paredes curtas dispensam: o número já identifica)
