@@ -144,6 +144,30 @@ function levComVaosDaAresta(face, j, fontes) {                            // por
   void ex; void ey;
   return saida;
 }
+// Pontos de elétrica/hidráulica da vista da parede (paredes[i].pontos, x = distância ao longo da parede) que caem na aresta j do polígono, já na referência da nova parede.
+function levComPontosDaAresta(face, j) {
+  const a = ed.amb, p = face[j], q = face[(j + 1) % face.length], saida = [];
+  for (let i = 0; i < a.cantos.length; i++) {
+    const s = levDesParedeSeg(i), pts = a.paredes[i] && a.paredes[i].pontos; if (!s || !pts || !pts.length) continue;
+    const Ls = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]); if (Ls < 1) continue;
+    const ux = (s[1][0] - s[0][0]) / Ls, uy = (s[1][1] - s[0][1]) / Ls, dist = (pt) => Math.abs((pt[0] - s[0][0]) * -uy + (pt[1] - s[0][1]) * ux);
+    if (dist(p) > 2 || dist(q) > 2) continue;
+    const tp = (p[0] - s[0][0]) * ux + (p[1] - s[0][1]) * uy, tq = (q[0] - s[0][0]) * ux + (q[1] - s[0][1]) * uy, igual = tq > tp, t0 = Math.min(tp, tq), t1 = Math.max(tp, tq);
+    if (t0 < -2 || t1 > Ls + 2) continue;
+    pts.forEach((pt) => { if (pt.x == null || pt.x < t0 - 0.5 || pt.x > t1 + 0.5) return; const n = levClone(pt); n.id = "t" + levId(); n.x = Math.round((igual ? pt.x - t0 : t1 - pt.x) * 10) / 10; saida.push(n); });
+  }
+  return saida;
+}
+// Itens soltos no desenho (escadas, detalhes soltos, níveis, objetos, projeções inteiras dentro) que caem dentro do cômodo: vão para o ambiente novo, no sistema dele (origem = 1º canto).
+function levComItensSoltos(face, p0, filho) {
+  const a = ed.amb, dentro = (x, y) => levComDentro(face, [x, y]), mv = (o) => { const n = levClone(o); n.id = (o.id || "x").replace(/\d+$/, "") + levId(); return n; };
+  const rel = (x, y) => [Math.round((x - p0[0]) * 10) / 10, Math.round((y - p0[1]) * 10) / 10];
+  const esc = (a.escadas || []).filter((e) => e.pos && dentro(e.pos.x, e.pos.y)).map((e) => { const n = mv(e), r = rel(e.pos.x, e.pos.y); n.pos = Object.assign({}, e.pos, { x: r[0], y: r[1] }); return n; });
+  const pinos = (a.pinos || []).filter((q) => q.parede == null && dentro(q.x, q.y)).map((q) => { const n = mv(q), r = rel(q.x, q.y); n.x = r[0]; n.y = r[1]; return n; });
+  const niveis = (a.niveis || []).filter((q) => dentro(q.x, q.y)).map((q) => { const n = mv(q), r = rel(q.x, q.y); n.x = r[0]; n.y = r[1]; return n; });
+  const objetos = (a.objetos || []).filter((q) => dentro(q.x, q.y)).map((q) => { const n = mv(q), r = rel(q.x, q.y); n.x = r[0]; n.y = r[1]; return n; });
+  if (esc.length) filho.escadas = esc; if (pinos.length) filho.pinos = (filho.pinos || []).concat(pinos); if (niveis.length) filho.niveis = niveis; if (objetos.length) filho.objetos = objetos;
+}
 function levComodosSeparar() {
   const a = ed.amb, pav = levComPavimento();
   if (!a.fechado) { avisar("Feche o contorno e trace as divisórias antes."); return; }
@@ -167,6 +191,8 @@ function levComodosSeparar() {
     const n = t.f.length;
     Object.assign(filho, { cantos: t.f.map((p) => [Math.round((p[0] - p0[0]) * 10) / 10, Math.round((p[1] - p0[1]) * 10) / 10]), paredes: t.f.map((p, i) => Object.assign(levNovaParede(), { medida: Math.round(Math.hypot(t.f[(i + 1) % n][0] - p[0], t.f[(i + 1) % n][1] - p[1])) })),
       vaos: t.f.flatMap((_p, j) => levComVaosDaAresta(t.f, j, fontes)), divisorias: [], finalizado: true, modo: "desenho", pos: { x: Math.round((base.x + p0[0]) * 10) / 10, y: Math.round((base.y + p0[1]) * 10) / 10, giro: 0 }, origem_comodo: ed.orig.id });
+    t.f.forEach((_p, j) => { const pts = levComPontosDaAresta(t.f, j); if (pts.length && filho.paredes[j]) filho.paredes[j].pontos = pts; });
+    levComItensSoltos(t.f, p0, filho);
     if (a.pe_direito && !filho.pe_direito) filho.pe_direito = a.pe_direito;
     if (a.espessura_parede && !filho.espessura_parede) filho.espessura_parede = a.espessura_parede;
     delete filho.fechado; levRascApagar(filho.id);
@@ -196,6 +222,17 @@ function levDivVaoEm(w, raio) {                                          // { d,
     if (levDesDistSeg(w, p0, p1) < raio) return { d, v };
   }
   return null;
+}
+function levDivVaoMover(g, w) {                                          // arrastar a porta/janela ao longo da divisória (mesmo encaixe e mesmas cotas temporárias das paredes)
+  const d = (ed.amb.divisorias || []).find((x) => x.id === g.did), v = d && (d.vaos || []).find((q) => q.id === g.id), s = d && levDivSeg(d); if (!v || !s) return;
+  const c = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) || 1, ux = (s[1][0] - s[0][0]) / c, uy = (s[1][1] - s[0][1]) / c, t = Math.max(0, Math.min(1, ((w[0] - s[0][0]) * ux + (w[1] - s[0][1]) * uy) / c));
+  const fimMax = Math.max(0, c - v.largura), gu = levVaoMarco(v) > 0 ? (v.guarnicao || LEV_PORTA_PADRAO.guarnicao) : 0;
+  let ini = Math.max(0, Math.min(fimMax, Math.round(t * c - v.largura / 2)));
+  if (gu && Math.abs(ini - gu) <= 3.5) ini = gu; else if (gu && Math.abs(fimMax - ini - gu) <= 3.5) ini = fimMax - gu; else if (ini < 3) ini = 0; else if (fimMax - ini < 3) ini = fimMax;
+  v.distancia = ini; v.ref = "inicio"; v.centralizado = false;
+  const p0 = [s[0][0] + ux * ini, s[0][1] + uy * ini], p1 = [s[0][0] + ux * (ini + v.largura), s[0][1] + uy * (ini + v.largura)];
+  ed.cotasArr = [{ a: s[0], b: p0, txt: levFmt(Math.round(ini)) }, { a: p1, b: s[1], txt: levFmt(Math.round(c - ini - v.largura)) }];
+  levDesPintar();
 }
 function levDivVaoToque(w, raio, distParede) {                           // true se o toque foi tratado (criou ou editou um vão de divisória)
   const ex = levDivVaoEm(w, raio); if (ex) { levDivVaoEditar(ex.d, ex.v.id); return true; }

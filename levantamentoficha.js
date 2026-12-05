@@ -12,6 +12,7 @@ const LEV_FICHA = [
   { k: "hidro", rot: "Hidro/esgoto aparentes", livre: true },
   { k: "estrutura", rot: "Vigas, pilares, desníveis", livre: true },
   { k: "desnivel_cm", rot: "Altura do desnível (cm)", num: true },
+  { k: "cota_piso", rot: "Cota do piso (cm) em relação ao piso de referência do pavimento (ex.: -5 = 5 cm abaixo); vai para o corte dos pisos", num: true },
   { k: "laje_acima", rot: "Há laje acima (acesso)", op: ["Sim, com acesso", "Sim, sem acesso", "Não (telhado)"] },
 ];
 const LEV_ESCADA_REGRAS = { espelhoMin: 15, espelhoIdeal: 17, espelhoMax: 18, pisoMin: 25, blondelMin: 63, blondelMax: 64, larguraMin: 80 };
@@ -647,6 +648,9 @@ function levExtra(acao, el) {
     case "escada-nova": levEscadaEditar(null); break;
     case "escada-edita": levEscadaEditar(+el.dataset.i); break;
     case "pinos": levPinosAbrir(); break;
+    case "cortes": levCortesAbrir(); break;
+    case "corte-novo": levCorteEditar(null); break;
+    case "corte-edita": levCorteEditar(el.dataset.id); break;
     case "detalhe-novo": if (a && typeof levDesAbrir === "function") { levDesAbrir(a); ed.tool = "pino"; ed.ajuda = "pino"; levDesFerramentas(); levDesPintar(); avisar("Toque na planta onde fica o detalhe."); } break;
     case "piscinas": if (typeof pisListaAbrir === "function") pisListaAbrir(); break;          // piscina.js (área externa)
     case "pino-edita": if (a) levPinoEditar(a, el.dataset.id); break;

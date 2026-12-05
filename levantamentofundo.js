@@ -1,0 +1,78 @@
+// Planta do cliente como fundo do desenho (05/12/2026): imagem (foto/captura da planta) calibrada por 2 pontos e esmaecida atrás do desenho para decalcar.
+// A imagem fica no aparelho (IndexedDB, mesma base das fotos); o que sobe ao Dudoo é só a calibração (`amb.fundo`: x,y do centro em cm, esc cm/pixel, rot, larg, alt, visivel).
+// PDF: o iPad não desenha PDF sem biblioteca; mande a página do PDF como imagem (captura de tela ou "Salvar como imagem").
+const levFundoChave = () => "fundo:" + lev.proj.id + ":" + ed.orig.id;
+function levFundoCarregar() {                                            // lê a imagem guardada, uma vez por abertura do editor
+  const a = ed.amb; if (!a || !a.fundo || ed.fundoImg || ed.fundoCarregando) return;
+  ed.fundoCarregando = true;
+  levFotoLer(levFundoChave()).then((url) => { ed.fundoCarregando = false; if (!url) return; const im = new Image(); im.onload = () => { ed.fundoImg = im; levDesPintar(); }; im.src = url; });
+}
+function levFundoPintar(ctx) {
+  const f = ed.amb.fundo; if (!f) return; levFundoCarregar();
+  if (!ed.fundoImg || f.visivel === false) return;
+  const [cx, cy] = levDesTela(f.x, f.y);
+  ctx.save(); ctx.globalAlpha = 0.45; ctx.translate(cx, cy); ctx.rotate(f.rot || 0); ctx.scale(f.esc * ed.esc, f.esc * ed.esc); ctx.drawImage(ed.fundoImg, -f.larg / 2, -f.alt / 2, f.larg, f.alt); ctx.restore();
+  (ed.fundoCal && ed.fundoCal.pts || []).forEach((p, i) => { const [x, y] = levDesTela(p[0], p[1]); ctx.save(); ctx.fillStyle = "#B3261E"; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "700 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(i ? "B" : "A", x, y); ctx.restore(); });
+}
+function levFundoEscolher() {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+  inp.onchange = () => {
+    const arq = inp.files && inp.files[0]; if (!arq) return;
+    if (/pdf/i.test(arq.type) || /\.pdf$/i.test(arq.name)) { avisar("PDF não: salve a página da planta como imagem (captura de tela) e escolha a imagem."); return; }
+    const url = URL.createObjectURL(arq), im = new Image();
+    im.onload = () => {
+      const m = Math.min(1, 2200 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * m); cv.height = Math.round(im.height * m);
+      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      const dataUrl = cv.toDataURL("image/jpeg", 0.82), r = document.getElementById("levd-cv").getBoundingClientRect(), centro = levDesMundo(r.left + r.width / 2, r.top + r.height / 2);
+      levFotoGuardar(levFundoChave(), dataUrl).then(() => {
+        const antes = levDesSnap(), vis = 0.8 * r.width / ed.esc;           // começa ocupando ~80% da largura da tela
+        ed.fundoImg = new Image(); ed.fundoImg.onload = () => levDesPintar(); ed.fundoImg.src = dataUrl;
+        ed.amb.fundo = { x: Math.round(centro[0]), y: Math.round(centro[1]), esc: vis / cv.width, rot: 0, larg: cv.width, alt: cv.height, visivel: true, nome: arq.name.slice(0, 60) };
+        levDesMudou(antes); avisar("Agora toque em Calibrar e marque dois pontos de uma medida conhecida da planta.");
+      });
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); avisar("Não consegui abrir essa imagem."); };
+    im.src = url;
+  };
+  inp.click();
+}
+function levFundoCalibrar() {
+  if (!ed.amb.fundo) { avisar("Escolha a imagem da planta primeiro."); return; }
+  ed.fundoCal = { pts: [] }; levDesPintar(); avisar("Toque o ponto A (uma medida conhecida da planta do cliente, ex.: uma parede com cota).");
+}
+function levFundoToque(w) {
+  if (!ed.fundoCal) { if (!ed.amb.fundo) levFundoEscolher(); return; }
+  ed.fundoCal.pts.push([w[0], w[1]]); levDesPintar();
+  if (ed.fundoCal.pts.length === 1) { avisar("Agora o ponto B."); return; }
+  const [A, B] = ed.fundoCal.pts, dw = Math.hypot(B[0] - A[0], B[1] - A[1]);
+  if (dw < 1) { ed.fundoCal = null; levDesPintar(); avisar("Os dois pontos ficaram no mesmo lugar."); return; }
+  levForm("Calibrar a planta de fundo", [{ k: "d", rot: "Distância real entre A e B (cm)", v: "", num: true }], "Calibrar", (r) => {
+    const D = r.d; ed.fundoCal = null; if (!(D > 0)) { levDesPintar(); return; }
+    const antes = levDesSnap(), f = ed.amb.fundo, k = D / dw, th = -Math.atan2(B[1] - A[1], B[0] - A[0]);       // escala em torno de A e giro para a medida ficar na horizontal
+    let cx = A[0] + (f.x - A[0]) * k, cy = A[1] + (f.y - A[1]) * k; const dx = cx - A[0], dy = cy - A[1];
+    cx = A[0] + dx * Math.cos(th) - dy * Math.sin(th); cy = A[1] + dx * Math.sin(th) + dy * Math.cos(th);
+    Object.assign(f, { esc: f.esc * k, x: Math.round(cx), y: Math.round(cy), rot: (f.rot || 0) + th });
+    levDesMudou(antes); avisar("Planta calibrada. Na ferramenta Fundo, arraste para encaixar o desenho por cima.");
+  });
+}
+function levFundoDown(w) {                                               // arrastar o fundo (ferramenta Fundo, sem calibração em andamento)
+  const f = ed.amb.fundo; if (!f || ed.fundoCal) return false;
+  ed.arrasto = { tipo: "fundomover", dx: f.x - w[0], dy: f.y - w[1], antes: levDesSnap(), mexeu: false }; return true;
+}
+function levFundoMover(g, w) { const f = ed.amb.fundo; if (!f) return; f.x = Math.round(w[0] + g.dx); f.y = Math.round(w[1] + g.dy); levDesPintar(); }
+function levFundoAcao(acao) {
+  const a = ed.amb;
+  if (acao === "fundoescolher") levFundoEscolher();
+  else if (acao === "fundocal") levFundoCalibrar();
+  else if (!a.fundo) avisar("Escolha a imagem da planta primeiro.");
+  else if (acao === "fundovis") { const antes = levDesSnap(); a.fundo.visivel = a.fundo.visivel === false; levDesMudou(antes); }
+  else if (acao === "fundogiro") levForm("Girar a planta de fundo", [{ k: "g", rot: "Giro adicional (graus, sentido horário)", v: 0, num: true }], "Girar", (r) => { const antes = levDesSnap(); a.fundo.rot = (a.fundo.rot || 0) + (r.g || 0) * Math.PI / 180; levDesMudou(antes); });
+  else if (acao === "fundoremover") { if (!confirm("Tirar a planta de fundo deste desenho?")) return; const antes = levDesSnap(); delete a.fundo; ed.fundoImg = null; ed.fundoCal = null; levFotoApagarLocalFundo(); levDesMudou(antes); }
+}
+function levFundoRemoverChave() { return levFundoChave(); }
+async function levFotoApagarLocalFundo() { try { const db = await levFotosDb(); db.transaction("f", "readwrite").objectStore("f").delete(levFundoRemoverChave()); } catch (e) { /* sem IndexedDB: nada a limpar */ } }
+function levFundoBotoes() {
+  const b = (acao, rot, dica) => `<button class="btn o peq" data-levd="${acao}" title="${dica}">${rot}</button>`;
+  return b("fundoescolher", ed.amb.fundo ? "Trocar imagem" : "Escolher imagem", "Foto ou captura da planta do cliente") + b("fundocal", "Calibrar (2 pontos)", "Marque dois pontos de uma medida conhecida da planta e digite a distância real")
+    + (ed.amb.fundo ? b("fundovis", ed.amb.fundo.visivel === false ? "Mostrar" : "Ocultar", "Liga/desliga a planta de fundo") + b("fundogiro", "Girar", "Gira a planta de fundo") + b("fundoremover", "Remover", "Tira a planta de fundo deste desenho") : "");
+}
