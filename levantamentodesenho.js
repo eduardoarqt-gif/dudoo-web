@@ -214,7 +214,8 @@ function levDesPintar() {
     const mx = it.curto ? m[0] + it.tdx * (it.dist + 52) : m[0] + it.nx * (it.dist + 13), my = it.curto ? m[1] + it.tdy * (it.dist + 52) : m[1] + it.ny * (it.dist + 13);
     const sx = it.curto ? it.nx : it.ux, sy = it.curto ? it.ny : it.uy;
     let cx = mx, cy = my;
-    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { cx = mx + sx * k * (it.w + 4) * (it.curto ? 0.8 : 0.7); cy = my + sy * k * (it.w + 4) * (it.curto ? 0.8 : 0.7); if (!bate(cx, cy, it.w)) break; }
+    for (const k of (it.curto ? [1, -1, 2, -2, 3, -3, 4, -4] : [0, 1, -1, 2, -2, 3, -3, 4, -4])) {      // parede curta: nunca na mesma reta das chamadas das cotas vizinhas -> chamada em diagonal
+      cx = mx + sx * k * (it.w + 4) * (it.curto ? 0.8 : 0.7); cy = my + sy * k * (it.w + 4) * (it.curto ? 0.8 : 0.7); if (!bate(cx, cy, it.w)) break; }
     it.tx = cx; it.ty = cy; caixas.push([cx - it.w / 2, cy - 11, it.w, 22]);
   });
   itens.forEach((it) => {
@@ -223,7 +224,7 @@ function levDesPintar() {
     if (it.curto) {
       // Parede curta (04/12/2026, Eduardo): sem cota própria; um PONTO em cima da linha da parede e uma chamada vermelho-claro puxando o número para FORA do desenho (acima das outras cotas).
       const m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
-      ctx.strokeStyle = "#E8908A"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(it.tx - it.tdx * 10, it.ty - it.tdy * 10); ctx.stroke();
+      ctx.strokeStyle = "#E8908A"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(it.tx - Math.sign(it.tx - m[0] || 1) * (it.w / 2 + 3), it.ty); ctx.stroke();
       ctx.fillStyle = "#E2572B"; ctx.beginPath(); ctx.arc(m[0], m[1], 3.2, 0, 7); ctx.fill();
     } else {
       ctx.strokeStyle = "#E8908A"; ctx.lineWidth = 1; [[A, ca], [B, cb]].forEach(([o, c]) => { ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(c[0] + nx * 5, c[1] + ny * 5); ctx.stroke(); });      // linhas de chamada, saindo exatamente do canto
