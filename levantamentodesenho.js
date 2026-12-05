@@ -418,7 +418,7 @@ function levDesArrastarItem(g, w) {
     else if (ini < 3) ini = 0; else if (fimMax - ini < 3) ini = fimMax;                       // encaixe leve nos cantos da parede (distância 0 é válida)
     v.parede = pj.i; v.distancia = ini; v.ref = "inicio"; v.centralizado = false;
     if (g.novo && !a.fechado) v.abertura = (w[0] - pj.s[0][0]) * -(pj.s[1][1] - pj.s[0][1]) + (w[1] - pj.s[0][1]) * (pj.s[1][0] - pj.s[0][0]) > 0 ? "dentro" : "fora";      // contorno aberto: lado do toque na parede onde ele está
-    { const mk = levVaoMarco(v); ed.cotasArr = levDesCotaPontas(pj.i, ini + mk, ini + v.largura - mk, pj.c); }
+    ed.cotasArr = levDesCotaPontas(pj.i, ini, ini + v.largura, pj.c);
   } else if (g.tipo === "pino") {
     const q = a.pinos.find((x) => x.id === g.id); if (!q) return;
     if (q.parede != null) { const pj = levDesProjetar(w); if (!pj) return; q.parede = pj.i; q.x = Math.round(pj.t * pj.c); ed.cotasArr = levDesCotaPontas(pj.i, q.x, q.x, pj.c); }
@@ -515,7 +515,7 @@ function levDesPintarVaosSug(ctx, lista, esp) {
     const v = q.v, sug = !v.confirmado, m = levVaoMarco(v), fo = levVaoFolha(v), sinal = v.abertura === "fora" ? -1 : 1;
     const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 46 : 0), ox = nx * ext * off, oy = ny * ext * off;
     const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, dx = (q.x1 - q.x0) / dl, dy = (q.y1 - q.y0) / dl, O = [q.x0 - dx * q.ini * ed.esc, q.y0 - dy * q.ini * ed.esc];
-    const ts = [0, q.ini + m, q.fim - m, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#F0A58C" : "#E2572B";
+    const ts = [0, q.ini, q.fim, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#F0A58C" : "#E2572B";
     const textos = [levFmt(Math.round(ts[1] - ts[0])), levFmt(fo.l), levFmt(Math.round(ts[3] - ts[2]))];
     ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor;
     const [a0, a1] = [pt(ts[0]), pt(ts[3])]; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke();

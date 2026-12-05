@@ -10,7 +10,7 @@ const LEV_VAOS = { porta: "Porta", janela: "Janela", porta_janela: "Porta-janela
 const LEV_PAR = "W";
 const LEV_PORTA_PADRAO = { folha_esp: 3.5, marco: 3, guarnicao: 7, guarnicao_esp: 1.5, folga: 1, folga_alt: 2 };          // Porta (04/12/2026, Eduardo): o que se mede e se digita é a LARGURA DA FOLHA (a "porta 80"); o Dudoo ajusta o resto. `largura`/`altura` guardadas continuam sendo o VÃO NA PAREDE (o que o servidor e o DXF usam):
 //   vão = folha + folga (1 cm por lado, 2 em cima/baixo) + batente (3 cm por lado, 3 em cima). Ex.: folha 80 x 210 -> luz entre batentes 82 x 212 -> vão 88 x 215.
-// A distância do canto é medida POR DENTRO, do canto da parede até a face do batente (`levVaoMarco` a mais que a borda do vão).
+// A distância do canto (05/12/2026, Eduardo) vai do canto da parede até a BORDA DO VÃO, onde começa a guarnição: porta encostada = a largura da guarnição (7).
 const levVaoMarco = (v) => (v.tipo === "porta" || v.tipo === "porta_janela" ? (v.marco ?? LEV_PORTA_PADRAO.marco) : 0);
 const levVaoFolga = (v) => (levVaoMarco(v) > 0 ? [LEV_PORTA_PADRAO.folga, LEV_PORTA_PADRAO.folga_alt] : [0, 0]);
 const levVaoLuz = (v) => ({ l: Math.round((v.largura - 2 * levVaoMarco(v)) * 10) / 10, h: Math.round((v.altura - levVaoMarco(v)) * 10) / 10 });

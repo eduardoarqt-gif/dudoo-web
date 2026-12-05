@@ -203,7 +203,7 @@ function levVaoEditar(a, id) {
   levForm(`Abertura · ${LEV_VAOS[v.tipo]} · parede ${LEV_PAR}${v.parede + 1}`, [
     ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js), no alto da ficha
     { k: "l", rot: porta ? "Largura da folha (cm) · o Dudoo ajusta batente e vão" : "Largura (cm)", v: porta ? levVaoFolha(v).l : v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: porta ? "Altura da folha (cm)" : "Altura (cm)", v: porta ? levVaoFolha(v).h : v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
-    { k: "d", rot: porta ? "Distância do canto até o batente (cm), por dentro" : "Distância do canto até a abertura (cm)", v: v.distancia != null ? v.distancia + levVaoMarco(v) : v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
+    { k: "d", rot: porta ? "Distância do canto até a porta (cm), até a borda do vão (onde começa a guarnição)" : "Distância do canto até a abertura (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
     ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] },
       { k: "fe", rot: "Espessura da folha (cm)", v: v.folha_esp ?? LEV_PORTA_PADRAO.folha_esp, num: true }, { k: "mc", rot: "Batente: espessura dentro do vão (cm)", v: v.marco ?? LEV_PORTA_PADRAO.marco, num: true }, { k: "gu", rot: "Guarnição: largura sobre a parede (cm)", v: v.guarnicao ?? LEV_PORTA_PADRAO.guarnicao, num: true }] : []),
@@ -215,7 +215,7 @@ function levVaoEditar(a, id) {
     const campoD = document.getElementById("lf-d"), campoP = document.getElementById("lf-p"), dist = campoD ? levNumZ(campoD.value) : r.d, peit = campoP ? levNumZ(campoP.value) : r.p;
     const mcNovo = porta ? (r.mc > 0 ? r.mc : LEV_PORTA_PADRAO.marco) : 0; if (porta) v.marco = mcNovo;      // porta: o digitado é a folha; o vão na parede sai dela
     const vd = r.l || r.h ? levVaoDeFolha(Object.assign({}, v, { tipo: v.tipo }), r.l || levVaoFolha(v).l, r.h || levVaoFolha(v).h) : null;
-    Object.assign(v, { largura: vd && r.l ? vd.largura : v.largura, altura: vd && r.h ? vd.altura : v.altura, peitoril: peit ?? v.peitoril, distancia: dist != null ? Math.max(0, dist - mcNovo) : dist, ref: r.ref, confirmado: true, obs: r.ob });
+    Object.assign(v, { largura: vd && r.l ? vd.largura : v.largura, altura: vd && r.h ? vd.altura : v.altura, peitoril: peit ?? v.peitoril, distancia: dist != null ? Math.max(0, dist) : dist, ref: r.ref, confirmado: true, obs: r.ob });
     if (porta) { v.dobradica = r.dob; v.abertura = r.ab; [["folha_esp", r.fe], ["marco", r.mc], ["guarnicao", r.gu]].forEach(([k, x]) => { if (x > 0) v[k] = x; else delete v[k]; }); }
     if (janela || porta) { v.folhas = r.fo; v.n_folhas = Math.max(1, Math.min(6, Math.round(r.nf || 1))); }
     v.centralizado = /^s/i.test(r.cen || "");
