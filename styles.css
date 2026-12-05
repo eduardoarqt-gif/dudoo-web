@@ -289,3 +289,5 @@ body.qd-aberto #abas{display:none}
 .saud-texto{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:4px}
 
 .lev-sem-desenho{opacity:.55}
+.levd-esp{display:inline-flex;align-items:center;gap:4px}
+.levd-esp span{font-weight:600}
