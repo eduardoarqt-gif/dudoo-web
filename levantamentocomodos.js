@@ -76,17 +76,174 @@ function levComodosPintar(ctx) {
   });
   ctx.restore();
 }
-function levComodoToque(w) {                                              // ferramenta Cômodo: toque dentro de um cômodo dá nome / edita
+function levComPavimento() { const id = ed.orig && ed.orig.id; return (lev.doc.pavimentos || []).find((p) => p.ambientes.some((x) => x.id === id)) || null; }
+function levComodoToque(w) {                                              // ferramenta Cômodo: toque dentro de um cômodo = escolher o ambiente do projeto (ou nome novo)
   const a = ed.amb;
   if (!a.fechado) { avisar("Feche o contorno antes: os cômodos nascem das divisórias dentro dele."); return; }
   const f = levComodosFaces().find((p) => levComDentro(p, w));
   if (!f) { avisar("Toque dentro de um cômodo."); return; }
-  const ex = levComodoDe(f, a), m2 = levComM2(f);
-  levForm("Cômodo", [{ k: "n", rot: `Nome (ex.: Lavabo, Quarto, Banho) · área ${m2} m²`, v: ex ? ex.nome || "" : "" }, ...(ex ? [{ html: levBotaoExcluir("Tirar o nome deste cômodo") }] : [])], "Salvar", (r) => {
-    const antes = levDesSnap(), nome = (r.n || "").trim(); a.comodos = a.comodos || [];
-    if (ex) { if (nome) ex.nome = nome; else a.comodos = a.comodos.filter((q) => q.id !== ex.id); }
-    else if (nome) a.comodos.push({ id: "c" + levId(), x: Math.round(w[0]), y: Math.round(w[1]), nome });
+  const ex = levComodoDe(f, a), m2 = levComM2(f), pav = levComPavimento();
+  const outros = pav ? pav.ambientes.filter((x) => x.id !== ed.orig.id && !x.conjunto) : [];
+  const usados = new Set((a.comodos || []).filter((c) => c.amb && (!ex || c.id !== ex.id)).map((c) => c.amb));
+  const op = [["", "Nome novo (digitar abaixo)"], ...outros.filter((x) => !usados.has(x.id)).map((x) => [x.id, x.nome + (levSemDesenho(x) ? " · sem desenho ainda" : " · já desenhado")])];
+  levForm("Cômodo", [
+    { k: "amb", rot: `Ambiente do projeto · área ${m2} m²`, v: ex && ex.amb ? ex.amb : "", op },
+    { k: "n", rot: "Ou nome novo (ex.: Lavabo, Quarto, Banho)", v: ex && !ex.amb ? ex.nome || "" : "" },
+    ...(ex ? [{ html: levBotaoExcluir("Tirar o nome deste cômodo") }] : []),
+  ], "Salvar", (r) => {
+    const antes = levDesSnap(), alvo = outros.find((x) => x.id === r.amb), nome = alvo ? alvo.nome : (r.n || "").trim(); a.comodos = a.comodos || [];
+    if (!nome) { if (ex) a.comodos = a.comodos.filter((q) => q.id !== ex.id); }
+    else if (ex) { ex.nome = nome; if (alvo) ex.amb = alvo.id; else delete ex.amb; }
+    else a.comodos.push({ id: "c" + levId(), x: Math.round(w[0]), y: Math.round(w[1]), nome, ...(alvo ? { amb: alvo.id } : {}) });
     levDesMudou(antes);
   });
   if (ex) levLigarExcluir("Tirar o nome deste cômodo?", () => levExcluirItem(ed.amb, "comodos", ex.id));
+}
+
+// ------------------------------------------------------------------ SEPARAR OS CÔMODOS EM AMBIENTES (05/12/2026)
+// Cada cômodo vira um ambiente do pavimento (o escolhido na lista, que estava "sem desenho ainda", ou um novo): contorno = o polígono do cômodo, medidas das paredes tiradas da geometria, no lugar certo da planta do pavimento
+// (pos = pos do conjunto + canto inicial do cômodo), com as portas e janelas que estão nas paredes dele (inclusive as das divisórias, que valem para os DOIS lados). O desenho conjunto fica guardado, escondido
+// (`conjunto: true`): sem paredes em dobro no pavimento, no DXF e nas pendências. "Voltar ao conjunto" desfaz.
+function levComLimpar(poly) {                                             // tira vértices colineares (a divisória encostando numa parede deixa um vértice no meio da reta)
+  const r = poly.map((p) => [p[0], p[1]]); let mudou = true;
+  while (mudou && r.length > 3) {
+    mudou = false;
+    for (let i = 0; i < r.length; i++) {
+      const p = r[(i + r.length - 1) % r.length], q = r[i], n = r[(i + 1) % r.length], cr = (q[0] - p[0]) * (n[1] - q[1]) - (q[1] - p[1]) * (n[0] - q[0]), d = Math.hypot(n[0] - p[0], n[1] - p[1]) || 1;
+      if (Math.abs(cr) / d < 0.6) { r.splice(i, 1); mudou = true; break; }
+    }
+  }
+  return r;
+}
+function levComFontes() {                                                 // paredes do contorno e divisórias, com as portas/janelas de cada uma
+  const a = ed.amb, fontes = [];
+  for (let i = 0; i < a.cantos.length; i++) { const s = levDesParedeSeg(i); if (s) fontes.push({ s, vaos: a.vaos.filter((v) => v.parede === i), contorno: true }); }
+  (a.divisorias || []).forEach((d) => { const s = levDivSeg(d); if (s) fontes.push({ s, vaos: d.vaos || [], contorno: false }); });
+  return fontes;
+}
+function levComVaosDaAresta(face, j, fontes) {                            // portas/janelas das paredes de origem que caem na aresta j do polígono, já na referência da nova parede
+  const p = face[j], q = face[(j + 1) % face.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]), saida = [];
+  if (len < 1) return saida;
+  const ex = (q[0] - p[0]) / len, ey = (q[1] - p[1]) / len;
+  fontes.forEach((f) => {
+    const Ls = Math.hypot(f.s[1][0] - f.s[0][0], f.s[1][1] - f.s[0][1]); if (Ls < 1) return;
+    const ux = (f.s[1][0] - f.s[0][0]) / Ls, uy = (f.s[1][1] - f.s[0][1]) / Ls, dist = (pt) => Math.abs((pt[0] - f.s[0][0]) * -uy + (pt[1] - f.s[0][1]) * ux);
+    if (dist(p) > 2 || dist(q) > 2) return;
+    const tp = (p[0] - f.s[0][0]) * ux + (p[1] - f.s[0][1]) * uy, tq = (q[0] - f.s[0][0]) * ux + (q[1] - f.s[0][1]) * uy, igual = tq > tp, t0 = Math.min(tp, tq), t1 = Math.max(tp, tq);
+    if (t0 < -2 || t1 > Ls + 2) return;
+    f.vaos.forEach((v) => {
+      const [ini, fim] = levIntervalo(v, Ls); if (fim <= t0 + 0.5 || ini >= t1 - 0.5) return;
+      if (ini < t0 - 1 || fim > t1 + 1) return;
+      const lado = v.abertura === "fora" ? 1 : -1, sv = [-uy * lado, ux * lado], mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const paraDentro = f.contorno ? v.abertura === "dentro" : levComDentro(face, [mid[0] + sv[0] * 5, mid[1] + sv[1] * 5]);
+      const novo = levClone(v); novo.id = "v" + levId(); novo.parede = j; novo.centralizado = false; novo.ref = "inicio";
+      novo.distancia = Math.round((igual ? ini - t0 : t1 - fim) * 10) / 10; novo.dobradica = igual ? v.dobradica : (v.dobradica === "inicio" ? "fim" : "inicio"); novo.abertura = paraDentro ? "dentro" : "fora";
+      saida.push(novo);
+    });
+  });
+  void ex; void ey;
+  return saida;
+}
+function levComodosSeparar() {
+  const a = ed.amb, pav = levComPavimento();
+  if (!a.fechado) { avisar("Feche o contorno e trace as divisórias antes."); return; }
+  if (a.conjunto) { avisar("Este desenho já foi separado em ambientes."); return; }
+  if (a.pos && a.pos.giro) { avisar("Gire o ambiente para 0° na planta do pavimento antes de separar (o giro mudaria a posição dos cômodos)."); return; }
+  const faces = levComodosFaces(); if (faces.length < 2) { avisar("Trace ao menos uma divisória de parede a parede: com um cômodo só não há o que separar."); return; }
+  if (!pav) { avisar("Não achei o pavimento deste ambiente."); return; }
+  const fontes = levComFontes(), alvos = [], substituir = [];
+  faces.forEach((f, k) => {
+    const c = levComodoDe(f, a), nome = (c && c.nome) || `${a.nome} ${k + 1}`;
+    let alvo = c && c.amb ? pav.ambientes.find((x) => x.id === c.amb && x.id !== ed.orig.id) : null;
+    if (!alvo && c) alvo = pav.ambientes.find((x) => x.id !== ed.orig.id && !x.conjunto && levSemDesenho(x) && (x.nome || "").trim().toLowerCase() === nome.toLowerCase()) || null;
+    if (alvo && !levSemDesenho(alvo)) substituir.push(alvo.nome);
+    alvos.push({ f: levComLimpar(f), nome, alvo, c });
+  });
+  const nNovos = alvos.filter((x) => !x.alvo).length;
+  if (!confirm(`Separar em ${faces.length} ambientes?\n\n${nNovos ? nNovos + " novo(s) ambiente(s) serão criados no pavimento. " : ""}Os ambientes já escolhidos na lista recebem o desenho do cômodo.${substituir.length ? "\n\nVão SUBSTITUIR o desenho atual de: " + substituir.join(", ") + "." : ""}\n\nO desenho conjunto fica guardado, escondido (dá para voltar a ele).`)) return;
+  const esp = levEsp(a), base = a.pos || { x: 0, y: 0 };
+  alvos.forEach((t) => {
+    const p0 = t.f[0], filho = t.alvo || (() => { const n = levNovoAmb(t.nome); pav.ambientes.push(n); return n; })();
+    const n = t.f.length;
+    Object.assign(filho, { cantos: t.f.map((p) => [Math.round((p[0] - p0[0]) * 10) / 10, Math.round((p[1] - p0[1]) * 10) / 10]), paredes: t.f.map((p, i) => Object.assign(levNovaParede(), { medida: Math.round(Math.hypot(t.f[(i + 1) % n][0] - p[0], t.f[(i + 1) % n][1] - p[1])) })),
+      vaos: t.f.flatMap((_p, j) => levComVaosDaAresta(t.f, j, fontes)), divisorias: [], finalizado: true, modo: "desenho", pos: { x: Math.round((base.x + p0[0]) * 10) / 10, y: Math.round((base.y + p0[1]) * 10) / 10, giro: 0 }, origem_comodo: ed.orig.id });
+    if (a.pe_direito && !filho.pe_direito) filho.pe_direito = a.pe_direito;
+    if (a.espessura_parede && !filho.espessura_parede) filho.espessura_parede = a.espessura_parede;
+    delete filho.fechado; levRascApagar(filho.id);
+    if (t.c) t.c.amb = filho.id;
+  });
+  a.conjunto = true; ed.orig.conjunto = true; void esp;
+  levDesGuardar(); levMarcarSujo(); levDesFerramentas(); levDesPintar();
+  avisar(`${faces.length} ambientes criados no pavimento. O desenho conjunto ficou escondido (use "Voltar ao conjunto" se precisar).`);
+}
+function levComodosVoltar() {
+  const a = ed.amb, pav = levComPavimento(); if (!a.conjunto || !pav) return;
+  if (!confirm("Voltar ao desenho conjunto?\n\nOs ambientes criados a partir dele voltam a ficar sem desenho (os que o Dudoo criou novos são apagados). Medidas que você mexeu neles se perdem.")) return;
+  pav.ambientes = pav.ambientes.filter((x) => { if (x.origem_comodo !== ed.orig.id) return true; const veioDaLista = (a.comodos || []).some((c) => c.amb === x.id); if (veioDaLista) { Object.assign(x, { cantos: [], paredes: [], vaos: [], finalizado: false, pos: { x: 0, y: 0, giro: 0 } }); delete x.origem_comodo; return true; } levRascApagar(x.id); return false; });
+  delete a.conjunto; delete ed.orig.conjunto; (a.comodos || []).forEach((c) => { delete c.amb; });
+  levDesGuardar(); levMarcarSujo(); levDesFerramentas(); levDesPintar();
+  avisar("Voltou ao desenho conjunto.");
+}
+
+// ------------------------------------------------------------------ PORTAS E JANELAS NAS DIVISÓRIAS (05/12/2026)
+// Guardadas NA divisória: d.vaos = [{ id, tipo, largura, altura, peitoril, distancia (cm da ponta A), dobradica, abertura, confirmado... }]; a "parede" do vão é a própria divisória.
+// Ferramenta Aberturas: tocar numa divisória (mais perto dela que de uma parede do contorno) cria; tocar no vão existente (Aberturas ou Mover) edita. Abrir "fora" = para o lado esquerdo de A -> B.
+function levDivVaoLimites(d, v) { const s = levDivSeg(d); if (!s) return null; const c = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]), [ini, fim] = levIntervalo(v, c); return { s, c, ini, fim, ux: (s[1][0] - s[0][0]) / (c || 1), uy: (s[1][1] - s[0][1]) / (c || 1) }; }
+function levDivVaoEm(w, raio) {                                          // { d, v } do vão de divisória sob o ponto w
+  for (const d of (ed.amb.divisorias || [])) for (const v of (d.vaos || [])) {
+    const L = levDivVaoLimites(d, v); if (!L) continue;
+    const p0 = [L.s[0][0] + L.ux * L.ini, L.s[0][1] + L.uy * L.ini], p1 = [L.s[0][0] + L.ux * L.fim, L.s[0][1] + L.uy * L.fim];
+    if (levDesDistSeg(w, p0, p1) < raio) return { d, v };
+  }
+  return null;
+}
+function levDivVaoToque(w, raio, distParede) {                           // true se o toque foi tratado (criou ou editou um vão de divisória)
+  const ex = levDivVaoEm(w, raio); if (ex) { levDivVaoEditar(ex.d, ex.v.id); return true; }
+  let melhor = null, d0 = distParede == null ? raio : Math.min(raio, distParede - 0.01);
+  (ed.amb.divisorias || []).forEach((d) => { const s = levDivSeg(d); if (!s) return; const dist = levDesDistSeg(w, s[0], s[1]); if (dist < d0) { d0 = dist; melhor = d; } });
+  if (!melhor) return false;
+  const s = levDivSeg(melhor), c = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) || 1, t = Math.max(0, Math.min(1, ((w[0] - s[0][0]) * (s[1][0] - s[0][0]) + (w[1] - s[0][1]) * (s[1][1] - s[0][1])) / (c * c)));
+  levDivVaoEditar(melhor, null, Math.round(t * c));
+  return true;
+}
+function levDivVaoEditar(d, id, ondeCm) {
+  const a = ed.amb; let v = (d.vaos || []).find((q) => q.id === id); const novo = !v;
+  const tipo0 = novo ? (ed.vaoTipo || "porta") : v.tipo, pad = LEV_PADROES[tipo0] || [80, 210, 0], c = (levDivVaoLimites(d, { largura: 0, distancia: 0, ref: "inicio", centralizado: false }) || { c: 0 }).c;
+  if (novo) v = { id: "v" + levId(), tipo: tipo0, parede: 0, largura: pad[0], altura: pad[1], peitoril: pad[2], confirmado: true, distancia: Math.max(0, Math.min(Math.max(0, c - pad[0]), (ondeCm || 0) - pad[0] / 2)), centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "fora", folhas: tipo0 === "janela" ? "correr" : tipo0 === "vao_livre" ? "fixa" : "abrir", n_folhas: tipo0 === "janela" ? 2 : 1, obs: "" };
+  const num = (k, rot, val) => ({ k, rot, v: val, num: true });
+  const campos = [
+    { k: "t", rot: "Tipo", v: v.tipo, op: Object.entries(LEV_VAOS) },
+    num("l", "Largura (cm)", v.largura), num("h", "Altura (cm)", v.altura), num("p", "Peitoril (cm, só janela)", v.peitoril || 0),
+    num("d", `Distância da ponta A da divisória (cm) · divisória com ${levFmt(Math.round(c))} cm`, v.distancia == null ? 0 : v.distancia),
+    { k: "ab", rot: "Abre para (olhando de A para B)", v: v.abertura, op: [["fora", "Lado esquerdo"], ["dentro", "Lado direito"]] },
+    { k: "db", rot: "Dobradiça", v: v.dobradica, op: [["inicio", "Perto de A"], ["fim", "Perto de B"]] },
+    ...(novo ? [] : [{ html: levBotaoExcluir("Excluir esta abertura") }]),
+  ];
+  levForm(`${novo ? "Nova abertura" : "Abertura"} na divisória`, campos, "Salvar", (r) => {
+    const antes = levDesSnap();
+    Object.assign(v, { tipo: r.t, largura: r.l || v.largura, altura: r.h || v.altura, peitoril: r.t === "janela" || r.t === "porta_janela" ? (r.p || 0) : 0, distancia: r.d || 0, abertura: r.ab, dobradica: r.db, confirmado: true, centralizado: false, ref: "inicio" });
+    d.vaos = d.vaos || []; if (novo) d.vaos.push(v);
+    levDesMudou(antes);
+  });
+  if (!novo) levLigarExcluir("Excluir esta abertura da divisória?", () => { const antes = levDesSnap(); d.vaos = d.vaos.filter((q) => q.id !== id); levDesMudou(antes); });
+  void a;
+}
+function levDivVaosPintar(ctx) {
+  const a = ed.amb, esp = (levEsp(a) || 15) * ed.esc;
+  (a.divisorias || []).forEach((d) => (d.vaos || []).forEach((v) => {
+    const L = levDivVaoLimites(d, v); if (!L) return;
+    const [x0, y0] = levDesTela(L.s[0][0] + L.ux * L.ini, L.s[0][1] + L.uy * L.ini), [x1, y1] = levDesTela(L.s[0][0] + L.ux * L.fim, L.s[0][1] + L.uy * L.fim);
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / l, uy = (y1 - y0) / l, nx = -uy, ny = ux, ang = Math.atan2(y1 - y0, x1 - x0), lado = v.abertura === "fora" ? 1 : -1;
+    ctx.save(); ctx.lineCap = "butt";
+    ctx.lineWidth = Math.max(3, (d.espessura || levEsp(a)) * ed.esc) + 1; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();      // corta a divisória
+    ctx.strokeStyle = v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.lineWidth = 2;
+    if (v.tipo === "janela" || v.tipo === "porta_janela") [-1, 0, 1].forEach((k) => { ctx.beginPath(); ctx.moveTo(x0 + nx * esp * 0.4 * k, y0 + ny * esp * 0.4 * k); ctx.lineTo(x1 + nx * esp * 0.4 * k, y1 + ny * esp * 0.4 * k); ctx.stroke(); });
+    if (v.tipo === "porta" || v.tipo === "porta_janela") {
+      const ini0 = v.dobradica === "inicio", hx = ini0 ? x0 : x1, hy = ini0 ? y0 : y1, base = ini0 ? ang : ang + Math.PI, leaf = ang + lado * Math.PI / 2;
+      ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.arc(hx, hy, l, base, leaf, (leaf - base + 4 * Math.PI) % (2 * Math.PI) > Math.PI); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(leaf) * l, hy + Math.sin(leaf) * l); ctx.stroke();
+    }
+    if (v.tipo === "vao_livre") { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+    ctx.restore();
+  }));
 }

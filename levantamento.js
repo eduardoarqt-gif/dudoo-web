@@ -134,6 +134,7 @@ function levDesenhoDoAmbiente(a) {
   return { fonte, cantos, fechado, geo, pontos: fechado && geo ? geo.pontos : cantos.map((p) => [p[0], p[1]]), origem };
 }
 function levPendentes(amb) {
+  if (amb.conjunto) return [];                                           // desenho conjunto já separado em ambientes: não conta
   const f = [];
   if (amb.modo === "foto") {
     (amb.foto.cotas || []).forEach((c) => { if (!c.medida) f.push({ id: "foto:" + c.id, rotulo: c.rotulo }); });
@@ -425,7 +426,7 @@ function levPavDesenhar() {
   const cv = levPav.cv; if (!cv) return;
   const ctx = cv.getContext("2d"), s = levPav.escala, esp = lev.doc.espessura_parede;
   ctx.clearRect(0, 0, cv.width, cv.height);
-  [...levPav.pav.ambientes].sort((x, y) => (x.id === levPav.sel) - (y.id === levPav.sel)).forEach((a) => {          // o selecionado vai para a frente
+  [...levPav.pav.ambientes].filter((x) => !x.conjunto).sort((x, y) => (x.id === levPav.sel) - (y.id === levPav.sel)).forEach((a) => {          // o selecionado vai para a frente
     const m = levMundo(a); if (m.length < 2) return;
     if (levSemDesenho(a)) {
       const X = (p) => p[0] * s + levPav.ox, Y = (p) => p[1] * s + levPav.oy;

@@ -68,6 +68,7 @@ function levDesFerramentas() {
     + (ed.tool === "zona" && ed.zonaPts.length >= 3 ? '<button class="btn peq" data-levd="zonafecha">Fechar zona</button>' : "")
     + (ed.tool === "canto" && !ed.croqui && !ed.amb.fechado && ed.amb.cantos.length >= 3 ? '<button class="btn o peq" data-levd="fechar">Fechar contorno</button>' : "")
     + (ed.tool === "canto" && !ed.croqui && levDesNosColineares().length ? `<button class="btn o peq" data-levd="limparnos">Limpar nós (${levDesNosColineares().length})</button>` : "")
+    + (ed.tool === "comodo" ? (ed.amb.conjunto ? '<button class="btn o peq" data-levd="comodovolta" title="Desfaz a separação e mostra o desenho conjunto de novo">Voltar ao conjunto</button>' : (ed.amb.fechado && (ed.amb.divisorias || []).length ? `<button class="btn peq" data-levd="comodosep" title="Cada cômodo vira um ambiente do pavimento, com suas paredes, portas e janelas">Separar em ambientes (${levComodosFaces().length})</button>` : "")) : "")
     + (ed.tool === "proj" ? `<button class="btn ${ed.projModo === "unica" ? "" : "o"} peq" data-levd="projmodo" data-m="unica" title="Cada arrasto faz uma linha só">Linha única</button><button class="btn ${ed.projModo === "continua" ? "" : "o"} peq" data-levd="projmodo" data-m="continua" title="Desenhe em sequência: cada linha continua da ponta da anterior (quadrado, L...); toque na ponta e arraste para a próxima">Contínua</button>` + (ed.projCadeia ? '<button class="btn o peq" data-levd="projfim">Concluir</button>' : "") : "")
     + (ed.sel.startsWith("e:") ? '<button class="btn o peq" data-levd="girar">Girar escada</button>' : "");
   f.innerHTML = `<div class="levd-ferr-l">${b("canto", "Cantos")}${b("mover", "Mover")}${b("zona", "Zona PD")}${b("pino", "Detalhe")}<button class="btn ${ed.livre ? "" : "o"} peq" data-levd="livre">${ed.livre ? "Ângulo livre" : "Ortogonal"}</button><span class="levd-icones">${bi("vao", "Aberturas: porta, janela, vão", '<path d="M2 20h4M18 20h4"/><path d="M6 20V6"/><path d="M6 6A14 14 0 0 1 18 20" stroke-dasharray="2.6 2.4"/>')}${bi("apagar", "Apagar: parede, divisória ou risco do desenho livre", '<path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/>')}<button class="btn o peq levd-esp" data-levd="croqui" aria-label="Desenho livre" title="Desenho livre"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg></button>${bi("proj", "Projeção", '<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3.2 2.6"/>')}${bi("comodo", "Cômodo: dar nome e ver a área de cada divisão do ambiente", '<rect x="3.5" y="4" width="17" height="16" rx="1"/><path d="M12 4v7M3.5 11h17M15 11v9"/>')}${bi("nivel", "Nível", '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17"/><path d="M12 12V3.5A8.5 8.5 0 0 0 3.5 12z" fill="currentColor"/><path d="M12 12v8.5a8.5 8.5 0 0 0 8.5-8.5z" fill="currentColor"/>')}<button class="btn o peq levd-esp" data-levd="painel" aria-label="Cotas: lista do que falta medir" title="Cotas: lista do que falta medir"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6v12M20.5 6v12M3.5 12h17"/><path d="M6.5 9.2L3.5 12l3 2.8M17.5 9.2l3 2.8-3 2.8"/></svg><span>${levPendentes(ed.amb).length || "✓"}</span></button><button class="btn o peq levd-esp" data-levd="angulos" aria-label="Paredes em ângulo e diagonais" title="Paredes em ângulo e diagonais"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5L3.5 21H21"/><path d="M6 12.35A9 9 0 0 1 12.5 21" stroke-dasharray="3 2.6"/><circle cx="18" cy="12.5" r="2.2"/></svg></button><button class="btn o peq levd-esp" data-levd="espessura" aria-label="Espessura da parede" title="Espessura da parede"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 4v7M19 4v7M5 7.5h14" fill="none" stroke="#E8751A" stroke-width="1.7" stroke-linecap="round"/><path d="M5 13h14v7H5z" fill="#222" stroke="#222" stroke-width="1.7" stroke-linejoin="round"/></svg><span>${levFmt(levEsp(ed.amb))}${ed.amb.espessura_parede ? "*" : ""}</span></button></span></div>${sub ? `<div class="levd-ferr-l levd-sub">${sub}</div>` : ""}${levDesAjudaHtml()}`;
@@ -243,6 +244,7 @@ function levDesPintar() {
   levDesPintarVaosSug(ctx, vaosSug, esp);
   levComodosPintar(ctx);
   levDesPintarDivisorias(ctx);
+  levDivVaosPintar(ctx);
   // cantos
   if (ed.tool === "canto") a.cantos.forEach((c, i) => { const [x, y] = levDesTela(...(pts[i] || c)); ctx.beginPath(); ctx.arc(x, y, i === 0 ? 8 : 6, 0, 7); ctx.fillStyle = i === 0 ? "#B3261E" : "#fff"; ctx.fill(); ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.stroke(); });
   if (ed.tool === "canto" && !a.fechado && n >= 2 && !ed.croqui) { const [px0, py0] = levDesTela(...a.cantos[levDesIdxPonta()]); ctx.beginPath(); ctx.arc(px0, py0, 13, 0, 7); ctx.strokeStyle = "#2F7D3B"; ctx.lineWidth = 3; ctx.stroke(); }      // ponta ativa: de onde sai o próximo traço
@@ -493,6 +495,7 @@ function levDesToque(cx, cy) {
     const n = a.cantos.length; let melhor = -1, d0 = raio;                          // contorno aberto também aceita vão (só as paredes já desenhadas)
     for (let i = 0; i < n; i++) { const s = levDesParedeSeg(i); if (!s) continue; const d = levDesDistSeg(w, s[0], s[1]); if (d < d0) { d0 = d; melhor = i; } }
     const exist = melhor >= 0 ? null : a.vaos.find((v) => false);
+    if (levDivVaoToque(w, raio, melhor >= 0 ? d0 : null)) return;                     // divisória mais perto que a parede do contorno (ou vão de divisória existente)
     if (melhor < 0) return;
     const hit = levDesVaoEm(w, raio);
     if (hit) { levVaoEditar(a, hit.id); return; }
@@ -503,6 +506,7 @@ function levDesToque(cx, cy) {
   if (ed.tool === "zona") { ed.zonaPts.push([Math.round(w[0]), Math.round(w[1])]); levDesFerramentas(); levDesPintar(); return; }
   if (ed.tool === "pino") { levPinoEditar(a, null, { x: Math.round(w[0]), y: Math.round(w[1]), parede: null }); return; }
   if (ed.tool === "mover") {
+    const dv = levDivVaoEm(w, raio); if (dv) { levDivVaoEditar(dv.d, dv.v.id); return; }
     const v = levDesVaoEm(w, raio);
     if (v) { levVaoEditar(a, v.id); return; }
     const esc = a.escadas.find((s) => levDesEscadaPolis(s).some((p) => levDentro(w, p)));
@@ -1117,6 +1121,8 @@ document.addEventListener("click", (e) => {
     case "cantofecha": ed.selCanto = -1; levDesPintar(); levDesPainelCanto(); break;
     case "vaotipo": ed.vaoTipo = b.dataset.t; levDesFerramentas(); break;
     case "padroes": levPadroesEditar(); break;
+    case "comodosep": levComodosSeparar(); break;
+    case "comodovolta": levComodosVoltar(); break;
     case "projmodo": ed.projModo = b.dataset.m; ed.projCadeia = null; levDesFerramentas(); levDesPintar(); break;
     case "projfim": ed.projCadeia = null; ed.selProj = null; levDesFerramentas(); levDesPintar(); break;
     case "livre": ed.livre = !ed.livre; ed.ajuda = "livre"; levDesFerramentas(); break;
