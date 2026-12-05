@@ -299,3 +299,5 @@ body.qd-aberto #abas{display:none}
 .lev-vista-corpo{display:flex;gap:8px;align-items:flex-start}.lev-vista-corpo .lev-quadro{flex:1;min-width:0}
 .lev-vista-vert{flex-direction:column;flex-wrap:nowrap;gap:4px;margin:0;width:58px;max-height:56vh;overflow-y:auto;flex:none}
 .lev-vista-vert .btn.peq{margin:0;width:100%;height:31px;padding:0 2px;font-size:12px;text-align:center;display:flex;align-items:center;justify-content:center;flex:none}
+
+.lev-vista{position:relative}#levv-dd{position:absolute;inset:0;pointer-events:none;--dd-topo:50px}
