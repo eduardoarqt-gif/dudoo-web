@@ -235,7 +235,26 @@ const levChipPav = (p) => (!p.ambientes.length ? "" : `<span class="lev-chip ${l
 
 // ------------------------------------------------------------------ guardar no aparelho e enviar ao Arq
 const levChave = () => "dudoo_lev_" + lev.proj.id;
-function levGravar() { gravar(levChave(), { doc: lev.doc, sujo: !!lev.local.sujo, rasc: lev.local.rasc || {}, cron: lev.local.cron || null }); }
+// Rascunhos que acompanham o aparelho (05/12/2026): cada um leva `_em` (última mudança), `_h` (impressão do conteúdo), `_env`/`_sent` (o que já foi enviado). Sobem junto com o levantamento e voltam nos outros aparelhos; o mais novo vale.
+const levHash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return t.length + ":" + h; };
+function levCarimbarRasc() {
+  Object.values(lev.local.rasc || {}).forEach((r) => { if (!r || typeof r !== "object") return; const { _em, _h, _env, _sent, ...conteudo } = r, h = levHash(JSON.stringify(conteudo)); if (h !== _h) { r._h = h; r._em = levAgora(); } });
+}
+function levRascApagar(id) { if (lev.local.rasc[id] === undefined) return; delete lev.local.rasc[id]; (lev.local.rascApagados = lev.local.rascApagados || []).push(id); }
+function levRascDoServidor(servidor) {
+  const sr = (servidor && servidor.rascunhos) || {}, apagados = lev.local.rascApagados || [];
+  Object.keys(sr).forEach((id) => {
+    const r = sr[id], loc = lev.local.rasc[id]; if (!r || apagados.includes(id)) return;
+    const adotar = () => { lev.local.rasc[id] = Object.assign(levClone(r), { _env: r._em, _sent: levAgora() }); };
+    if (!loc) adotar();
+    else if ((r._em || "") > (loc._em || "")) { if ((loc._em || "") > (loc._env || "") && !confirm("Este ambiente tem um rascunho de desenho mais novo em outro aparelho, mas você também mexeu aqui sem enviar.\n\nOK = usar o do outro aparelho.\nCancelar = manter o daqui.")) return; adotar(); }
+  });
+  Object.keys(lev.local.rasc).forEach((id) => {                                              // finalizado/descartado em outro aparelho: some daqui também (só se este já tinha sido enviado e o computador já processou)
+    const loc = lev.local.rasc[id]; if (sr[id] || !loc || !loc._env || loc._env !== loc._em || !loc._sent || !servidor || !servidor.atualizado_em) return;
+    if (servidor.atualizado_em >= loc._sent) delete lev.local.rasc[id];
+  });
+}
+function levGravar() { levCarimbarRasc(); gravar(levChave(), { doc: lev.doc, sujo: !!lev.local.sujo, rasc: lev.local.rasc || {}, rascApagados: lev.local.rascApagados || [], cron: lev.local.cron || null }); }
 function levMarcarSujo() { lev.local.sujo = true; levGravar(); }
 function levAchar(ambId) { for (const p of lev.doc.pavimentos) { const a = p.ambientes.find((x) => x.id === ambId); if (a) return { pav: p, amb: a }; } return null; }
 
@@ -254,6 +273,8 @@ function levCarregar(proj) {
       if (!pav.ambientes.some((a) => a.nome.toLowerCase() === sa.nome.toLowerCase())) pav.ambientes.push(levClone(sa));
     }));
   }
+  lev.local.rascApagados = (local && local.rascApagados) || [];
+  levRascDoServidor(servidor);
   lev.doc.removidos = lev.doc.removidos || [];
   if (!lev.doc.pavimentos.length && !lev.doc.removidos.length) { /* projeto sem estrutura: a pessoa cria */ }
 }
@@ -262,7 +283,9 @@ function levEnviar(silencioso) {
   lev.doc.atualizado_em = levAgora();
   const horas = levHorasParaEnviar(), corpo = levClone(lev.doc);
   if (horas) corpo.horas = [horas];
-  comando("levantamento_obra", { projeto: lev.proj.codigo, levantamento: corpo }, null);
+  levCarimbarRasc(); const rasc = {}, agora = levAgora(); Object.keys(lev.local.rasc || {}).forEach((id) => { const r = lev.local.rasc[id]; if (r._env !== r._em) rasc[id] = levClone(r); });
+  comando("levantamento_obra", { projeto: lev.proj.codigo, levantamento: corpo, rascunhos: rasc, rascunhos_removidos: lev.local.rascApagados || [] }, null);
+  Object.keys(rasc).forEach((id) => { lev.local.rasc[id]._env = rasc[id]._em; lev.local.rasc[id]._sent = agora; }); lev.local.rascApagados = [];
   if (horas) levCronZerar();
   lev.doc.removidos = []; lev.local.sujo = false; levGravar();
   if (!silencioso) avisar("Levantamento enviado ao Dudoo. Os pavimentos e ambientes novos entram no projeto quando o computador abrir.");
@@ -661,7 +684,7 @@ function levEstrutura(acao, el) {
     case "amb-exclui": {
       const f = levAchar(lev.amb), a = f.amb, tem = levGeo(a).pontos.length || (a.foto.cotas || []).length || (a.piscinas || []).length;
       if (!confirm(tem ? `"${a.nome}" já tem levantamento. Excluir mesmo? Isso apaga o desenho e as medidas (no projeto, se tiver imagens ou itens, o ambiente só é arquivado).` : `Excluir "${a.nome}"?`)) break;
-      lev.doc.removidos.push({ amb_id: a.amb_id || "", nome: a.nome }); f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== a.id); delete lev.local.rasc[a.id];
+      lev.doc.removidos.push({ amb_id: a.amb_id || "", nome: a.nome }); f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== a.id); levRascApagar(a.id);
       lev.tela = "pav"; levMarcarSujo(); levDesenhar(); break;
     }
     case "modo": { const a = levAchar(lev.amb).amb; a.modo = el.dataset.modo; levMarcarSujo(); levDesenhar(); break; }

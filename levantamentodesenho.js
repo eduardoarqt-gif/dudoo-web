@@ -1043,7 +1043,7 @@ function levDesSair(apagarRascunho) {
   if (ed.dd) { ed.dd.desmontarBarra(); ed.dd = null; }
   ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear();
   const el = document.getElementById("levd"); if (el) el.remove();
-  if (apagarRascunho) delete lev.local.rasc[ed.orig.id];
+  if (apagarRascunho) levRascApagar(ed.orig.id);
   levGravar(); ed.amb = null; lev.tela = "amb"; levDesenhar();
 }
 // Barra do desenho (04/12/2026): SALVAR = guarda o rascunho no aparelho e sai (a tela do ambiente mostra "Continuar de onde parou"); FINALIZAR = grava no ambiente do levantamento e encerra (sobe para o Dudoo).
@@ -1061,8 +1061,8 @@ function levDesSalvar() {
   const a = ed.amb;
   if (a.cantos.length < 3) { a.cantos = []; a.paredes = []; a.vaos = []; a.divisorias = []; a.fechado = false; } else a.fechado = true;
   const alvo = ed.orig; delete a.fechado; a.finalizado = a.cantos.length >= 3;      // marcador do Finalizar: o "fechado" da lista só existe depois dele
-  Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));
-  delete lev.local.rasc[alvo.id]; levMarcarSujo(); levDesSair(false);
+  Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));      ['_em', '_h', '_env', '_sent'].forEach((k) => delete alvo[k]);
+  levRascApagar(alvo.id); levMarcarSujo(); levDesSair(false);
   avisar("Desenho finalizado. Ele sobe para o Dudoo quando você sair ou tocar em Enviar.");
 }
 document.addEventListener("click", (e) => {
