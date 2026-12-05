@@ -446,6 +446,12 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
       const [sx, sy] = desl(sg);
       ctx.lineWidth = esp + 1; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(X(p0) + sx, Y(p0) + sy); ctx.lineTo(X(p1) + sx, Y(p1) + sy); ctx.stroke();
       ctx.lineWidth = 2; ctx.strokeStyle = v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.beginPath(); ctx.moveTo(X(p0) + sx, Y(p0) + sy); ctx.lineTo(X(p1) + sx, Y(p1) + sy); ctx.stroke();
+      if (v.tipo === "porta" || v.tipo === "porta_janela") {                                  // porta: folha aberta a 90 graus e o arco de giro (lado e dobradiça da ficha)
+        const nf = levForaNormal(sg, m), lado = v.abertura === "fora" ? 1 : -1, hing = v.dobradica === "fim" ? p1 : p0, livre = v.dobradica === "fim" ? p0 : p1, Lf = Math.hypot(livre[0] - hing[0], livre[1] - hing[1]) * s;
+        const hx = X(hing) + sx, hy = Y(hing) + sy, ex = nf[0] * lado, ey = nf[1] * lado, fx = X(livre) + sx, fy = Y(livre) + sy;
+        ctx.lineWidth = 1.5; ctx.strokeStyle = "#8a5a2b"; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + ex * Lf, hy + ey * Lf); ctx.stroke();
+        ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.beginPath(); const a0 = Math.atan2(fy - hy, fx - hx), a1 = Math.atan2(ey, ex), dif = ((a1 - a0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI; ctx.arc(hx, hy, Lf, a0, a0 + dif, dif < 0); ctx.stroke(); ctx.setLineDash([]);
+      }
     });
     (a.pinos || []).forEach((q) => {
       let p = [q.x, q.y];

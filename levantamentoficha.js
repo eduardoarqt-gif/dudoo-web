@@ -416,7 +416,7 @@ function levVistaDesenhar() {
   levVista.base = { escala: levVista.escala, ox: levVista.ox, oy: levVista.oy };
   levVista.escala = levVista.base.escala * levVista.z; levVista.ox = levVista.base.ox + levVista.dx; levVista.oy = levVista.base.oy + levVista.dy;
   levVistaPintar(cv, a, i, comp, pd, dpr);
-  levPreviaAmbiente(a, document.getElementById("levv-mini"), { destaque: i, pad: 22 });          // miniatura da planta: o mesmo desenhista do pavimento, parede em foco em vermelho
+  levPreviaAmbiente(a, document.getElementById("levv-mini"), { extra: true, destaque: i, pad: 30 });          // miniatura da planta: o mesmo desenhista do pavimento, parede em foco em vermelho
   const mini = document.getElementById("levv-mini");                                              // tocar numa parede da miniatura troca a vista (mesmo efeito da aba P1, P2...)
   if (mini) mini.onclick = (e) => { const k = levParedeNaMini(mini, e, 16); if (k == null || k === levVista.parede || !a.paredes[k]) return; levVista.parede = k; levVista.z = 1; levVista.dx = 0; levVista.dy = 0; levVistaDesenhar(); };
   levVistaLigar(cv, a, i, comp, pd);
