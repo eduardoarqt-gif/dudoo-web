@@ -359,7 +359,7 @@ function levDesMove(e) {
   if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > (p.tol || 6)) g.mexeu = true;       // dedo e caneta tremem mais que o mouse: toque curto com folga é toque, não arrasto
   if (!g.mexeu) return;
   const w = levDesMundo(e.clientX, e.clientY), a = ed.amb;
-  if (g.tipo === "parede") { g.res = levDesFimParede(g, e.clientX, e.clientY); ed.guias = g.res.guias || null; levDesPintar(); return; }
+  if (g.tipo === "parede") { levDesParedeVirar(g, w); g.res = levDesFimParede(g, e.clientX, e.clientY); ed.guias = g.res.guias || null; levDesPintar(); return; }
   if (g.tipo === "divisoria") { g.res = levDesFimDivisoria(g, e.clientX, e.clientY); levDesPintar(); return; }
   if (g.tipo === "projnova" || g.tipo === "projmover" || g.tipo === "projfim" || g.tipo === "nivelmover") { levDesArrastarProjNivel(g, w); return; }
   if (g.tipo === "pan") { ed.ox = g.ox + e.clientX - g.cx; ed.oy = g.oy + e.clientY - g.cy; levDesPintar(); }
@@ -381,7 +381,7 @@ function levDesUp(e) {
   }
   if (g.tipo === "projnova") { if (e.type === "pointercancel" || !g.mexeu) { levDesPintar(); if (e.type !== "pointercancel") levDesToque(e.clientX, e.clientY); return; } levDesProjNovaSoltar(g); return; }
   if (g.tipo === "divisoria") { if (e.type === "pointercancel") { levDesPintar(); return; } if (g.mexeu) { levDesDivisoriaSoltar(g, e); return; } levDesPintar(); levDesToque(e.clientX, e.clientY); return; }
-  if (g.tipo === "parede") { if (e.type === "pointercancel") { levDesPintar(); return; } if (g.mexeu) { levDesParedeSoltar(g, e); return; } levDesPintar(); levDesToque(e.clientX, e.clientY); return; }
+  if (g.tipo === "parede") { if (e.type === "pointercancel") { if (g.virou) levDesMudou(g.antes); levDesPintar(); return; } if (g.mexeu) { levDesParedeSoltar(g, e); return; } levDesPintar(); levDesToque(e.clientX, e.clientY); return; }
   if (g.mexeu) { if (g.tipo !== "pan") { levDesMudou(g.antes); if (g.limpou) avisar("As medidas das paredes vizinhas foram apagadas: digite de novo."); } return; }
   levDesToque(e.clientX, e.clientY);
 }
@@ -581,10 +581,28 @@ function levDesFimParede(g, cx, cy) {
   if (n) { const gu = levDesGuias(fim, [ref], snap == null); if (snap == null) fim = gu.q.map(Math.round); guias = gu.l; }       // encaixe de ângulo (0/45/90) tem prioridade: as guias só encaixam o traço livre
   return { ini, fim, fecha: false, snap, guias };
 }
+// Virar a quina sem levantar a caneta (05/12/2026, Eduardo): em modo Ortogonal, se o traço andou reto (horizontal ou vertical) e a caneta desvia ~90 graus, o canto é criado onde ela virou e a próxima parede já sai dali.
+// Um único desfazer volta o desenho inteiro (g.antes). Não vale em Ângulo livre, nem em traços diagonais.
+function levDesParedeVirar(g, w) {
+  if (ed.livre || ed.amb.fechado) return;
+  const a = ed.amb, n = a.cantos.length, ini = n ? a.cantos[levDesIdxPonta()] : g.w0, v = [w[0] - ini[0], w[1] - ini[1]];
+  if (g.eixo == null) {
+    const eix = Math.abs(v[0]) >= Math.abs(v[1]) ? 0 : 1;
+    if (Math.abs(v[eix]) > 45 / ed.esc && Math.abs(v[1 - eix]) < Math.abs(v[eix]) * 0.25) { g.eixo = eix; g.cA = v[eix]; }
+    return;
+  }
+  const along = v[g.eixo], perp = v[1 - g.eixo];
+  if (Math.abs(perp) < 12 / ed.esc) { if (Math.abs(along) > Math.abs(g.cA) || along * g.cA < 0) g.cA = along; return; }
+  if (Math.abs(perp) < 35 / ed.esc || Math.abs(g.cA) < 45 / ed.esc) return;
+  const q = [ini[0], ini[1]]; q[g.eixo] += g.cA;
+  if (!n) a.cantos.push([Math.round(ini[0]), Math.round(ini[1])]);
+  levDesAddCanto([Math.round(q[0]), Math.round(q[1])]);
+  g.virou = true; g.eixo = null; g.cA = 0;
+}
 function levDesParedeSoltar(g, e) {
   const a = ed.amb, n = a.cantos.length, res = levDesFimParede(g, e.clientX, e.clientY), antes = g.antes;
   if (res.fecha) { a.fechado = true; ed.ponta = "fim"; levDesMudou(antes); levDesEnquadrar(); return; }
-  if (Math.hypot(res.fim[0] - res.ini[0], res.fim[1] - res.ini[1]) < 10) { levDesPintar(); return; }
+  if (Math.hypot(res.fim[0] - res.ini[0], res.fim[1] - res.ini[1]) < 10) { if (g.virou) levDesMudou(antes); levDesPintar(); return; }
   if (!n) a.cantos.push([Math.round(res.ini[0]), Math.round(res.ini[1])]);
   levDesAddCanto(res.fim);
   levDesMudou(antes);
