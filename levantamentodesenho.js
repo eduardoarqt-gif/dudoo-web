@@ -11,7 +11,7 @@ const levPadroes = () => Object.assign({}, LEV_PADROES, ler(LEV_PADROES_CHAVE, {
 
 function levDesAbrir(a) {
   const rasc = lev.local.rasc[a.id];
-  ed.fundoImg = null; ed.fundoCal = null; ed.fundoCarregando = false;
+  ed.retMode = false; ed.fundoImg = null; ed.fundoCal = null; ed.fundoCarregando = false;
   ed.orig = a; ed.amb = levClone(rasc || a); ed.hist = []; ed.fut = []; ed.tool = "canto"; ed.ajuda = "canto"; ed.zonaPts = []; ed.sel = ""; ed.painel = false; ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear(); ed.docSinc = false; ed.selCanto = -1; ed.cantoLivre = false; ed.projCadeia = null;
   ed.amb.cantos = ed.amb.cantos || []; ed.amb.paredes = ed.amb.paredes || []; ed.amb.anotacoes = ed.amb.anotacoes || [];
   levDesCroquiCriar();
@@ -71,7 +71,7 @@ function levDesFerramentas() {
   const sub = (ed.tool === "vao" ? Object.entries(LEV_VAOS).map(([k, n]) => `<button class="btn ${ed.vaoTipo === k ? "" : "o"} peq" data-levd="vaotipo" data-t="${k}">${n}</button>`).join("") + '<button class="btn o peq" data-levd="padroes">Medidas padrão</button>' : "")
     + (ed.tool === "zona" && ed.zonaPts.length >= 3 ? '<button class="btn peq" data-levd="zonafecha">Fechar zona</button>' : "")
     + (ed.tool === "canto" && !ed.croqui && !ed.amb.fechado && ed.amb.cantos.length >= 3 ? '<button class="btn o peq" data-levd="fechar">Fechar contorno</button>' : "")
-    + (ed.tool === "canto" && !ed.croqui && !ed.amb.cantos.length ? '<button class="btn o peq" data-levd="retangulo" title="Ambiente retangular: informe a largura e o comprimento e o contorno já nasce fechado">Retângulo</button>' : "")
+    + (ed.tool === "canto" && !ed.croqui && !ed.amb.cantos.length ? `<button class="btn ${ed.retMode ? "" : "o"} peq" data-levd="retangulo" title="Ambiente retangular: arraste na tela de um canto ao canto oposto. O contorno nasce fechado e as medidas você digita depois.">Retângulo</button>` : "")
     + (ed.tool === "canto" && !ed.croqui && levDesNosColineares().length ? `<button class="btn o peq" data-levd="limparnos">Limpar nós (${levDesNosColineares().length})</button>` : "")
     + (ed.tool === "comodo" ? (ed.amb.conjunto ? '<button class="btn o peq" data-levd="comodovolta" title="Desfaz a separação e mostra o desenho conjunto de novo">Voltar ao conjunto</button>' : (ed.amb.fechado && (ed.amb.divisorias || []).length ? `<button class="btn peq" data-levd="comodosep" title="Cada cômodo vira um ambiente do pavimento, com suas paredes, portas e janelas">Separar em ambientes (${levComodosFaces().length})</button>` : "")) : "")
     + (ed.tool === "objeto" ? Object.entries(LEV_OBJ_TIPOS).map(([k, n]) => `<button class="btn ${(ed.objTipo || "movel") === k ? "" : "o"} peq" data-levd="objtipo" data-t="${k}">${n}</button>`).join("") : "")
@@ -263,6 +263,7 @@ function levDesPintar() {
   levDivVaosPintar(ctx);
   levEsqPintarCodigos(ctx);
   levObjPintar(ctx);
+  levDesPintarRetangulo(ctx);
   // cantos
   if (ed.tool === "canto") a.cantos.forEach((c, i) => { const [x, y] = levDesTela(...(pts[i] || c)); ctx.beginPath(); ctx.arc(x, y, i === 0 ? 8 : 6, 0, 7); ctx.fillStyle = i === 0 ? "#B3261E" : "#fff"; ctx.fill(); ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.stroke(); });
   if (ed.tool === "canto" && !a.fechado && n >= 2 && !ed.croqui) { const [px0, py0] = levDesTela(...a.cantos[levDesIdxPonta()]); ctx.beginPath(); ctx.arc(px0, py0, 13, 0, 7); ctx.strokeStyle = "#2F7D3B"; ctx.lineWidth = 3; ctx.stroke(); }      // ponta ativa: de onde sai o próximo traço
@@ -361,6 +362,7 @@ function levDesDown(e) {
   if ((ed.tool === "proj" || ed.tool === "nivel") && levDesDownProjNivel(w, raio)) return;
   if ((ed.tool === "objeto" || ed.tool === "estrutura") && levObjDown(w)) return;
   if (ed.tool === "fundo" && levFundoDown(w)) return;
+  if (ed.retMode && ed.tool === "canto" && !a.cantos.length) { ed.arrasto = { tipo: "retangulo", w0: w, w1: w, antes: levDesSnap(), mexeu: false }; return; }
   if (ed.tool === "canto" && ed.selCanto >= 0 && ed.selCanto < a.cantos.length) { const c = pts[ed.selCanto] || a.cantos[ed.selCanto]; if (Math.hypot(c[0] - w[0], c[1] - w[1]) < raio * 1.3) { ed.arrasto = { tipo: "canto", k: ed.selCanto, antes: levDesSnap(), mexeu: false, sync: false, modo: ed.cantoLivre ? "livre" : "esticar", p0: [c[0], c[1]] }; return; } }      // arrastar a alça: estica/encolhe
   if (ed.tool === "canto" && a.fechado) { const ini = levDesAncoraPerto(w, raio); if (ini) { ed.arrasto = { tipo: "divisoria", w0: w, ancIni: ini.anc, ini: ini.pt, antes: levDesSnap(), mexeu: false, res: null }; return; } }      // contorno fechado: arrastar a partir de canto/parede traça divisória
   if (ed.tool === "canto" && !a.fechado) { const nn = a.cantos.length; if (nn >= 2) { const dI = Math.hypot(a.cantos[0][0] - w[0], a.cantos[0][1] - w[1]), dF = Math.hypot(a.cantos[nn - 1][0] - w[0], a.cantos[nn - 1][1] - w[1]); if (Math.min(dI, dF) < raio) ed.ponta = dI < dF ? "ini" : "fim"; } ed.arrasto = { tipo: "parede", w0: w, antes: levDesSnap(), mexeu: false, res: null }; return; }      // arrastar traça a parede; o papel anda com 2 dedos
@@ -385,6 +387,7 @@ function levDesMove(e) {
   if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > (p.tol || 6)) g.mexeu = true;       // dedo e caneta tremem mais que o mouse: toque curto com folga é toque, não arrasto
   if (!g.mexeu) return;
   const w = levDesMundo(e.clientX, e.clientY), a = ed.amb;
+  if (g.tipo === "retangulo") { g.w1 = w; levDesPintar(); return; }
   if (g.tipo === "parede") { levDesParedeVirar(g, w); g.res = levDesFimParede(g, e.clientX, e.clientY); ed.guias = g.res.guias || null; levDesPintar(); return; }
   if (g.tipo === "divisoria") { g.res = levDesFimDivisoria(g, e.clientX, e.clientY); levDesPintar(); return; }
   if (g.tipo === "objmover") { levObjMover(g, w); return; }
@@ -408,6 +411,7 @@ function levDesUp(e) {
     if (e.type === "pointercancel") { ed.amb.vaos = ed.amb.vaos.filter((q) => q.id !== g.id); levDesPintar(); return; }
     levDesMudou(g.antes); levVaoEditar(ed.amb, g.id); return;
   }
+  if (g.tipo === "retangulo") { if (e.type !== "pointercancel" && g.mexeu) levDesRetanguloSoltar(g); else levDesPintar(); return; }
   if (g.tipo === "projnova") { if (e.type === "pointercancel" || !g.mexeu) { levDesPintar(); if (e.type !== "pointercancel") levDesToque(e.clientX, e.clientY); return; } levDesProjNovaSoltar(g); return; }
   if (g.tipo === "divisoria") { if (e.type === "pointercancel") { levDesPintar(); return; } if (g.mexeu) { levDesDivisoriaSoltar(g, e); return; } levDesPintar(); levDesToque(e.clientX, e.clientY); return; }
   if (g.tipo === "parede") { if (e.type === "pointercancel") { if (g.virou) levDesMudou(g.antes); levDesPintar(); return; } if (g.mexeu) { levDesParedeSoltar(g, e); return; } levDesPintar(); levDesToque(e.clientX, e.clientY); return; }
@@ -1140,8 +1144,8 @@ document.addEventListener("click", (e) => {
     case "finalizar": levDesFinalizar(); break;
     case "descartar": if (confirm("Descartar o rascunho deste desenho? O que foi feito desde o último Finalizar se perde.")) levDesSair(true); break;
     case "reiniciar": levDesReiniciar(); break;
-    case "ferr": { const neutro = a.fechado ? "mover" : "canto", t = b.dataset.t; ed.tool = ed.tool === t ? neutro : t; ed.ajuda = ed.tool; ed.zonaPts = []; ed.sel = ""; ed.selProj = null; ed.projCadeia = null; ed.selCanto = -1; ed.ponta = "fim"; ed.destaque = null; levDesFerramentas(); levDesPintar(); levDesPainelCanto(); levDesPainel(); break; }       // tocar de novo na ferramenta ativa desativa (volta à neutra)
-    case "retangulo": levDesRetangulo(); break;
+    case "ferr": { ed.retMode = false; const neutro = a.fechado ? "mover" : "canto", t = b.dataset.t; ed.tool = ed.tool === t ? neutro : t; ed.ajuda = ed.tool; ed.zonaPts = []; ed.sel = ""; ed.selProj = null; ed.projCadeia = null; ed.selCanto = -1; ed.ponta = "fim"; ed.destaque = null; levDesFerramentas(); levDesPintar(); levDesPainelCanto(); levDesPainel(); break; }       // tocar de novo na ferramenta ativa desativa (volta à neutra)
+    case "retangulo": ed.retMode = !ed.retMode; levDesFerramentas(); if (ed.retMode) avisar("Arraste de um canto ao canto oposto do ambiente."); break;
     case "fechar": if (!a.fechado && a.cantos.length >= 3) { const antes = levDesSnap(); a.fechado = true; ed.ponta = "fim"; levDesMudou(antes); levDesEnquadrar(); } break;
     case "cantomedida": levDesCantoMedida(+b.dataset.i); break;
     case "cantolivre": ed.cantoLivre = !ed.cantoLivre; levDesPainelCanto(); break;
@@ -1211,18 +1215,23 @@ function levPadroesEditar() {
 window.addEventListener("resize", () => { if (document.getElementById("levd")) levDesPintar(); });
 
 
-// Ambiente retangular (05/12/2026, Eduardo: "uma opção pra desenhar um quadrado, pra ambientes retângulo certinho"): largura x comprimento e o contorno nasce fechado, com as 4 paredes já medidas.
-function levDesRetangulo() {
-  const a = ed.amb; if (a.cantos.length) return;
-  levForm("Ambiente retangular", [
-    { k: "l", rot: "Largura (cm) — parede de cima e de baixo", num: true },
-    { k: "c", rot: "Comprimento (cm) — paredes laterais", num: true },
-  ], "Desenhar", (r) => {
-    if (!(r.l >= 10) || !(r.c >= 10)) { avisar("Informe a largura e o comprimento, em centímetros."); return false; }
-    const antes = levDesSnap(), L = Math.round(r.l), C = Math.round(r.c);
-    a.cantos = [[0, 0], [L, 0], [L, C], [0, C]];
-    a.paredes = [L, C, L, C].map((m) => { const w = levNovaParede(); w.medida = m; return w; });
-    a.fechado = true; ed.ponta = "fim"; ed.selCanto = -1;
-    levDesMudou(antes); levDesEnquadrar(); levDesFerramentas(); levDesPainelCanto();
-  });
+// Ambiente retangular (05/12/2026, Eduardo: "primeiro insere o desenho, depois eu meço"): arrasta de um canto ao oposto; o contorno nasce fechado, com as 4 paredes SEM medida (o "?" vermelho
+// pede as medidas depois, como em qualquer parede). Só vale num ambiente vazio.
+function levDesRetanguloBox(g) {
+  const x0 = Math.round(Math.min(g.w0[0], g.w1[0])), x1 = Math.round(Math.max(g.w0[0], g.w1[0])), y0 = Math.round(Math.min(g.w0[1], g.w1[1])), y1 = Math.round(Math.max(g.w0[1], g.w1[1]));
+  return { x0, y0, x1, y1, ok: x1 - x0 >= 30 && y1 - y0 >= 30 };
+}
+function levDesPintarRetangulo(ctx) {
+  const g = ed.arrasto; if (!g || g.tipo !== "retangulo" || !g.mexeu) return;
+  const b = levDesRetanguloBox(g), [ax, ay] = levDesTela(b.x0, b.y0), [bx, by] = levDesTela(b.x1, b.y1);
+  ctx.save(); ctx.setLineDash([8, 6]); ctx.lineWidth = 3; ctx.strokeStyle = b.ok ? "#555" : "#B3261E"; ctx.fillStyle = "rgba(120,120,120,.10)"; ctx.fillRect(ax, ay, bx - ax, by - ay); ctx.strokeRect(ax, ay, bx - ax, by - ay); ctx.restore();
+}
+function levDesRetanguloSoltar(g) {
+  const a = ed.amb, b = levDesRetanguloBox(g); if (a.cantos.length) return;
+  if (!b.ok) { levDesPintar(); avisar("Retângulo pequeno demais: arraste de um canto ao canto oposto."); return; }
+  a.cantos = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]];
+  a.paredes = a.cantos.map(() => levNovaParede());
+  a.fechado = true; ed.ponta = "fim"; ed.selCanto = -1; ed.retMode = false;
+  levDesMudou(g.antes); levDesEnquadrar(); levDesFerramentas(); levDesPainelCanto();
+  avisar("Retângulo desenhado. Toque nos \"?\" para digitar as medidas.");
 }
