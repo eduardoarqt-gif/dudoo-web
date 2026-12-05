@@ -437,7 +437,7 @@ function levDesPinoEm(w) {
 function levDesNovoVao(w, parede) {                                    // cria a abertura JÁ desenhada na parede (largura/altura padrão); devolve o item
   const a = ed.amb;
     const pad = levPadroes()[ed.vaoTipo], antes = levDesSnap();
-    const v = { id: "v" + levId(), tipo: ed.vaoTipo, parede: parede, largura: pad[0], altura: pad[1], peitoril: pad[2], confirmado: false, distancia: null, centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "dentro",
+    const v = { id: "v" + levId(), tipo: ed.vaoTipo, parede: parede, largura: pad[0] + (ed.vaoTipo === "porta" || ed.vaoTipo === "porta_janela" ? 2 * LEV_PORTA_PADRAO.marco : 0), altura: pad[1] + (ed.vaoTipo === "porta" || ed.vaoTipo === "porta_janela" ? LEV_PORTA_PADRAO.marco : 0), peitoril: pad[2], confirmado: false, distancia: null, centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "dentro",
       folhas: ed.vaoTipo === "janela" ? "correr" : ed.vaoTipo === "vao_livre" ? "fixa" : "abrir", n_folhas: ed.vaoTipo === "janela" ? 2 : 1, obs: "" };
     if (!a.fechado) { const s = levDesParedeSeg(parede), dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1]; v.abertura = (w[0] - s[0][0]) * -dy + (w[1] - s[0][1]) * dx > 0 ? "dentro" : "fora"; }      // lado do toque = sentido da abertura
   a.vaos.push(v); levDesArrastarItem({ tipo: "vao", id: v.id, novo: true }, w);       // centra no toque e liga as cotas temporárias
@@ -498,12 +498,14 @@ function levDesToque(cx, cy) {
 // Não confirmada: tudo em cinza claro e itálico, "90?" (sugestão: tocar abre Confirmar/Editar). Confirmada: cinza escuro, número normal (tocar edita). Do lado oposto ao giro da porta.
 function levDesPintarVaosSug(ctx, lista, esp) {
   lista.forEach((q) => {
-    const v = q.v, sug = !v.confirmado, txt = sug ? `${levFmt(v.largura)}?` : levFmt(v.largura), sinal = v.abertura === "fora" ? -1 : 1;
+    const v = q.v, sug = !v.confirmado, lz = levVaoLuz(v), txt = sug ? `${levFmt(lz.l)}?` : levFmt(lz.l), sinal = v.abertura === "fora" ? -1 : 1;
     const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 34 : 0), ox = nx * ext * off, oy = ny * ext * off;
-    const [x0, y0, x1, y1] = [q.x0 + ox, q.y0 + oy, q.x1 + ox, q.y1 + oy], cor = sug ? "#9C9A93" : "#464641";
+    const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, mk = levVaoMarco(v) * ed.esc, ex = (q.x1 - q.x0) / dl * mk, ey = (q.y1 - q.y0) / dl * mk;      // a cota vai de batente a batente (a luz)
+    const px0 = q.x0 + ex, py0 = q.y0 + ey, px1 = q.x1 - ex, py1 = q.y1 - ey;
+    const [x0, y0, x1, y1] = [px0 + ox, py0 + oy, px1 + ox, py1 + oy], cor = sug ? "#9C9A93" : "#464641";
     ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    [[x0, y0, q.x0, q.y0], [x1, y1, q.x1, q.y1]].forEach(([cx, cy, wx, wy]) => {
+    [[x0, y0, px0, py0], [x1, y1, px1, py1]].forEach(([cx, cy, wx, wy]) => {
       ctx.beginPath(); ctx.moveTo(cx - nx * ext * 4, cy - ny * ext * 4); ctx.lineTo(cx + nx * ext * 4, cy + ny * ext * 4); ctx.lineWidth = 2; ctx.stroke();      // tracinho da ponta
       ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(wx + nx * ext * (esp / 2 + 2), wy + ny * ext * (esp / 2 + 2)); ctx.lineTo(cx, cy); ctx.stroke();                  // linha de chamada da parede até a cota
     });
@@ -514,8 +516,8 @@ function levDesPintarVaosSug(ctx, lista, esp) {
   });
 }
 function levVaoConfirmar(id) {
-  const a = ed.amb, v = a.vaos.find((q) => q.id === id); if (!v) return;
-  abrirFolha(`${LEV_VAOS[v.tipo]}: ${levFmt(v.largura)} × ${levFmt(v.altura)} cm?`, `<div class="mini">Medida padrão. Confirme se bate com a trena ou edite.</div><button type="button" class="btn o" id="lf-vao-editar" style="margin-top:12px;width:100%">Editar medida</button>`, "Confirmar", () => { const antes = levDesSnap(); v.confirmado = true; levDesMudou(antes); });
+  const a = ed.amb, v = a.vaos.find((q) => q.id === id); if (!v) return; const lz = levVaoLuz(v), porta = levVaoMarco(v) > 0;
+  abrirFolha(`${LEV_VAOS[v.tipo]}: ${levFmt(lz.l)} × ${levFmt(lz.h)} cm?`, `<div class="mini">Medida padrão${porta ? " entre os batentes" : ""}. Confirme se bate com a trena ou edite.</div><button type="button" class="btn o" id="lf-vao-editar" style="margin-top:12px;width:100%">Editar medida</button>`, "Confirmar", () => { const antes = levDesSnap(); v.confirmado = true; levDesMudou(antes); });
   const b = document.getElementById("lf-vao-editar"); if (b) b.addEventListener("click", () => { fecharFolha(); levVaoEditar(a, id); });
 }
 function levSugPerguntar(i) {
@@ -1107,7 +1109,7 @@ function levZonaEditar(z) {
 }
 function levPadroesEditar() {
   const pd = levPadroes();
-  levForm("Medidas padrão das aberturas (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ k: k + "l", rot: `${n}: largura`, v: pd[k][0], num: true }, { k: k + "h", rot: `${n}: altura`, v: pd[k][1], num: true }, { k: k + "p", rot: `${n}: peitoril`, v: pd[k][2], num: true }]), "Salvar", (r) => {
+  levForm("Medidas padrão das aberturas (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ k: k + "l", rot: `${n}${k === "porta" || k === "porta_janela" ? " (entre batentes)" : ""}: largura`, v: pd[k][0], num: true }, { k: k + "h", rot: `${n}${k === "porta" || k === "porta_janela" ? " (entre batentes)" : ""}: altura`, v: pd[k][1], num: true }, { k: k + "p", rot: `${n}: peitoril`, v: pd[k][2], num: true }]), "Salvar", (r) => {
     const novo = {}; Object.keys(LEV_VAOS).forEach((k) => { novo[k] = [r[k + "l"] || pd[k][0], r[k + "h"] || pd[k][1], r[k + "p"] ?? pd[k][2]]; }); gravar(LEV_PADROES_CHAVE, novo);
   });
 }

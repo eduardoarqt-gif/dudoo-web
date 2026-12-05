@@ -202,7 +202,7 @@ function levVaoEditar(a, id) {
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
   levForm(`Abertura · ${LEV_VAOS[v.tipo]} · parede ${LEV_PAR}${v.parede + 1}`, [
     ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js), no alto da ficha
-    { k: "l", rot: "Largura (cm)", v: v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: "Altura (cm)", v: v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
+    { k: "l", rot: porta ? "Largura entre batentes (cm)" : "Largura (cm)", v: porta ? levVaoLuz(v).l : v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: porta ? "Altura entre batentes (cm)" : "Altura (cm)", v: porta ? levVaoLuz(v).h : v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
     { k: "d", rot: "Distância do canto até a abertura (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
     ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] },
@@ -213,7 +213,8 @@ function levVaoEditar(a, id) {
     { html: levBotaoExcluir("Excluir esta abertura") },
   ], "Salvar", (r) => {
     const campoD = document.getElementById("lf-d"), campoP = document.getElementById("lf-p"), dist = campoD ? levNumZ(campoD.value) : r.d, peit = campoP ? levNumZ(campoP.value) : r.p;
-    Object.assign(v, { largura: r.l || v.largura, altura: r.h || v.altura, peitoril: peit ?? v.peitoril, distancia: dist, ref: r.ref, confirmado: true, obs: r.ob });
+    const mcNovo = porta ? (r.mc > 0 ? r.mc : LEV_PORTA_PADRAO.marco) : 0;      // porta: o digitado é a luz entre batentes; o vão na parede é maior
+    Object.assign(v, { largura: r.l ? r.l + 2 * mcNovo : v.largura, altura: r.h ? r.h + mcNovo : v.altura, peitoril: peit ?? v.peitoril, distancia: dist, ref: r.ref, confirmado: true, obs: r.ob });
     if (porta) { v.dobradica = r.dob; v.abertura = r.ab; [["folha_esp", r.fe], ["marco", r.mc], ["guarnicao", r.gu]].forEach(([k, x]) => { if (x > 0) v[k] = x; else delete v[k]; }); }
     if (janela || porta) { v.folhas = r.fo; v.n_folhas = Math.max(1, Math.min(6, Math.round(r.nf || 1))); }
     v.centralizado = /^s/i.test(r.cen || "");
