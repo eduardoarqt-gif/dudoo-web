@@ -252,6 +252,7 @@ function levDesPintar() {
   levComodosPintar(ctx);
   levDesPintarDivisorias(ctx);
   levDivVaosPintar(ctx);
+  levEsqPintarCodigos(ctx);
   // cantos
   if (ed.tool === "canto") a.cantos.forEach((c, i) => { const [x, y] = levDesTela(...(pts[i] || c)); ctx.beginPath(); ctx.arc(x, y, i === 0 ? 8 : 6, 0, 7); ctx.fillStyle = i === 0 ? "#B3261E" : "#fff"; ctx.fill(); ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.stroke(); });
   if (ed.tool === "canto" && !a.fechado && n >= 2 && !ed.croqui) { const [px0, py0] = levDesTela(...a.cantos[levDesIdxPonta()]); ctx.beginPath(); ctx.arc(px0, py0, 13, 0, 7); ctx.strokeStyle = "#2F7D3B"; ctx.lineWidth = 3; ctx.stroke(); }      // ponta ativa: de onde sai o próximo traço

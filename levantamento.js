@@ -346,7 +346,7 @@ function levTelaPavimento(el) {
   el.innerHTML = `${levTopo(pav.nome, "inicio", levChipPav(pav))}
     <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar; dois dedos ampliam e movem a área.</div>
       <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
-      <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button><button class="btn o peq" data-lev="pavdesfaz">Desfazer movimento</button></div>
+      <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button><button class="btn o peq" data-lev="pavdesfaz">Desfazer movimento</button><button class="btn o peq" data-lev="quadro">Quadro de esquadrias</button></div>
       ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
         <div class="p">${a.modo === "foto" ? "Foto do croqui" : levTextoDesenho(a)}</div></div>
         <span class="lev-estado"><span class="lev-chip lev-st-${levEstadoAmb(a).k}">${levEstadoAmb(a).rotulo}</span>
@@ -698,6 +698,7 @@ function levEstrutura(acao, el) {
     }
     case "enviar": levEnviar(false); levFotosSoltar(); levDesenhar(); break;
     case "offline": levPrepararOffline().then(() => levDesenhar()); break;
+    case "quadro": levQuadroEsquadrias(); break;
     case "girar": { const a = levAchar(levPav.sel); if (!a) { avisar("Toque num ambiente primeiro."); break; } levPavGuardarUndo(); a.amb.pos.giro = ((a.amb.pos.giro || 0) + 90) % 360; levEncaixar(a.pav, a.amb); levMarcarSujo(); levPavDesenhar(); break; }
     case "enquadrar": levAjustarVista(); levPavDesenhar(); break;
     case "pavdesfaz": levPavDesfazer(); break;
