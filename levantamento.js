@@ -178,7 +178,10 @@ function levSugestoes(amb) {
     u.push([dx / L, dy / L, L]);
     if (p.medida) { rx -= p.medida * dx / L; ry -= p.medida * dy / L; } else liv.push(i);
   }
-  const por = (i, v) => { const val = Math.round(v); if (!(val >= 5)) return false; r[i] = { valor: val, croqui: Math.round(u[i][2]), destoa: Math.abs(val - u[i][2]) / u[i][2] > 0.1 }; return true; };
+  // O croqui não tem escala real: compara com o comprimento DESENHADO na escala das paredes já medidas (soma das medidas / soma do desenho delas), senão qualquer croqui à mão "destoa" (04/12/2026: aviso falso de 41%).
+  let sm = 0, sc = 0; for (let i = 0; i < n; i++) { const m = (amb.paredes[i] || {}).medida; if (m) { sm += m; sc += u[i][2]; } }
+  const esc = sm > 0 && sc > 0 ? sm / sc : 1;
+  const por = (i, v) => { const val = Math.round(v), esp = u[i][2] * esc; if (!(val >= 5)) return false; r[i] = { valor: val, croqui: Math.round(esp), destoa: Math.abs(val - esp) / esp > 0.25 }; return true; };
   if (liv.length === 1) { const j = liv[0], s = rx * u[j][0] + ry * u[j][1], perp = Math.abs(rx * u[j][1] - ry * u[j][0]); if (perp <= Math.max(8, 0.08 * Math.abs(s))) por(j, s); }
   else if (liv.length === 2) {
     const [j, k] = liv, det = u[j][0] * u[k][1] - u[k][0] * u[j][1]; if (Math.abs(det) < 0.2) return r;
