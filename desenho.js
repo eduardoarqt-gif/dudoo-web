@@ -266,7 +266,7 @@
       const larg = [0, 1, 2].map((i) => `<button class="dd-b${d.largura === i ? " on" : ""}" data-dd-larg="${i}" aria-label="espessura ${i + 1}"><i style="height:${2 + i * 3}px"></i></button>`).join("");
       const ex = d.extras, acoes = ex.acoes ? ex.acoes() : "", depois = ex.depois ? ex.depois() : "";
       b.innerHTML = `${ferr}<hr>${larg}<hr>${paleta}<hr>
-        <button class="dd-b" data-dd-acao="desfazer" aria-label="Desfazer" title="Desfazer">↶</button><button class="dd-b" data-dd-acao="refazer" aria-label="Refazer" title="Refazer">↷</button>${acoes}${depois ? "<hr>" + depois : ""}`;
+        ${ex.semDesfazer ? "" : '<button class="dd-b" data-dd-acao="desfazer" aria-label="Desfazer" title="Desfazer">↶</button><button class="dd-b" data-dd-acao="refazer" aria-label="Refazer" title="Refazer">↷</button>'}${acoes}${depois ? "<hr>" + depois : ""}`;
     };
     function aoClicar(e) {
       const t = e.target.closest ? e.target : null; if (!t) return;

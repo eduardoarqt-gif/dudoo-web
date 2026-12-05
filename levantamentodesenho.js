@@ -59,7 +59,7 @@ function levDesAjudaHtml() {
 function levDesFerramentas() {
   const f = document.getElementById("levd-ferr"); if (!f) return;
   const lat = document.getElementById("levd-lat");          // coluna da direita: desfazer, refazer e enquadrar (o zoom é pela pinça)
-  if (lat) lat.innerHTML = (ed.croqui ? "" : `<button class="btn o" data-levd="desfaz" aria-label="Desfazer" title="Desfazer" ${ed.hist.length ? "" : "disabled"}>↶</button><button class="btn o" data-levd="refaz" aria-label="Refazer" title="Refazer" ${ed.fut.length ? "" : "disabled"}>↷</button>`) + '<button class="btn o" data-levd="enquadra" aria-label="Enquadrar" title="Enquadrar">⤢</button>';
+  if (lat) lat.innerHTML = (ed.croqui ? '<button class="btn o" data-levd="ddfaz" aria-label="Desfazer" title="Desfazer">↶</button><button class="btn o" data-levd="ddrefaz" aria-label="Refazer" title="Refazer">↷</button>' : `<button class="btn o" data-levd="desfaz" aria-label="Desfazer" title="Desfazer" ${ed.hist.length ? "" : "disabled"}>↶</button><button class="btn o" data-levd="refaz" aria-label="Refazer" title="Refazer" ${ed.fut.length ? "" : "disabled"}>↷</button>`) + '<button class="btn o" data-levd="enquadra" aria-label="Enquadrar" title="Enquadrar">⤢</button>';
   if (ed.croqui) { ed.ajuda = "croqui"; f.innerHTML = '<button class="btn peq" data-levd="croqui">✓ Sair do desenho livre</button><span class="mini">Risque, escreva, use setas e formas. Dois dedos movem e ampliam o papel.</span>' + levDesAjudaHtml(); return; }
   const b = (t, rot) => `<button class="btn ${ed.tool === t ? "" : "o"} peq" data-levd="ferr" data-t="${t}">${rot}</button>`;
   const bi = (t, nome, inner) => `<button class="btn ${ed.tool === t ? "" : "o"} peq levd-esp" data-levd="ferr" data-t="${t}" aria-label="${nome}" title="${nome}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${inner}</svg></button>`;
@@ -1012,7 +1012,7 @@ function levDesCroqui(ligar) {
   if (ed.croqui) {
     el.style.setProperty("--dd-topo", "150px");
     ed.dd.reiniciarHistorico();
-    ed.dd.montarBarra(el, { depois: () => `<button class="dd-b${ed.dd.soPencil ? " on" : ""}" data-levd="sopencil" aria-label="Só Apple Pencil" title="Só Apple Pencil">${DudooDesenho.ICONES.soPencil}</button><hr><button class="dd-b ok" data-levd="croqui" aria-label="Sair do desenho livre" title="Sair do desenho livre">✓</button>` });
+    ed.dd.montarBarra(el, { semDesfazer: true, depois: () => `<button class="dd-b${ed.dd.soPencil ? " on" : ""}" data-levd="sopencil" aria-label="Só Apple Pencil" title="Só Apple Pencil">${DudooDesenho.ICONES.soPencil}</button><hr><button class="dd-b ok" data-levd="croqui" aria-label="Sair do desenho livre" title="Sair do desenho livre">✓</button>` });
   } else ed.dd.desmontarBarra();
   levDesFerramentas(); levDesPintar();
 }
@@ -1080,6 +1080,8 @@ document.addEventListener("click", (e) => {
     case "livre": ed.livre = !ed.livre; ed.ajuda = "livre"; levDesFerramentas(); break;
     case "ajudax": { const rec = ler("dudoo_web_levd_ajuda_recolhida", {}); rec[levDesChaveAjuda()] = true; gravar("dudoo_web_levd_ajuda_recolhida", rec); levDesFerramentas(); break; }
     case "ajuda": { const rec = ler("dudoo_web_levd_ajuda_recolhida", {}), k = levDesChaveAjuda() || "canto"; if (!ed.ajuda) ed.ajuda = ed.tool; if (rec[k]) delete rec[k]; else rec[k] = true; gravar("dudoo_web_levd_ajuda_recolhida", rec); levDesFerramentas(); break; }
+    case "ddfaz": if (ed.dd) ed.dd.desfazer(); break;
+    case "ddrefaz": if (ed.dd) ed.dd.refazer(); break;
     case "desfaz": if (ed.hist.length) { ed.fut.push(levDesSnap()); levDesRestaurar(ed.hist.pop()); } break;
     case "refaz": if (ed.fut.length) { ed.hist.push(levDesSnap()); levDesRestaurar(ed.fut.pop()); } break;
     case "angulos": if (a.cantos.length < 3) { avisar("Desenhe ao menos 3 cantos para medir paredes em ângulo."); break; } levAngulosAbrir(); break;
