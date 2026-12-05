@@ -32,6 +32,7 @@ function levDesMontar() {
   cv.addEventListener("pointerdown", levDesDown); cv.addEventListener("pointermove", levDesMove); cv.addEventListener("pointerup", levDesUp); cv.addEventListener("pointercancel", levDesUp);
   cv.addEventListener("wheel", (e) => { e.preventDefault(); levDesZoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY); }, { passive: false });
   levDesFerramentas(); levDesPintar(); levDesPainel();
+  if (typeof levFundoAplicarPendente === "function") levFundoAplicarPendente();
 }
 // ------------------------------------------------------------------ faixa de ajuda da ferramenta (04/12/2026)
 // Textos num único objeto (edite aqui). Cada ferramenta: o que faz + passos numerados conforme o comportamento real do código. O × recolhe e a escolha fica lembrada POR ferramenta; o "?" reabre.
@@ -1154,7 +1155,7 @@ document.addEventListener("click", (e) => {
     case "limparnos": levDesLimparNos(); break;
     case "cantofecha": ed.selCanto = -1; levDesPintar(); levDesPainelCanto(); break;
     case "vaotipo": ed.vaoTipo = b.dataset.t; levDesFerramentas(); break;
-    case "fundoescolher": case "fundocal": case "fundovis": case "fundogiro": case "fundoremover": levFundoAcao(b.dataset.levd); break;
+    case "fundooficial": case "fundocontorno": case "fundoescolher": case "fundocal": case "fundovis": case "fundogiro": case "fundoremover": levFundoAcao(b.dataset.levd); break;
     case "objtipo": ed.objTipo = b.dataset.t; levDesFerramentas(); break;
     case "estipo": ed.estTipo = b.dataset.t; levDesFerramentas(); break;
     case "padroes": levPadroesEditar(); break;

@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '150';
+const VERSAO_WEB = '151';
 const VERSAO_WEB_DATA = '05/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
 const $ = (s) => document.querySelector(s);
@@ -100,6 +100,7 @@ async function carregar(forcar) {
     levarSobrepor(estado.dados);                                       // checklist do levantamento: o que ainda não chegou ao Dudoo continua marcado
     gravar(CHAVE_DADOS, estado.dados);
     if (typeof processarPlantasRecebidas === "function") processarPlantasRecebidas(j);          // prévias de planta pedidas pelo Quadro
+    if (typeof levFundoReceber === "function") levFundoReceber(j);                                // planta oficial recortada pedida pelo Levantamento (Fundo → Planta oficial)
     estado.ultimaAtualizacao = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   } catch (e) {
     estado.erroConexao = String(e.message || e);

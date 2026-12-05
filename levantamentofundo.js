@@ -18,7 +18,7 @@ function levFundoEscolher() {
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
   inp.onchange = () => {
     const arq = inp.files && inp.files[0]; if (!arq) return;
-    if (/pdf/i.test(arq.type) || /\.pdf$/i.test(arq.name)) { avisar("PDF não: salve a página da planta como imagem (captura de tela) e escolha a imagem."); return; }
+    if (/pdf/i.test(arq.type) || /\.pdf$/i.test(arq.name)) { avisar("PDF: use o botão Planta oficial (o Dudoo do computador converte) ou escolha uma imagem da planta."); return; }
     const url = URL.createObjectURL(arq), im = new Image();
     im.onload = () => {
       const m = Math.min(1, 2200 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * m); cv.height = Math.round(im.height * m);
@@ -62,7 +62,9 @@ function levFundoDown(w) {                                               // arra
 function levFundoMover(g, w) { const f = ed.amb.fundo; if (!f) return; f.x = Math.round(w[0] + g.dx); f.y = Math.round(w[1] + g.dy); levDesPintar(); }
 function levFundoAcao(acao) {
   const a = ed.amb;
-  if (acao === "fundoescolher") levFundoEscolher();
+  if (acao === "fundooficial") levFundoPedirOficial();
+  else if (acao === "fundocontorno") levFundoContorno();
+  else if (acao === "fundoescolher") levFundoEscolher();
   else if (acao === "fundocal") levFundoCalibrar();
   else if (!a.fundo) avisar("Escolha a imagem da planta primeiro.");
   else if (acao === "fundovis") { const antes = levDesSnap(); a.fundo.visivel = a.fundo.visivel === false; levDesMudou(antes); }
@@ -73,6 +75,58 @@ function levFundoRemoverChave() { return levFundoChave(); }
 async function levFotoApagarLocalFundo() { try { const db = await levFotosDb(); db.transaction("f", "readwrite").objectStore("f").delete(levFundoRemoverChave()); } catch (e) { /* sem IndexedDB: nada a limpar */ } }
 function levFundoBotoes() {
   const b = (acao, rot, dica) => `<button class="btn o peq" data-levd="${acao}" title="${dica}">${rot}</button>`;
-  return b("fundoescolher", ed.amb.fundo ? "Trocar imagem" : "Escolher imagem", "Foto ou captura da planta do cliente") + b("fundocal", "Calibrar (2 pontos)", "Marque dois pontos de uma medida conhecida da planta e digite a distância real")
+  return b("fundooficial", "Planta oficial", "Pede ao Dudoo a planta oficial do projeto, recortada neste ambiente e já na escala real (o Dudoo do computador precisa estar aberto)")
+    + (ed.amb.fundo && ed.amb.fundo.contorno && !ed.amb.cantos.length ? b("fundocontorno", "Desenhar pelo contorno", "Traça as paredes seguindo o contorno do ambiente na planta oficial; as medidas você digita depois") : "")
+    + b("fundoescolher", ed.amb.fundo ? "Trocar imagem" : "Escolher imagem", "Foto ou captura da planta do cliente") + b("fundocal", "Calibrar (2 pontos)", "Marque dois pontos de uma medida conhecida da planta e digite a distância real")
     + (ed.amb.fundo ? b("fundovis", ed.amb.fundo.visivel === false ? "Mostrar" : "Ocultar", "Liga/desliga a planta de fundo") + b("fundogiro", "Girar", "Gira a planta de fundo") + b("fundoremover", "Remover", "Tira a planta de fundo deste desenho") : "");
+}
+
+
+// ------------------------------------------------------------------ Planta oficial como fundo (05/12/2026): o Dudoo do computador corta a planta oficial do pavimento em volta do ambiente e manda já na escala real
+const levFundoChavePend = () => "dudoo_lev_fundo_pend";
+function levFundoPedirOficial() {
+  const f = levAchar(ed.orig.id); if (!f) return;
+  if (!navigator.onLine) { avisar("Sem internet agora: peça a planta quando estiver online."); return; }
+  comando("pedir_fundo", { projeto: lev.proj.codigo, pavimento: f.pav.nome, ambiente: ed.orig.id, amb_id: ed.orig.amb_id || "" });
+  avisar("Pedi a planta ao Dudoo (o computador precisa estar aberto). Ela aparece aqui sozinha em instantes.");
+  clearInterval(lev.fundoRelogio); let n = 0;
+  lev.fundoRelogio = setInterval(async () => { if (++n > 30 || !document.getElementById("levd")) { clearInterval(lev.fundoRelogio); return; } try { await carregar(true); } catch (e) { /* tenta de novo */ } }, 8000);
+}
+// Chamado a cada foto nova do Dudoo: guarda a imagem recebida e a calibração; se o ambiente está aberto, já aplica.
+async function levFundoReceber(d) {
+  for (const p of (d && d.fundos_pedidos) || []) {
+    if (!p || !p.imagem) continue;
+    const proj = ((estado.dados && estado.dados.projetos) || []).find((x) => x.codigo === p.projeto); if (!proj) continue;
+    await levFotoGuardar("fundo:" + proj.id + ":" + p.ambiente, p.imagem);
+    const pend = ler(levFundoChavePend(), {}); pend[proj.id + ":" + p.ambiente] = { larg: p.largura, alt: p.altura, esc: p.cm_por_px, contorno: p.contorno || null, inteira: !!p.inteira }; gravar(levFundoChavePend(), pend);
+    comando("fundo_recebido", { projeto: p.projeto, pavimento: p.pavimento, ambiente: p.ambiente });
+    if (document.getElementById("levd")) levFundoAplicarPendente();
+  }
+}
+function levFundoAplicarPendente() {
+  if (!ed.orig || !ed.amb || !lev.proj || !document.getElementById("levd")) return;
+  const pend = ler(levFundoChavePend(), {}), chave = lev.proj.id + ":" + ed.orig.id, r = pend[chave]; if (!r) return;
+  delete pend[chave]; gravar(levFundoChavePend(), pend);
+  levFotoLer("fundo:" + chave).then((url) => {
+    if (!url) return;
+    const im = new Image(); im.onload = () => {
+      const antes = levDesSnap(), c = r.contorno && r.contorno.length ? r.contorno : null;
+      const cx = c ? c.reduce((s, p) => s + p[0], 0) / c.length : r.larg / 2, cy = c ? c.reduce((s, p) => s + p[1], 0) / c.length : r.alt / 2;
+      let tx = 0, ty = 0; const g = ed.amb.cantos.length >= 3 ? levDesPontosGeo() : null;
+      if (g) { tx = g.reduce((s, p) => s + p[0], 0) / g.length; ty = g.reduce((s, p) => s + p[1], 0) / g.length; }              // com o contorno já desenhado: o centro da planta cai no centro do ambiente
+      ed.fundoImg = im;
+      ed.amb.fundo = { x: Math.round(tx - (cx - r.larg / 2) * r.esc), y: Math.round(ty - (cy - r.alt / 2) * r.esc), esc: r.esc, rot: 0, larg: r.larg, alt: r.alt, visivel: true, nome: r.inteira ? "Planta oficial (inteira)" : "Planta oficial", contorno: c };
+      ed.tool = "fundo"; levDesMudou(antes); levDesFerramentas(); levDesEnquadrar();
+      avisar(r.inteira ? "Planta oficial recebida, já na escala. Arraste para encaixar neste ambiente." : "Planta oficial recebida, já na escala real. Use \"Desenhar pelo contorno\" ou decalque as paredes; se o giro não bater, use Girar.");
+    };
+    im.src = url;
+  });
+}
+function levFundoContorno() {
+  const a = ed.amb, f = a.fundo; if (!f || !f.contorno || a.cantos.length) return;
+  const antes = levDesSnap();
+  a.cantos = f.contorno.map((p) => [Math.round((p[0] - f.larg / 2) * f.esc + f.x), Math.round((p[1] - f.alt / 2) * f.esc + f.y)]);
+  a.paredes = a.cantos.map(() => levNovaParede()); a.fechado = true; ed.ponta = "fim"; ed.selCanto = -1; ed.tool = "canto";
+  levDesMudou(antes); levDesFerramentas(); levDesPainelCanto(); levDesEnquadrar();
+  avisar("Contorno desenhado a partir da planta oficial. Toque nos \"?\" para digitar as medidas que você conferir na obra.");
 }
