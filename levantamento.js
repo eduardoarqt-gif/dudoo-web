@@ -116,7 +116,8 @@ function levEstadoAmb(a) {
 function levDesenhoDoAmbiente(a) {
   const rasc = lev.local && lev.local.rasc && lev.local.rasc[a.id], nc = (f) => (f && f.cantos && f.cantos.length) || 0;
   let fonte = null, origem = "";
-  if (a.modo !== "foto") { if (nc(a) >= 3) { fonte = a; origem = "gravado"; } else if (nc(rasc) >= 2) { fonte = rasc; origem = "rascunho"; } else if (nc(a) >= 2) { fonte = a; origem = "gravado"; } }
+  // O rascunho em edição vale mais que o gravado (04/12/2026, Eduardo: a prévia do pavimento tem que ser a MESMA do editor, que abre `rasc || a`): senão o pavimento mostrava o desenho antigo, "torto".
+  if (a.modo !== "foto") { if (nc(rasc) >= 2) { fonte = rasc; origem = "rascunho"; } else if (nc(a) >= 3) { fonte = a; origem = "gravado"; } else if (nc(a) >= 2) { fonte = a; origem = "gravado"; } }
   if (!fonte) return { fonte: null, cantos: [], fechado: false, geo: null, pontos: [], origem: "" };
   const cantos = fonte.cantos, fechado = cantos.length >= 3 && fonte.fechado !== false, geo = cantos.length >= 3 ? levGeo(fonte) : null;
   return { fonte, cantos, fechado, geo, pontos: fechado && geo ? geo.pontos : cantos.map((p) => [p[0], p[1]]), origem };
