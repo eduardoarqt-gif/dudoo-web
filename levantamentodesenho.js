@@ -404,7 +404,7 @@ function levDesToque(cx, cy) {
   if (ed.tool === "apagar") { levDesApagarParede(w, raio * 1.4); return; }
   { const pn = levDesPinoEm(w); if (pn) { levPinoEditar(a, pn.id); return; } }
   if (rot && rot.div) { levDivisoriaEditar(rot.div); return; }
-  if (rot && rot.sug) { levSugAceitar(["parede:" + rot.i]); return; }                 // tocar na sugestão esmaecida ("4 · 312?") confirma
+  if (rot && rot.sug) { levSugPerguntar(rot.i); return; }                 // tocar na sugestão esmaecida ("4 · 312?") pergunta: confirmar ou editar (04/12/2026)
   if ((ed.tool === "canto" && a.fechado) || ed.tool === "mover") { const dv = levDivEm(w, raio * 0.7); if (dv) { levDivisoriaEditar(dv.id); return; } }
   if (rot && rot.i != null) { levDesCota(rot.i); return; }                               // tocar na etiqueta da parede abre direto a medida, em qualquer ferramenta
   if (ed.tool === "vao" || ed.tool === "mover" || (ed.tool === "canto" && a.fechado)) { const hit = levDesVaoEm(w, raio); if (hit) { levVaoEditar(a, hit.id); return; } }      // tocar num vão já desenhado (parede, arco ou folha) sempre edita
@@ -446,10 +446,16 @@ function levDesToque(cx, cy) {
     levDesDestacarNaParede(w, raio);
   }
 }
-function levDesCota(i) {
+function levSugPerguntar(i) {
+  const s = levSugestoes(ed.amb)[i]; if (!s) { levDesCota(i); return; }
+  const aviso = s.destoa ? `<div class="mini" style="color:#B3261E;margin-top:6px">Difere ${Math.round(Math.abs(s.valor - s.croqui) / s.croqui * 100)}% do desenho: confira as outras medidas antes de confirmar.</div>` : "";
+  abrirFolha(`Parede P${i + 1}: ${levFmt(s.valor)} cm?`, `<div class="mini">Medida calculada pelo fechamento do contorno. Confirme se bate com a trena ou edite.</div>${aviso}<button type="button" class="btn o" id="lf-sug-editar" style="margin-top:12px;width:100%">Editar medida</button>`, `Confirmar ${levFmt(s.valor)} cm`, () => { levSugAceitar(["parede:" + i]); });
+  const b = document.getElementById("lf-sug-editar"); if (b) b.addEventListener("click", () => { fecharFolha(); levDesCota(i, s.valor); });
+}
+function levDesCota(i, inicial) {
   const a = ed.amb, ang = a.paredes[i].angular, id = ang && ang.metodo === "catetos" ? null : "parede:" + i;
   if (!id) { levAngulosAbrirEm(i); return; }
-  levForm(`Parede P${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Salvar", (r) => {
+  levForm(`Parede P${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida || inicial, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Salvar", (r) => {
     const antes = levDesSnap(); a.paredes[i].medida = r.v; if (r.v && a.estimadas) delete a.estimadas["parede:" + i]; levDesMudou(antes);
   });
 }
