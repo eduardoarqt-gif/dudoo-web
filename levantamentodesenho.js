@@ -11,7 +11,7 @@ const levPadroes = () => Object.assign({}, LEV_PADROES, ler(LEV_PADROES_CHAVE, {
 
 function levDesAbrir(a) {
   const rasc = lev.local.rasc[a.id];
-  ed.retMode = false; ed.fundoImg = null; ed.fundoCal = null; ed.fundoCarregando = false;
+  ed.retMode = false; ed.fundoImg = null; ed.fundoVet = null; ed.fundoModo = ""; ed.fundoCal = null; ed.fundoCarregando = false;
   ed.orig = a; ed.amb = levClone(rasc || a); ed.hist = []; ed.fut = []; ed.tool = "canto"; ed.ajuda = "canto"; ed.zonaPts = []; ed.sel = ""; ed.painel = false; ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear(); ed.docSinc = false; ed.selCanto = -1; ed.cantoLivre = false; ed.projCadeia = null;
   ed.amb.cantos = ed.amb.cantos || []; ed.amb.paredes = ed.amb.paredes || []; ed.amb.anotacoes = ed.amb.anotacoes || [];
   levDesCroquiCriar();
@@ -1155,7 +1155,7 @@ document.addEventListener("click", (e) => {
     case "limparnos": levDesLimparNos(); break;
     case "cantofecha": ed.selCanto = -1; levDesPintar(); levDesPainelCanto(); break;
     case "vaotipo": ed.vaoTipo = b.dataset.t; levDesFerramentas(); break;
-    case "fundooficial": case "fundocontorno": case "fundoescolher": case "fundocal": case "fundovis": case "fundogiro": case "fundoremover": levFundoAcao(b.dataset.levd); break;
+    case "fundooficial": case "fundocontorno": case "fundomodo": case "fundoescolher": case "fundocal": case "fundovis": case "fundogiro": case "fundoremover": levFundoAcao(b.dataset.levd); break;
     case "objtipo": ed.objTipo = b.dataset.t; levDesFerramentas(); break;
     case "estipo": ed.estTipo = b.dataset.t; levDesFerramentas(); break;
     case "padroes": levPadroesEditar(); break;
