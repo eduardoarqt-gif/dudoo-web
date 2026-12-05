@@ -427,6 +427,21 @@ function levVistaDesenhar() {
   if (mini) mini.onclick = (e) => { const k = levParedeNaMini(mini, e, 16); if (k == null || k === levVista.parede || !a.paredes[k]) return; levVista.parede = k; levVista.z = 1; levVista.dx = 0; levVista.dy = 0; levVistaDesenhar(); };
   levVistaLigar(cv, a, i, comp, pd);
 }
+// Símbolo do ponto na vista (05/12/2026, Eduardo: "ver como são os símbolos do Dudoo e copiar, inclusive as cores"). Os traçados vêm do JSON do Dudoo (simbolosvista.js, gerado por tools/gerar_simbolos_vista_web.py);
+// o desenho é centralizado no ponto, maior lado = `tam`. Ponto sem medida ainda: tudo em vermelho (menos o branco de fundo).
+function levSimboloPonto(ctx, sigla, px, py, tam, pend, dpr) {
+  const sm = LEV_SIMBOLOS[sigla]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  sm.tr.forEach((t) => t.p.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }));
+  const k = tam / (Math.max(x1 - x0, y1 - y0) || 1), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, P = ([x, y]) => [px + (x - cx) * k, py + (y - cy) * k];
+  ctx.save(); ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(px, py, tam * 0.62, 0, 7); ctx.fill(); ctx.lineJoin = "round"; ctx.lineCap = "round";
+  const cor = (c) => (pend && c && c.toLowerCase() !== "#ffffff" ? "#B3261E" : c);
+  sm.tr.forEach((t) => {
+    ctx.beginPath(); t.p.forEach((q, j) => { const [x, y] = P(q); if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); if (t.f) ctx.closePath();
+    if (t.pre) { ctx.fillStyle = cor(t.pre); ctx.fill(); }
+    if (t.tr) { ctx.strokeStyle = cor(t.tr); ctx.lineWidth = Math.max(1.4 * dpr, t.e * Math.max(x1 - x0, y1 - y0) * k); ctx.stroke(); }
+  });
+  ctx.restore();
+}
 function levVistaPintar(cv, a, i, comp, pd, dpr) {
   const ctx = cv.getContext("2d"), s = levVista.escala, X = (x) => levVista.ox + x * s, Y = (y) => levVista.oy + y * s;
   ctx.clearRect(0, 0, cv.width, cv.height);
@@ -441,10 +456,11 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
   });
   (a.paredes[i].pontos || []).forEach((t) => {
     const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = pd - (t.altura ?? t.gy ?? 100), px = X(cx), py = Y(cy);
-    ctx.strokeStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.fillStyle = "#fff"; ctx.lineWidth = 2 * dpr; ctx.fillRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr); ctx.strokeRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr);
-    ctx.fillStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.font = `${10 * dpr}px Jost, sans-serif`; ctx.fillText(t.sigla, px, py + 4 * dpr);
+    if (typeof LEV_SIMBOLOS !== "undefined" && LEV_SIMBOLOS[t.sigla]) levSimboloPonto(ctx, t.sigla, px, py, 30 * dpr, pend, dpr);          // o MESMO símbolo e a mesma cor do Dudoo (simbolosvista.js)
+    else { ctx.strokeStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.fillStyle = "#fff"; ctx.lineWidth = 2 * dpr; ctx.fillRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr); ctx.strokeRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr);
+      ctx.fillStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.font = `${10 * dpr}px Jost, sans-serif`; ctx.fillText(t.sigla, px, py + 4 * dpr); }
     if (!pend) {                                                                                // cotas do ponto (04/12/2026): horizontal (do canto de início) e vertical (do piso), linha fina com tracinhos e o número FORA da linha
-      const cor = "#1B5FAA", tk = 4 * dpr, hx0 = X(0), hx1 = px - 14 * dpr, vy0 = py + 11 * dpr, vy1 = Y(pd);
+      const cor = "#1B5FAA", tk = 4 * dpr, hx0 = X(0), hx1 = px - 17 * dpr, vy0 = py + 17 * dpr, vy1 = Y(pd);
       ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineWidth = 1 * dpr; ctx.font = `600 ${12 * dpr}px Jost, sans-serif`;
       if (hx1 - hx0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(hx0, py); ctx.lineTo(hx1, py); ctx.moveTo(hx0, py - tk); ctx.lineTo(hx0, py + tk); ctx.moveTo(hx1, py - tk); ctx.lineTo(hx1, py + tk); ctx.stroke(); ctx.textAlign = "center"; ctx.fillText(levFmt(t.x), (hx0 + hx1) / 2, py - 6 * dpr); }
       if (vy1 - vy0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(px, vy0); ctx.lineTo(px, vy1); ctx.moveTo(px - tk, vy0); ctx.lineTo(px + tk, vy0); ctx.moveTo(px - tk, vy1); ctx.lineTo(px + tk, vy1); ctx.stroke(); ctx.textAlign = "left"; ctx.fillText(levFmt(t.altura), px + 7 * dpr, (vy0 + vy1) / 2 + 4 * dpr); }
