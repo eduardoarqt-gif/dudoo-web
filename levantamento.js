@@ -481,7 +481,7 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
 // Prévia do croqui em andamento na tela do ambiente: um ambiente só, enquadrado e centralizado; tocar abre o desenho. Sem desenho ainda: não aparece.
 function levPreviaAmbiente(a, cv, o) {
   cv = cv || document.getElementById("lev-previa"); if (!cv) return; o = o || { extra: true };
-  const g = levGeo(a), fechado = !!a.fechado && g.pontos.length >= 3, m = fechado ? g.pontos : (a.cantos || []);
+  const g = levGeo(a), fechado = a.fechado !== false && g.pontos.length >= 3, m = fechado ? g.pontos : (a.cantos || []);      // sem a marca = fechado, como o pavimento (levDesenhoDoAmbiente); `a.fechado` só é false no contorno aberto
   if (m.length < 2) return;
   const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; cv.width = Math.max(100, Math.round(r.width * dpr)); cv.height = Math.max(100, Math.round(r.height * dpr));
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; m.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
