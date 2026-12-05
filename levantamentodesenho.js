@@ -70,7 +70,7 @@ function levDesFerramentas() {
     + (ed.sel.startsWith("e:") ? '<button class="btn o peq" data-levd="girar">Girar escada</button>' : "");
   f.innerHTML = `<div class="levd-ferr-l">${b("canto", "Cantos")}${b("mover", "Mover")}${b("vao", "Aberturas")}${b("zona", "Zona PD")}${b("pino", "Detalhe")}${b("proj", "Projeção")}${b("nivel", "Nível")}${b("apagar", "Apagar parede")}
 
-    <button class="btn ${ed.livre ? "" : "o"} peq" data-levd="livre">${ed.livre ? "Ângulo livre" : "Ortogonal"}</button><button class="btn o peq" data-levd="painel">Cotas ${levPendentes(ed.amb).length || "✓"}</button>
+    <button class="btn ${ed.livre ? "" : "o"} peq" data-levd="livre">${ed.livre ? "Ângulo livre" : "Ortogonal"}</button><button class="btn o peq" data-levd="painel">Cotas ${levPendentes(ed.amb).length || "✓"}</button><button class="btn o peq" data-levd="angulos" title="Paredes em ângulo e diagonais de conferência">Ângulos</button>
     <button class="btn o peq levd-esp" data-levd="espessura" aria-label="Espessura da parede" title="Espessura da parede"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 4v7M19 4v7M5 7.5h14" fill="none" stroke="#E8751A" stroke-width="1.7" stroke-linecap="round"/><path d="M5 13h14v7H5z" fill="#222" stroke="#222" stroke-width="1.7" stroke-linejoin="round"/></svg><span>${levFmt(levEsp(ed.amb))}${ed.amb.espessura_parede ? "*" : ""}</span></button><button class="btn o peq" data-levd="croqui">Desenho livre</button><button class="btn o peq" data-levd="ajuda" aria-label="Ajuda desta ferramenta" title="Ajuda">?</button></div>${sub ? `<div class="levd-ferr-l levd-sub">${sub}</div>` : ""}${levDesAjudaHtml()}`;
 }
 function levDesGuardar() { lev.local.rasc[ed.orig.id] = levClone(ed.amb); levGravar(); }
@@ -1039,6 +1039,7 @@ document.addEventListener("click", (e) => {
     case "ajuda": { const rec = ler("dudoo_web_levd_ajuda_recolhida", {}), k = levDesChaveAjuda() || "canto"; if (!ed.ajuda) ed.ajuda = ed.tool; if (rec[k]) delete rec[k]; else rec[k] = true; gravar("dudoo_web_levd_ajuda_recolhida", rec); levDesFerramentas(); break; }
     case "desfaz": if (ed.hist.length) { ed.fut.push(levDesSnap()); levDesRestaurar(ed.hist.pop()); } break;
     case "refaz": if (ed.fut.length) { ed.hist.push(levDesSnap()); levDesRestaurar(ed.fut.pop()); } break;
+    case "angulos": if (a.cantos.length < 3) { avisar("Desenhe ao menos 3 cantos para medir paredes em ângulo."); break; } levAngulosAbrir(); break;
     case "painel": ed.painel = !ed.painel; ed.ajuda = "cotas"; levDesFerramentas(); levDesPainel(); break;
     case "croqui": levDesCroqui(!ed.croqui); break;
     case "sopencil": ed.dd.definirSoPencil(!ed.dd.soPencil); break;
