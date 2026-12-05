@@ -56,3 +56,10 @@ function levObjPintar(ctx) {
     ctx.fillStyle = "#222"; ctx.font = "600 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, cx, cy); ctx.restore();
   });
 }
+// Norte do pavimento (05/12/2026): ângulo, em graus no sentido horário, da seta N em relação ao "para cima" do desenho (0 = norte para cima). Sai no DXF como seta + N.
+function levNorteEditar(pav) {
+  if (!pav) return;
+  levForm("Norte do pavimento", [{ k: "g", rot: "Ângulo do norte (graus, sentido horário; 0 = para cima do desenho)", v: pav.norte || 0, num: true }], "Salvar", (r) => {
+    pav.norte = ((r.g || 0) % 360 + 360) % 360; if (!pav.norte) delete pav.norte; levMarcarSujo(); levDesenhar();
+  });
+}
