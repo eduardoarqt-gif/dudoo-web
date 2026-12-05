@@ -214,8 +214,12 @@ function levAvisos(amb) {
   return s;
 }
 const levFaltaAmb = (a) => (levEstadoAmb(a).k === "sem" ? 0 : levPendentes(a).length);          // ambiente sem desenho não conta "faltam" (o pé-direito pendente sozinho não vale)
-const levFaltaDoPav = (p) => p.ambientes.reduce((t, a) => t + levFaltaAmb(a), 0);
+// Pavimento e topo contam AMBIENTES ainda por levantar (04/12/2026, Eduardo: "pendente 13/14 ... quantos ambientes ainda faltam levantar"): levantado = desenho finalizado e todas as cotas preenchidas ("cotado").
+const levAmbPendente = (a) => levEstadoAmb(a).k !== "cot";
+const levFaltaDoPav = (p) => p.ambientes.filter(levAmbPendente).length;
 const levTotalFalta = () => (lev.doc ? lev.doc.pavimentos.reduce((t, p) => t + levFaltaDoPav(p), 0) : 0);
+const levTotalAmbientes = () => (lev.doc ? lev.doc.pavimentos.reduce((t, p) => t + p.ambientes.length, 0) : 0);
+const levChipPav = (p) => (!p.ambientes.length ? "" : `<span class="lev-chip ${levCor(levFaltaDoPav(p))}">${levFaltaDoPav(p) ? "pendente " + levFaltaDoPav(p) + "/" + p.ambientes.length : "ok"}</span>`);
 
 // ------------------------------------------------------------------ guardar no aparelho e enviar ao Arq
 const levChave = () => "dudoo_lev_" + lev.proj.id;
@@ -285,11 +289,11 @@ function levDesenhar() {
   if (lev.tela === "pav") return levTelaPavimento(el);
   if (lev.tela === "amb") return levTelaAmbiente(el);
   const faltam = levTotalFalta();
-  el.innerHTML = `${levTopo("Levantamento · " + lev.proj.codigo, "sair", faltam ? `<span class="lev-chip lev-falta">faltam ${faltam}</span>` : "")}
+  el.innerHTML = `${levTopo("Levantamento · " + lev.proj.codigo, "sair", faltam ? `<span class="lev-chip lev-falta">pendente ${faltam}/${levTotalAmbientes()}</span>` : "")}
     <div class="lev-corpo"><div class="mini">${esc(lev.proj.nome)}. Crie os pavimentos e os ambientes; cada ambiente tem a sua página de levantamento e o pavimento mostra todos juntos.</div>
     ${lev.doc.pavimentos.map((p, i) => `<div class="card lev-card toque" data-lev="pav" data-id="${p.id}"><div class="linha"><div class="t"><b>${esc(p.nome)}</b>
         <div class="p">${p.tipo === "externo" ? "Área externa" : "Interno"} · ${p.ambientes.length} ambiente(s)</div></div>
-        <span class="lev-chip ${levCor(levFaltaDoPav(p))}">${levFaltaDoPav(p) ? "faltam " + levFaltaDoPav(p) : "ok"}</span></div>
+        ${levChipPav(p)}</div>
       <div class="lev-acoes">
         <button class="btn o peq" data-lev="pav-sobe" data-id="${p.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="pav-desce" data-id="${p.id}" ${i === lev.doc.pavimentos.length - 1 ? "disabled" : ""}>↓</button>
         <button class="btn o peq" data-lev="pav-nome" data-id="${p.id}">Renomear</button><button class="btn o peq" data-lev="pav-exclui" data-id="${p.id}">Excluir</button></div></div>`).join("")
@@ -303,7 +307,7 @@ function levDesenhar() {
 
 function levTelaPavimento(el) {
   const pav = lev.doc.pavimentos.find((p) => p.id === lev.pav); if (!pav) { lev.tela = "inicio"; return levDesenhar(); }
-  el.innerHTML = `${levTopo(pav.nome, "inicio", `<span class="lev-chip ${levCor(levFaltaDoPav(pav))}">${levFaltaDoPav(pav) ? "faltam " + levFaltaDoPav(pav) : "ok"}</span>`)}
+  el.innerHTML = `${levTopo(pav.nome, "inicio", levChipPav(pav))}
     <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar; dois dedos ampliam e movem a área.</div>
       <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
       <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button><button class="btn o peq" data-lev="pavdesfaz">Desfazer movimento</button></div>
