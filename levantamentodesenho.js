@@ -185,7 +185,7 @@ function levDesPintar() {
     if (v.tipo === "porta" || v.tipo === "porta_janela") { const l = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0), ini0 = v.dobradica === "inicio", [hx, hy] = ini0 ? [x0, y0] : [x1, y1], base = ini0 ? ang : ang + Math.PI, sinal = (v.abertura === "dentro" ? 1 : -1) * (levDesOrient(a) > 0 ? -1 : 1) * (ini0 ? -1 : 1); ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.arc(hx, hy, l, base, base + sinal * Math.PI / 2, sinal < 0); ctx.stroke(); ctx.setLineDash([]); }          // arco da porta tracejado (04/12/2026); a folha aberta é o retângulo cinza de levDesPintarPorta
     if (v.tipo === "porta" || v.tipo === "porta_janela") levDesPintarPorta(ctx, v, { x0, y0, x1, y1, ux, uy, esp, esc: ed.esc, orient: levDesOrient(a), fechado: !!nf });
     if (v.tipo === "vao_livre") { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
-    if (!v.confirmado) vaosSug.push({ v, cx: (x0 + x1) / 2 + sx, cy: (y0 + y1) / 2 + sy, ux, uy, nf });
+    vaosSug.push({ v, x0: x0 + sx, y0: y0 + sy, x1: x1 + sx, y1: y1 + sy, ux, uy, nf });
   });
   // lacuna do fechamento
   if (a.fechado) { const g = levGeo(a); if (!g.fecha && pts.length) { const fim = [g.pontos[n - 1][0] + vet[n - 1].ux * vet[n - 1].c, g.pontos[n - 1][1] + vet[n - 1].uy * vet[n - 1].c], [x0, y0] = levDesTela(...fim), [x1, y1] = levDesTela(...g.pontos[0]); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#B3261E"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); } }
@@ -449,7 +449,7 @@ function levDesToque(cx, cy) {
   { const pn = levDesPinoEm(w); if (pn) { levPinoEditar(a, pn.id); return; } }
   if (ed.tool === "proj") { levDesToqueProj(w, raio); return; }
   if (ed.tool === "nivel") { levDesToqueNivel(w); return; }
-  if (rot && rot.vao) { levVaoConfirmar(rot.vao); return; }
+  if (rot && rot.vao) { const vv = a.vaos.find((q) => q.id === rot.vao); if (vv && vv.confirmado) levVaoEditar(a, vv.id); else levVaoConfirmar(rot.vao); return; }
   if (rot && rot.div) { levDivisoriaEditar(rot.div); return; }
   if (rot && rot.sug) { levSugPerguntar(rot.i); return; }                 // tocar na sugestão esmaecida ("4 · 312?") pergunta: confirmar ou editar (04/12/2026)
   if ((ed.tool === "canto" && a.fechado) || ed.tool === "mover") { const dv = levDivEm(w, raio * 0.7); if (dv) { levDivisoriaEditar(dv.id); return; } }
@@ -493,15 +493,23 @@ function levDesToque(cx, cy) {
     levDesDestacarNaParede(w, raio);
   }
 }
-// Medida sugerida da abertura (04/12/2026): enquanto não confirmada, a medida padrão aparece em cinza e itálico ("90 × 210?"), do lado oposto ao giro da porta; tocar abre Confirmar / Editar.
+// Cota da abertura (04/12/2026, Eduardo: "como cota", igual às cotas do Dudoo nas telas de projeto: linha fina cinza paralela à parede, tracinhos de 4 px nas pontas e o número acima da linha, sem caixa).
+// Não confirmada: tudo em cinza claro e itálico, "90?" (sugestão: tocar abre Confirmar/Editar). Confirmada: cinza escuro, número normal (tocar edita). Do lado oposto ao giro da porta.
 function levDesPintarVaosSug(ctx, lista, esp) {
   lista.forEach((q) => {
-    const v = q.v, txt = `${levFmt(v.largura)} × ${levFmt(v.altura)}?`, sinal = v.abertura === "fora" ? -1 : 1;
-    const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 16 + (ext > 0 ? 30 : 0);
-    const x = q.cx + nx * ext * off, y = q.cy + ny * ext * off;
-    ctx.font = "italic 600 13px Jost, sans-serif"; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
-    ctx.fillStyle = "#E4E2DC"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - 11, w, 22, 6) : ctx.rect(x - w / 2, y - 11, w, 22); ctx.fill();
-    ctx.fillStyle = "#6B6B6B"; ctx.fillText(txt, x, y + 4); ed.rotulos.push({ vao: v.id, x, y, w, sug: true });
+    const v = q.v, sug = !v.confirmado, txt = sug ? `${levFmt(v.largura)}?` : levFmt(v.largura), sinal = v.abertura === "fora" ? -1 : 1;
+    const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 34 : 0), ox = nx * ext * off, oy = ny * ext * off;
+    const [x0, y0, x1, y1] = [q.x0 + ox, q.y0 + oy, q.x1 + ox, q.y1 + oy], cor = sug ? "#9C9A93" : "#464641";
+    ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    [[x0, y0, q.x0, q.y0], [x1, y1, q.x1, q.y1]].forEach(([cx, cy, wx, wy]) => {
+      ctx.beginPath(); ctx.moveTo(cx - nx * ext * 4, cy - ny * ext * 4); ctx.lineTo(cx + nx * ext * 4, cy + ny * ext * 4); ctx.lineWidth = 2; ctx.stroke();      // tracinho da ponta
+      ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(wx + nx * ext * (esp / 2 + 2), wy + ny * ext * (esp / 2 + 2)); ctx.lineTo(cx, cy); ctx.stroke();                  // linha de chamada da parede até a cota
+    });
+    const mx = (x0 + x1) / 2 + nx * ext * 11, my = (y0 + y1) / 2 + ny * ext * 11;
+    ctx.font = `${sug ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(txt, mx, my + 4.5);
+    const w = Math.max(ctx.measureText(txt).width + 14, 44); ed.rotulos.push({ vao: v.id, x: mx, y: my, w, sug });
+    ctx.restore();
   });
 }
 function levVaoConfirmar(id) {
