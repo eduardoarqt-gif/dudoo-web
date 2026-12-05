@@ -191,6 +191,7 @@ function levDesPintar() {
   // cotas das paredes (tocar para digitar)
   ed.rotulos = [];
   const sugs = levSugestoes(a);
+  const itens = [];
   for (let i = 0; i < n; i++) {
     const s = levDesParedeSeg(i); if (!s) continue;
     const p = a.paredes[i], ang = p.angular, pend = ang && ang.metodo === "catetos" ? !(ang.a && ang.b) : !p.medida;
@@ -200,10 +201,26 @@ function levDesPintar() {
     const sug = pend && sugs[i], calc = !pend && a.calculadas && a.calculadas["parede:" + i];
     const txt = sug ? `P${i + 1} · ${levFmt(sug.valor)}?` : pend ? `P${i + 1}?` : `P${i + 1} · ${est}${levFmt(v)}`;                       // número da parede na planta (o mesmo da lista de pendências)
     ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
+    const base = levDesTela(mx, my);
+    itens.push({ i, tx, ty, w, txt, sug, calc, pend, est, p, ang, nx, ny, ux: dx / l, uy: dy / l, ox: base[0], oy: base[1], curto: Math.min(v, l) * ed.esc < w + 16, lider: false });
+  }
+  // Parede curta (o texto não cabe nela): legenda e cota saem para fora, com linha de chamada até a parede (04/12/2026); duas curtas vizinhas se afastam ao longo da parede para não se sobrepor.
+  const caixas = itens.filter((it) => !it.curto).map((it) => [it.tx - it.w / 2, it.ty - 11, it.w, 22]);
+  const bate = (x, y, w) => caixas.some(([cx, cy, cw, ch]) => Math.abs(x - (cx + cw / 2)) < (w + cw) / 2 + 4 && Math.abs(y - (cy + ch / 2)) < ch + 4);
+  itens.filter((it) => it.curto).forEach((it) => {
+    const bx = it.tx + it.nx * 46, by = it.ty + it.ny * 46;
+    let cx = bx, cy = by;
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { cx = bx + it.ux * k * 30; cy = by + it.uy * k * 30; if (!bate(cx, cy, it.w)) break; }
+    it.tx = cx; it.ty = cy; it.lider = true; caixas.push([cx - it.w / 2, cy - 11, it.w, 22]);
+  });
+  itens.filter((it) => it.lider).forEach((it) => { const sx = it.ox + (a.fechado ? it.nx * esp / 2 : 0), sy = it.oy + (a.fechado ? it.ny * esp / 2 : 0); ctx.strokeStyle = "#1B1B1B"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(it.tx, it.ty); ctx.stroke(); ctx.fillStyle = "#1B1B1B"; ctx.beginPath(); ctx.arc(sx, sy, 2.6, 0, 7); ctx.fill(); });
+  itens.forEach((it) => {
+    const { i, tx, ty, w, txt, sug, calc, pend, est, p, ang } = it;
+    ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center";
     ctx.fillStyle = sug ? "#E4E2DC" : pend ? "#B3261E" : est ? "#C27A00" : "#1B1B1B"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(tx - w / 2, ty - 11, w, 22, 6) : ctx.rect(tx - w / 2, ty - 11, w, 22); ctx.fill();
     ctx.fillStyle = sug ? "#6B6B6B" : "#fff"; ctx.fillText(txt, tx, ty + 4); ed.rotulos.push({ i, x: tx, y: ty, w, sug: !!sug });
     if (ed.livre || p.angulo || ang) { const g = a.fechado ? levTrechoAngulo(a, i) : null; if (g) { ctx.fillStyle = "#555"; ctx.font = "11px Jost, sans-serif"; ctx.fillText(`${levFmt(g)}°`, tx, ty + 22); } }
-  }
+  });
   levDesPintarDivisorias(ctx);
   // cantos
   a.cantos.forEach((c, i) => { const [x, y] = levDesTela(...(pts[i] || c)); ctx.beginPath(); ctx.arc(x, y, i === 0 ? 8 : 6, 0, 7); ctx.fillStyle = i === 0 ? "#B3261E" : "#fff"; ctx.fill(); ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.stroke(); });
