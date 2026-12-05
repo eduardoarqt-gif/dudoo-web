@@ -7,7 +7,7 @@
 const LEV_ESPESSURA = 15, LEV_PE_DIREITO = 260, LEV_TOLERANCIA = 2;
 const LEV_VAOS = { porta: "Porta", janela: "Janela", porta_janela: "Porta-janela", vao_livre: "Vão livre" };
 // Sigla da parede (04/12/2026, Eduardo: "P" na arquitetura é porta): PAR1, PAR2... em tela, lista, avisos e formulários.
-const LEV_PAR = "M";
+const LEV_PAR = "W";
 const LEV_PORTA_PADRAO = { folha_esp: 3.5, marco: 3, guarnicao: 7, guarnicao_esp: 1.5 };          // a mesma regra de levantamentoobra.py (FOLHA_ESP_PADRAO, MARCO_ESP_PADRAO, GUARNICAO_LARG_PADRAO, GUARNICAO_ESP)
 const LEV_PADROES = { porta: [80, 210, 0], janela: [120, 120, 110], porta_janela: [200, 210, 0], vao_livre: [90, 210, 0] };
 const LEV_SIGLAS = { TB: "Tomada baixa", TM: "Tomada média", TL: "Tomada alta", IS: "Interruptor", AF: "Água fria", AQ: "Água quente", EG: "Esgoto", GS: "Gás", EVH: "Ar-condicionado", QD: "Quadro", OUT: "Outro" };
