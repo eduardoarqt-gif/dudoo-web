@@ -144,10 +144,7 @@ function levPendentes(amb) {
     if (a && a.metodo === "triangulo" && !a.d) f.push({ id: `parede:${i}:diagonal`, rotulo: `${nome} em ângulo: diagonal entre as pontas` });
     if (a && a.metodo === "angulo" && !a.angulo && !p.angulo) f.push({ id: `parede:${i}:angulo`, rotulo: `${nome} em ângulo: ângulo no canto` });
   });
-  if (n >= 3) {
-    if (!amb.geral_x) f.push({ id: "geral_x", rotulo: "Geral na horizontal" });
-    if (!amb.geral_y) f.push({ id: "geral_y", rotulo: "Geral na vertical" });
-  }
+  // Geral (ponta a ponta) não é mais cobrada (04/12/2026): em parede reta a medida da parede já é a geral.
   if (n === 4 && amb.diagonais && amb.diagonais.ativo) [1, 2].forEach((k) => { if (!amb.diagonais["d" + k]) f.push({ id: "diagonal:" + k, rotulo: `Diagonal de conferência ${k}` }); });
   if (!amb.pe_direito) f.push({ id: "pe_direito", rotulo: "Pé-direito" });
   amb.vaos.forEach((v) => {
