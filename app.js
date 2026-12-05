@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '148';
+const VERSAO_WEB = '149';
 const VERSAO_WEB_DATA = '05/12/2026';
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
 const $ = (s) => document.querySelector(s);
@@ -1557,6 +1557,15 @@ function garantirRevisaoJs() {
   DudooPush.situacao().then((s) => { estado.pushSit = s; if (estado.dados) desenhar(); }).catch(() => {});
   await carregar(false);
   desenhar();
+  const levPedido = new URLSearchParams(location.search).get("lev");                       // aberto pelo Dudoo do computador ("Abrir editor do iPad"): já no levantamento do projeto
+  if (levPedido) {
+    history.replaceState(null, "", location.pathname + (estado.demo ? "?demo=1" : ""));
+    const abrirLev = () => {                                                              // depois de todos os <script> (levantamento.js vem depois deste arquivo)
+      const proj = ((estado.dados && estado.dados.projetos) || []).find((x) => x.codigo === levPedido);
+      if (proj && typeof levAbrir === "function") { estado.projeto = proj.id; levAbrir(proj.id); }
+    };
+    if (document.readyState === "complete") abrirLev(); else window.addEventListener("load", abrirLev);
+  }
   conferirAparelho(true).catch(() => {});
   enviarFila();
   if ("serviceWorker" in navigator) {

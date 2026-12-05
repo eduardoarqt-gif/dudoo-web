@@ -71,6 +71,7 @@ function levDesFerramentas() {
   const sub = (ed.tool === "vao" ? Object.entries(LEV_VAOS).map(([k, n]) => `<button class="btn ${ed.vaoTipo === k ? "" : "o"} peq" data-levd="vaotipo" data-t="${k}">${n}</button>`).join("") + '<button class="btn o peq" data-levd="padroes">Medidas padrão</button>' : "")
     + (ed.tool === "zona" && ed.zonaPts.length >= 3 ? '<button class="btn peq" data-levd="zonafecha">Fechar zona</button>' : "")
     + (ed.tool === "canto" && !ed.croqui && !ed.amb.fechado && ed.amb.cantos.length >= 3 ? '<button class="btn o peq" data-levd="fechar">Fechar contorno</button>' : "")
+    + (ed.tool === "canto" && !ed.croqui && !ed.amb.cantos.length ? '<button class="btn o peq" data-levd="retangulo" title="Ambiente retangular: informe a largura e o comprimento e o contorno já nasce fechado">Retângulo</button>' : "")
     + (ed.tool === "canto" && !ed.croqui && levDesNosColineares().length ? `<button class="btn o peq" data-levd="limparnos">Limpar nós (${levDesNosColineares().length})</button>` : "")
     + (ed.tool === "comodo" ? (ed.amb.conjunto ? '<button class="btn o peq" data-levd="comodovolta" title="Desfaz a separação e mostra o desenho conjunto de novo">Voltar ao conjunto</button>' : (ed.amb.fechado && (ed.amb.divisorias || []).length ? `<button class="btn peq" data-levd="comodosep" title="Cada cômodo vira um ambiente do pavimento, com suas paredes, portas e janelas">Separar em ambientes (${levComodosFaces().length})</button>` : "")) : "")
     + (ed.tool === "objeto" ? Object.entries(LEV_OBJ_TIPOS).map(([k, n]) => `<button class="btn ${(ed.objTipo || "movel") === k ? "" : "o"} peq" data-levd="objtipo" data-t="${k}">${n}</button>`).join("") : "")
@@ -1140,6 +1141,7 @@ document.addEventListener("click", (e) => {
     case "descartar": if (confirm("Descartar o rascunho deste desenho? O que foi feito desde o último Finalizar se perde.")) levDesSair(true); break;
     case "reiniciar": levDesReiniciar(); break;
     case "ferr": { const neutro = a.fechado ? "mover" : "canto", t = b.dataset.t; ed.tool = ed.tool === t ? neutro : t; ed.ajuda = ed.tool; ed.zonaPts = []; ed.sel = ""; ed.selProj = null; ed.projCadeia = null; ed.selCanto = -1; ed.ponta = "fim"; ed.destaque = null; levDesFerramentas(); levDesPintar(); levDesPainelCanto(); levDesPainel(); break; }       // tocar de novo na ferramenta ativa desativa (volta à neutra)
+    case "retangulo": levDesRetangulo(); break;
     case "fechar": if (!a.fechado && a.cantos.length >= 3) { const antes = levDesSnap(); a.fechado = true; ed.ponta = "fim"; levDesMudou(antes); levDesEnquadrar(); } break;
     case "cantomedida": levDesCantoMedida(+b.dataset.i); break;
     case "cantolivre": ed.cantoLivre = !ed.cantoLivre; levDesPainelCanto(); break;
@@ -1207,3 +1209,20 @@ function levPadroesEditar() {
   });
 }
 window.addEventListener("resize", () => { if (document.getElementById("levd")) levDesPintar(); });
+
+
+// Ambiente retangular (05/12/2026, Eduardo: "uma opção pra desenhar um quadrado, pra ambientes retângulo certinho"): largura x comprimento e o contorno nasce fechado, com as 4 paredes já medidas.
+function levDesRetangulo() {
+  const a = ed.amb; if (a.cantos.length) return;
+  levForm("Ambiente retangular", [
+    { k: "l", rot: "Largura (cm) — parede de cima e de baixo", num: true },
+    { k: "c", rot: "Comprimento (cm) — paredes laterais", num: true },
+  ], "Desenhar", (r) => {
+    if (!(r.l >= 10) || !(r.c >= 10)) { avisar("Informe a largura e o comprimento, em centímetros."); return false; }
+    const antes = levDesSnap(), L = Math.round(r.l), C = Math.round(r.c);
+    a.cantos = [[0, 0], [L, 0], [L, C], [0, C]];
+    a.paredes = [L, C, L, C].map((m) => { const w = levNovaParede(); w.medida = m; return w; });
+    a.fechado = true; ed.ponta = "fim"; ed.selCanto = -1;
+    levDesMudou(antes); levDesEnquadrar(); levDesFerramentas(); levDesPainelCanto();
+  });
+}
