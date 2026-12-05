@@ -172,6 +172,7 @@ function levDesPintar() {
     ctx.stroke(); ctx.restore();
   }
   // vãos
+  const vaosSug = [];
   a.vaos.forEach((v) => {
     const s = levDesParedeSeg(v.parede); if (!s || !vet) return;
     const comp = vet[v.parede].c, [ini, fim] = levIntervalo(v, comp), ux = vet[v.parede].ux, uy = vet[v.parede].uy, p0 = [s[0][0] + ux * ini, s[0][1] + uy * ini], p1 = [s[0][0] + ux * fim, s[0][1] + uy * fim];
@@ -184,6 +185,7 @@ function levDesPintar() {
     if (v.tipo === "porta" || v.tipo === "porta_janela") { const l = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0), ini0 = v.dobradica === "inicio", [hx, hy] = ini0 ? [x0, y0] : [x1, y1], base = ini0 ? ang : ang + Math.PI, sinal = (v.abertura === "dentro" ? 1 : -1) * (levDesOrient(a) > 0 ? -1 : 1) * (ini0 ? -1 : 1); ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.arc(hx, hy, l, base, base + sinal * Math.PI / 2, sinal < 0); ctx.stroke(); ctx.setLineDash([]); }          // arco da porta tracejado (04/12/2026); a folha aberta é o retângulo cinza de levDesPintarPorta
     if (v.tipo === "porta" || v.tipo === "porta_janela") levDesPintarPorta(ctx, v, { x0, y0, x1, y1, ux, uy, esp, esc: ed.esc, orient: levDesOrient(a), fechado: !!nf });
     if (v.tipo === "vao_livre") { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
+    if (!v.confirmado) vaosSug.push({ v, cx: (x0 + x1) / 2 + sx, cy: (y0 + y1) / 2 + sy, ux, uy, nf });
   });
   // lacuna do fechamento
   if (a.fechado) { const g = levGeo(a); if (!g.fecha && pts.length) { const fim = [g.pontos[n - 1][0] + vet[n - 1].ux * vet[n - 1].c, g.pontos[n - 1][1] + vet[n - 1].uy * vet[n - 1].c], [x0, y0] = levDesTela(...fim), [x1, y1] = levDesTela(...g.pontos[0]); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#B3261E"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); } }
@@ -223,6 +225,7 @@ function levDesPintar() {
     ctx.fillStyle = sug ? "#6B6B6B" : "#fff"; ctx.fillText(txt, tx, ty + 4); ed.rotulos.push({ i, x: tx, y: ty, w, sug: !!sug });
     if (ed.livre || p.angulo || ang) { const g = a.fechado ? levTrechoAngulo(a, i) : null; if (g) { ctx.fillStyle = "#555"; ctx.font = "11px Jost, sans-serif"; ctx.fillText(`${levFmt(g)}°`, tx, ty + 22); } }
   });
+  levDesPintarVaosSug(ctx, vaosSug, esp);
   levDesPintarDivisorias(ctx);
   // cantos
   a.cantos.forEach((c, i) => { const [x, y] = levDesTela(...(pts[i] || c)); ctx.beginPath(); ctx.arc(x, y, i === 0 ? 8 : 6, 0, 7); ctx.fillStyle = i === 0 ? "#B3261E" : "#fff"; ctx.fill(); ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.stroke(); });
@@ -301,7 +304,7 @@ function levDesVaoEm(w, raio) {
 function levDesDistSeg(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
 function levDesRotuloEm(cx, cy) {                                      // etiqueta da parede (P3?) sob o dedo: alvo mínimo de ~44 px, vale em qualquer ferramenta
   const r = document.getElementById("levd-cv").getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
-  return (ed.rotulos || []).find((l) => l.i != null && Math.abs(px - l.x) < Math.max(l.w / 2 + 4, 22) && Math.abs(py - l.y) < 22) || null;
+  return (ed.rotulos || []).find((l) => (l.i != null || l.vao) && Math.abs(px - l.x) < Math.max(l.w / 2 + 4, 22) && Math.abs(py - l.y) < 22) || null;
 }
 function levDesDown(e) {
   if (ed.croqui && ed.dd) { ed.dd.ponteiroBaixo(e); return; }
@@ -446,6 +449,7 @@ function levDesToque(cx, cy) {
   { const pn = levDesPinoEm(w); if (pn) { levPinoEditar(a, pn.id); return; } }
   if (ed.tool === "proj") { levDesToqueProj(w, raio); return; }
   if (ed.tool === "nivel") { levDesToqueNivel(w); return; }
+  if (rot && rot.vao) { levVaoConfirmar(rot.vao); return; }
   if (rot && rot.div) { levDivisoriaEditar(rot.div); return; }
   if (rot && rot.sug) { levSugPerguntar(rot.i); return; }                 // tocar na sugestão esmaecida ("4 · 312?") pergunta: confirmar ou editar (04/12/2026)
   if ((ed.tool === "canto" && a.fechado) || ed.tool === "mover") { const dv = levDivEm(w, raio * 0.7); if (dv) { levDivisoriaEditar(dv.id); return; } }
@@ -488,6 +492,22 @@ function levDesToque(cx, cy) {
     const zona = (a.zonas_pd || []).find((q) => levDentro(w, q.poligono)); if (zona) { levZonaEditar(zona); return; }
     levDesDestacarNaParede(w, raio);
   }
+}
+// Medida sugerida da abertura (04/12/2026): enquanto não confirmada, a medida padrão aparece em cinza e itálico ("90 × 210?"), do lado oposto ao giro da porta; tocar abre Confirmar / Editar.
+function levDesPintarVaosSug(ctx, lista, esp) {
+  lista.forEach((q) => {
+    const v = q.v, txt = `${levFmt(v.largura)} × ${levFmt(v.altura)}?`, sinal = v.abertura === "fora" ? -1 : 1;
+    const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 16 + (ext > 0 ? 30 : 0);
+    const x = q.cx + nx * ext * off, y = q.cy + ny * ext * off;
+    ctx.font = "italic 600 13px Jost, sans-serif"; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
+    ctx.fillStyle = "#E4E2DC"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - 11, w, 22, 6) : ctx.rect(x - w / 2, y - 11, w, 22); ctx.fill();
+    ctx.fillStyle = "#6B6B6B"; ctx.fillText(txt, x, y + 4); ed.rotulos.push({ vao: v.id, x, y, w, sug: true });
+  });
+}
+function levVaoConfirmar(id) {
+  const a = ed.amb, v = a.vaos.find((q) => q.id === id); if (!v) return;
+  abrirFolha(`${LEV_VAOS[v.tipo]}: ${levFmt(v.largura)} × ${levFmt(v.altura)} cm?`, `<div class="mini">Medida padrão. Confirme se bate com a trena ou edite.</div><button type="button" class="btn o" id="lf-vao-editar" style="margin-top:12px;width:100%">Editar medida</button>`, "Confirmar", () => { const antes = levDesSnap(); v.confirmado = true; levDesMudou(antes); });
+  const b = document.getElementById("lf-vao-editar"); if (b) b.addEventListener("click", () => { fecharFolha(); levVaoEditar(a, id); });
 }
 function levSugPerguntar(i) {
   const s = levSugestoes(ed.amb)[i]; if (!s) { levDesCota(i); return; }
