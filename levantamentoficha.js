@@ -498,7 +498,10 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
   });
   (a.paredes[i].pontos || []).forEach((t) => {
     const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = pd - (t.altura ?? t.gy ?? 100), px = X(cx), py = Y(cy);
-    levSimboloPonto(ctx, t.sigla, px, py, 28 * dpr, pend, dpr);
+    if (t.sigla === "QD" && t.larg && t.alt_q) {                                                // quadro com medida: retângulo no tamanho real (centro = o ponto), com a medida escrita
+      const qw = t.larg * s, qh = t.alt_q * s, cor = pend ? "#B3261E" : "#1B5FAA"; ctx.save(); ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.strokeStyle = cor; ctx.lineWidth = 2 * dpr; ctx.fillRect(px - qw / 2, py - qh / 2, qw, qh); ctx.strokeRect(px - qw / 2, py - qh / 2, qw, qh);
+      ctx.fillStyle = cor; ctx.font = `600 ${11 * dpr}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(`QD ${levFmt(t.larg)}x${levFmt(t.alt_q)}${t.prof ? "x" + levFmt(t.prof) : ""}`, px, py - qh / 2 + 14 * dpr); ctx.restore();
+    } else levSimboloPonto(ctx, t.sigla, px, py, 28 * dpr, pend, dpr);
     if (!pend) {                                                                                // cotas do ponto (04/12/2026): horizontal (do canto de início) e vertical (do piso), linha fina com tracinhos e o número FORA da linha
       const cor = "#1B5FAA", tk = 4 * dpr, hx0 = X(0), hx1 = px - 13 * dpr, vy0 = py + 20 * dpr, vy1 = Y(pd);
       ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineWidth = 1 * dpr; ctx.font = `600 ${12 * dpr}px Jost, sans-serif`;
@@ -603,9 +606,11 @@ function levPontoEditar(a, i, t) {
   levForm(`${LEV_SIGLAS[t.sigla]} · parede ${LEV_PAR}${i + 1}`, [
     { html: levBotaoExcluir("Excluir este ponto").replace("margin-top:12px", "margin-top:0;margin-bottom:6px") },      // no topo: com as duas rodas o botão ficava fora da tela
     { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, roda: { min: 0, max: 400, passo: 1, passos: [1, 5, 10], padrao: 30 } },
+    ...(t.sigla === "QD" ? [{ k: "ql", rot: "Quadro: largura (cm)", v: t.larg, roda: { min: 0, max: 300, passo: 1, passos: [1, 5, 10], padrao: 40, recolhida: true } }, { k: "qa", rot: "Quadro: altura (cm)", v: t.alt_q, roda: { min: 0, max: 300, passo: 1, passos: [1, 5, 10], padrao: 50, recolhida: true } }, { k: "qp", rot: "Quadro: profundidade (cm)", v: t.prof, roda: { min: 0, max: 100, passo: 1, passos: [1, 5], padrao: 12, recolhida: true } }] : []),
     { k: "s", rot: "Tipo", v: (t.sigla === "TB" || t.sigla === "TL") ? "TM" : t.sigla, op: LEV_PONTOS_ORDEM.map((s) => [s, s === "TM" ? "TOM · Tomada" : `${s} · ${LEV_SIGLAS[s]}`]) }, { k: "o", rot: "Nota curta", v: t.obs },
   ], "Salvar", (r) => {
     t.x = r.x; t.altura = r.a; t.sigla = r.s;
+    if (t.sigla === "QD") { if ("ql" in r) { t.larg = r.ql; t.alt_q = r.qa; t.prof = r.qp; } } else { delete t.larg; delete t.alt_q; delete t.prof; }
     if (t.sigla === "TB" || t.sigla === "TM" || t.sigla === "TL") t.sigla = t.altura == null ? "TM" : t.altura <= 35 ? "TB" : t.altura <= 150 ? "TM" : "TL";       // tomada é um botão só: baixa/média/alta sai da altura medida t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null;
     levMarcarSujo(); levVistaDesenhar();
   });
