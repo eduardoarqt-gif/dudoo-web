@@ -180,6 +180,7 @@ function levDesPintar() {
     ctx.strokeStyle = pend ? "#B3261E" : v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.lineWidth = 2;
     if (v.tipo === "janela" || v.tipo === "porta_janela") { const nx = -uy * esp * 0.4, ny = ux * esp * 0.4; [-1, 0, 1].forEach((k) => { ctx.beginPath(); ctx.moveTo(x0 + sx + nx * k, y0 + sy + ny * k); ctx.lineTo(x1 + sx + nx * k, y1 + sy + ny * k); ctx.stroke(); }); }
     if (v.tipo === "porta" || v.tipo === "porta_janela") { const l = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0), ini0 = v.dobradica === "inicio", [hx, hy] = ini0 ? [x0, y0] : [x1, y1], base = ini0 ? ang : ang + Math.PI, sinal = (v.abertura === "dentro" ? 1 : -1) * (levDesOrient(a) > 0 ? -1 : 1) * (ini0 ? -1 : 1); ctx.beginPath(); ctx.arc(hx, hy, l, base, base + sinal * Math.PI / 2, sinal < 0); ctx.stroke(); ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(base + sinal * Math.PI / 2) * l, hy + Math.sin(base + sinal * Math.PI / 2) * l); ctx.stroke(); }
+    if (v.tipo === "porta" || v.tipo === "porta_janela") levDesPintarPorta(ctx, v, { x0, y0, x1, y1, ux, uy, esp, esc: ed.esc, orient: levDesOrient(a), fechado: !!nf });
     if (v.tipo === "vao_livre") { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
   });
   // lacuna do fechamento
@@ -219,6 +220,23 @@ function levDesPintar() {
   // avisos
   const av = levAvisos(a).concat(a.escadas.flatMap((e) => levEscadaCalc(e).avisos));
   if (av.length) { ctx.fillStyle = "rgba(179,38,30,.92)"; ctx.fillRect(10, r.height - 34, Math.min(r.width - 20, 640), 26); ctx.fillStyle = "#fff"; ctx.font = "12px Jost, sans-serif"; ctx.textAlign = "left"; ctx.fillText(av[0].slice(0, 90), 18, r.height - 16); }
+}
+// Porta como na obra (04/12/2026): marco em C "abraçando" a ponta da parede nos dois lados do vão (batente dentro + guarnição nas duas faces) e a folha aberta a 90° com espessura,
+// em cinza claro. Mesma geometria de `desenho_da_porta` (levantamentoobra.py): q = distância a partir da face do batente para dentro da parede, t = para fora a partir da face interna.
+function levDesPintarPorta(ctx, v, g) {
+  const m = (v.marco || LEV_PORTA_PADRAO.marco) * g.esc, gu = (v.guarnicao || LEV_PORTA_PADRAO.guarnicao) * g.esc, eg = LEV_PORTA_PADRAO.guarnicao_esp * g.esc, f = (v.folha_esp || LEV_PORTA_PADRAO.folha_esp) * g.esc, E = g.esp;
+  const ini0 = v.dobradica === "inicio", ang = Math.atan2(g.y1 - g.y0, g.x1 - g.x0), base = ini0 ? ang : ang + Math.PI;
+  const sinD = (g.orient > 0 ? -1 : 1) * (ini0 ? -1 : 1), inv = [Math.cos(base + sinD * Math.PI / 2), Math.sin(base + sinD * Math.PI / 2)];      // para dentro do ambiente (abertura "dentro")
+  const nrm = [-inv[0], -inv[1]], tb = g.fechado ? 0 : -E / 2, w = [g.ux, g.uy], L = Math.hypot(g.x1 - g.x0, g.y1 - g.y0);
+  const poli = (pts) => { ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+  ctx.fillStyle = "#D9D7D1"; ctx.strokeStyle = "#77746C"; ctx.lineWidth = 1; ctx.setLineDash([]); ctx.lineJoin = "miter";
+  [[-1, g.x0, g.y0], [1, g.x1, g.y1]].forEach(([lado, bx, by]) => {
+    const P = (q, t) => [bx + w[0] * lado * q + nrm[0] * (t + tb), by + w[1] * lado * q + nrm[1] * (t + tb)];
+    poli([P(gu, -eg), P(-m, -eg), P(-m, E + eg), P(gu, E + eg), P(gu, E), P(0, E), P(0, 0), P(gu, 0)]);
+  });
+  const fora = v.abertura === "fora", dl = fora ? nrm : inv, [hx, hy] = ini0 ? [g.x0, g.y0] : [g.x1, g.y1], sh = ini0 ? 1 : -1, th = (fora ? E : 0) + tb;
+  const c0 = [hx + w[0] * sh * m + nrm[0] * th, hy + w[1] * sh * m + nrm[1] * th], c1 = [c0[0] + w[0] * sh * f, c0[1] + w[1] * sh * f];
+  poli([c0, c1, [c1[0] + dl[0] * L, c1[1] + dl[1] * L], [c0[0] + dl[0] * L, c0[1] + dl[1] * L]]);
 }
 function levTrechoAngulo(a, i) {
   const v = levVetores(a), n = v.length, p = a.paredes[i]; if (!(p.angulo || p.angular)) return null;

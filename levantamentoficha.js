@@ -205,7 +205,8 @@ function levVaoEditar(a, id) {
     { k: "l", rot: "Largura (cm)", v: v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: "Altura (cm)", v: v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
     { k: "d", rot: "Distância do canto até a abertura (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
-    ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] }] : []),
+    ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] },
+      { k: "fe", rot: "Espessura da folha (cm)", v: v.folha_esp ?? LEV_PORTA_PADRAO.folha_esp, num: true }, { k: "mc", rot: "Batente: espessura dentro do vão (cm)", v: v.marco ?? LEV_PORTA_PADRAO.marco, num: true }, { k: "gu", rot: "Guarnição: largura sobre a parede (cm)", v: v.guarnicao ?? LEV_PORTA_PADRAO.guarnicao, num: true }] : []),
     ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
     { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
     ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
@@ -213,7 +214,7 @@ function levVaoEditar(a, id) {
   ], "Salvar", (r) => {
     const campoD = document.getElementById("lf-d"), campoP = document.getElementById("lf-p"), dist = campoD ? levNumZ(campoD.value) : r.d, peit = campoP ? levNumZ(campoP.value) : r.p;
     Object.assign(v, { largura: r.l || v.largura, altura: r.h || v.altura, peitoril: peit ?? v.peitoril, distancia: dist, ref: r.ref, confirmado: true, obs: r.ob });
-    if (porta) { v.dobradica = r.dob; v.abertura = r.ab; }
+    if (porta) { v.dobradica = r.dob; v.abertura = r.ab; [["folha_esp", r.fe], ["marco", r.mc], ["guarnicao", r.gu]].forEach(([k, x]) => { if (x > 0) v[k] = x; else delete v[k]; }); }
     if (janela || porta) { v.folhas = r.fo; v.n_folhas = Math.max(1, Math.min(6, Math.round(r.nf || 1))); }
     v.centralizado = /^s/i.test(r.cen || "");
     if (v.distancia != null && v.centralizado) v.centralizado = false;
