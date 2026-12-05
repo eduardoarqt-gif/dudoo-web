@@ -193,38 +193,43 @@ function levDesPintar() {
   // escadas
   (a.escadas || []).forEach((e) => { const ps = levDesEscadaPolis(e); ps.forEach((p) => { ctx.beginPath(); p.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fill(); ctx.strokeStyle = ed.sel === "e:" + e.id ? "#B3261E" : "#7a6a55"; ctx.lineWidth = 1; ctx.stroke(); }); if (ps.length) { const c = ps[0][0], [sx, sy] = levDesTela(...c); ctx.fillStyle = "#555"; ctx.font = "11px Jost, sans-serif"; ctx.textAlign = "left"; ctx.fillText("SOBE", sx + 4, sy - 4); } });
   levDesPintarDestaque(ctx);
-  // cotas das paredes (tocar para digitar)
+  // COTAS DAS PAREDES (04/12/2026, Eduardo: "em formato de cota", como as do Dudoo): linha fina PARA FORA da parede, tracinhos nas pontas, linhas de chamada vermelho-claro saindo exatamente dos cantos (a linha do contorno)
+  // e o número abaixo da linha. O nome da parede (W1) vira uma etiqueta pequena do lado de dentro. Tocar no número (ou no nome) edita a medida; sugestão = cinza itálico com "?"; pendente = "?" vermelho.
   ed.rotulos = [];
-  const sugs = levSugestoes(a);
-  const itens = [];
+  const sugs = levSugestoes(a), itens = [];
   for (let i = 0; i < n; i++) {
     const s = levDesParedeSeg(i); if (!s) continue;
     const p = a.paredes[i], ang = p.angular, pend = ang && ang.metodo === "catetos" ? !(ang.a && ang.b) : !p.medida;
-    const mx = (s[0][0] + s[1][0]) / 2, my = (s[0][1] + s[1][1]) / 2, dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l = Math.hypot(dx, dy) || 1, off = (esp / 2 + 18) / ed.esc;
+    const dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l = Math.hypot(dx, dy) || 1;
     let nx = dy / l, ny = -dx / l; if (a.fechado && levGeo(a).orient < 0) { nx = -nx; ny = -ny; }
-    const [tx, ty] = levDesTela(mx + nx * off * (a.fechado ? 1 : 1), my + ny * off), v = a.fechado ? levVetores(a)[i].c : l, est = (a.estimadas || {})["parede:" + i] ? "~" : "";
-    const sug = pend && sugs[i], calc = !pend && a.calculadas && a.calculadas["parede:" + i];
-    const txt = sug ? `${LEV_PAR}${i + 1} · ${levFmt(sug.valor)}?` : pend ? `${LEV_PAR}${i + 1}?` : `${LEV_PAR}${i + 1} · ${est}${levFmt(v)}`;                       // número da parede na planta (o mesmo da lista de pendências)
-    ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
-    const base = levDesTela(mx, my);
-    itens.push({ i, tx, ty, w, txt, sug, calc, pend, est, p, ang, nx, ny, ux: dx / l, uy: dy / l, ox: base[0], oy: base[1], curto: Math.min(v, l) * ed.esc < w + 16, lider: false });
+    const v = a.fechado ? levVetores(a)[i].c : l, est = (a.estimadas || {})["parede:" + i] ? "~" : "", sug = pend && sugs[i], calc = !pend && a.calculadas && a.calculadas["parede:" + i];
+    const txt = sug ? `${levFmt(sug.valor)}?` : pend ? "?" : `${est}${levFmt(v)}`;
+    ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; const w = ctx.measureText(txt).width + 12;
+    const A = levDesTela(...s[0]), B = levDesTela(...s[1]), ux = (B[0] - A[0]) / (Math.hypot(B[0] - A[0], B[1] - A[1]) || 1), uy = (B[1] - A[1]) / (Math.hypot(B[0] - A[0], B[1] - A[1]) || 1);
+    const dist = (a.fechado ? esp : esp / 2) + 24;                    // do contorno até a linha de cota: passa a espessura da parede (fechado: toda para fora)
+    itens.push({ i, A, B, nx, ny, ux, uy, dist, txt, w, sug, calc, pend, est, p, ang, curto: Math.hypot(B[0] - A[0], B[1] - A[1]) < w + 12, off: 0 });
   }
-  // Parede curta (o texto não cabe nela): legenda e cota saem para fora, com linha de chamada até a parede (04/12/2026); duas curtas vizinhas se afastam ao longo da parede para não se sobrepor.
-  const caixas = itens.filter((it) => !it.curto).map((it) => [it.tx - it.w / 2, it.ty - 11, it.w, 22]);
-  const bate = (x, y, w) => caixas.some(([cx, cy, cw, ch]) => Math.abs(x - (cx + cw / 2)) < (w + cw) / 2 + 4 && Math.abs(y - (cy + ch / 2)) < ch + 4);
-  itens.filter((it) => it.curto).forEach((it) => {
-    const bx = it.tx + it.nx * 46, by = it.ty + it.ny * 46;
-    let cx = bx, cy = by;
-    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { cx = bx + it.ux * k * 30; cy = by + it.uy * k * 30; if (!bate(cx, cy, it.w)) break; }
-    it.tx = cx; it.ty = cy; it.lider = true; caixas.push([cx - it.w / 2, cy - 11, it.w, 22]);
+  const caixas = [];
+  const bate = (x, y, w) => caixas.some(([cx, cy, cw, ch]) => Math.abs(x - (cx + cw / 2)) < (w + cw) / 2 + 3 && Math.abs(y - (cy + ch / 2)) < ch + 2);
+  itens.forEach((it) => {                                             // posição do número: abaixo da linha de cota; parede curta ou número em cima de outro -> desliza ao longo da linha
+    const mx = (it.A[0] + it.B[0]) / 2 + it.nx * (it.dist + 13 + (it.curto ? 30 : 0)), my = (it.A[1] + it.B[1]) / 2 + it.ny * (it.dist + 13 + (it.curto ? 30 : 0));
+    let cx = mx, cy = my;
+    for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4]) { cx = mx + it.ux * k * (it.w + 4) * (it.curto ? 1 : 0.7); cy = my + it.uy * k * (it.w + 4) * (it.curto ? 1 : 0.7); if (!bate(cx, cy, it.w)) break; }
+    it.tx = cx; it.ty = cy; caixas.push([cx - it.w / 2, cy - 11, it.w, 22]);
   });
-  itens.filter((it) => it.lider).forEach((it) => { const sx = it.ox + (a.fechado ? it.nx * esp / 2 : 0), sy = it.oy + (a.fechado ? it.ny * esp / 2 : 0); ctx.strokeStyle = "#1B1B1B"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(it.tx, it.ty); ctx.stroke(); ctx.fillStyle = "#1B1B1B"; ctx.beginPath(); ctx.arc(sx, sy, 2.6, 0, 7); ctx.fill(); });
   itens.forEach((it) => {
-    const { i, tx, ty, w, txt, sug, calc, pend, est, p, ang } = it;
-    ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center";
-    ctx.fillStyle = sug ? "#E4E2DC" : pend ? "#B3261E" : est ? "#C27A00" : "#1B1B1B"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(tx - w / 2, ty - 11, w, 22, 6) : ctx.rect(tx - w / 2, ty - 11, w, 22); ctx.fill();
-    ctx.fillStyle = sug ? "#6B6B6B" : "#fff"; ctx.fillText(txt, tx, ty + 4); ed.rotulos.push({ i, x: tx, y: ty, w, sug: !!sug });
-    if (ed.livre || p.angulo || ang) { const g = a.fechado ? levTrechoAngulo(a, i) : null; if (g) { ctx.fillStyle = "#555"; ctx.font = "11px Jost, sans-serif"; ctx.fillText(`${levFmt(g)}°`, tx, ty + 22); } }
+    const { i, A, B, nx, ny, ux, uy, dist, txt, sug, calc, pend, est, p, ang } = it, ca = [A[0] + nx * dist, A[1] + ny * dist], cb = [B[0] + nx * dist, B[1] + ny * dist];
+    ctx.save();
+    ctx.strokeStyle = "#E8908A"; ctx.lineWidth = 1; [[A, ca], [B, cb]].forEach(([o, c]) => { ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(c[0] + nx * 5, c[1] + ny * 5); ctx.stroke(); });      // linhas de chamada, saindo exatamente do canto
+    ctx.strokeStyle = pend && !sug ? "#B3261E" : "#464641"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(ca[0], ca[1]); ctx.lineTo(cb[0], cb[1]); ctx.stroke();
+    ctx.lineWidth = 2; [ca, cb].forEach((c) => { ctx.beginPath(); ctx.moveTo(c[0] - nx * 4, c[1] - ny * 4); ctx.lineTo(c[0] + nx * 4, c[1] + ny * 4); ctx.stroke(); });
+    if (it.curto) { ctx.strokeStyle = "#9C9A93"; ctx.lineWidth = 0.8; const m = [(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2]; ctx.beginPath(); ctx.moveTo(m[0], m[1] + 0); ctx.lineTo(it.tx - nx * 11, it.ty - ny * 11); ctx.stroke(); ctx.fillStyle = "#9C9A93"; ctx.beginPath(); ctx.arc(m[0], m[1], 2, 0, 7); ctx.fill(); }      // número deslocado: fio até a linha
+    ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = pend && !sug ? "#B3261E" : sug ? "#8A8880" : est ? "#C27A00" : "#1B1B1B";
+    ctx.fillText(txt, it.tx, it.ty + 4.5); ed.rotulos.push({ i, x: it.tx, y: it.ty, w: it.w, sug: !!sug });
+    // nome da parede: etiqueta pequena do lado de dentro (paredes curtas dispensam: o número já identifica)
+    if (!it.curto) { const nome = `${LEV_PAR}${i + 1}`; ctx.font = "700 11px Jost, sans-serif"; const nw = ctx.measureText(nome).width + 10, bx = (A[0] + B[0]) / 2 - nx * 18, by = (A[1] + B[1]) / 2 - ny * 18; ctx.fillStyle = "rgba(31,30,27,.82)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - nw / 2, by - 9, nw, 18, 5) : ctx.rect(bx - nw / 2, by - 9, nw, 18); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(nome, bx, by + 4); ed.rotulos.push({ i, x: bx, y: by, w: nw, sug: !!sug }); }
+    if (ed.livre || p.angulo || ang) { const g = a.fechado ? levTrechoAngulo(a, i) : null; if (g) { ctx.fillStyle = "#555"; ctx.font = "11px Jost, sans-serif"; ctx.fillText(`${levFmt(g)}°`, it.tx, it.ty + 17); } }
+    ctx.restore();
   });
   levDesPintarVaosSug(ctx, vaosSug, esp);
   levDesPintarDivisorias(ctx);
@@ -499,7 +504,7 @@ function levDesToque(cx, cy) {
 function levDesPintarVaosSug(ctx, lista, esp) {
   lista.forEach((q) => {
     const v = q.v, sug = !v.confirmado, m = levVaoMarco(v), fo = levVaoFolha(v), sinal = v.abertura === "fora" ? -1 : 1;
-    const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 34 : 0), ox = nx * ext * off, oy = ny * ext * off;
+    const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 46 : 0), ox = nx * ext * off, oy = ny * ext * off;
     const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, dx = (q.x1 - q.x0) / dl, dy = (q.y1 - q.y0) / dl, O = [q.x0 - dx * q.ini * ed.esc, q.y0 - dy * q.ini * ed.esc];
     const ts = [0, q.ini + m, q.fim - m, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#9C9A93" : "#464641";
     const textos = [levFmt(Math.round(ts[1] - ts[0])), levFmt(fo.l), levFmt(Math.round(ts[3] - ts[2]))];
