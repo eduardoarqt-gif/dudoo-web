@@ -437,7 +437,13 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
     const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = t.altura != null ? pd - t.altura : pd - (t.gy != null ? pd - t.gy : 100), px = X(cx), py = Y(cy);
     ctx.strokeStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.fillStyle = "#fff"; ctx.lineWidth = 2 * dpr; ctx.fillRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr); ctx.strokeRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr);
     ctx.fillStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.font = `${10 * dpr}px Jost, sans-serif`; ctx.fillText(t.sigla, px, py + 4 * dpr);
-    if (!pend) { ctx.setLineDash([3 * dpr, 3 * dpr]); ctx.beginPath(); ctx.moveTo(px, py + 11 * dpr); ctx.lineTo(px, Y(pd)); ctx.stroke(); ctx.setLineDash([]); ctx.fillText(`${levFmt(t.altura)}`, px + 18 * dpr, py + 4 * dpr); }
+    if (!pend) {                                                                                // cotas do ponto (04/12/2026): horizontal (do canto de início) e vertical (do piso), linha fina com tracinhos e o número FORA da linha
+      const cor = "#1B5FAA", tk = 4 * dpr, hx0 = X(0), hx1 = px - 14 * dpr, vy0 = py + 11 * dpr, vy1 = Y(pd);
+      ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineWidth = 1 * dpr; ctx.font = `600 ${12 * dpr}px Jost, sans-serif`;
+      if (hx1 - hx0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(hx0, py); ctx.lineTo(hx1, py); ctx.moveTo(hx0, py - tk); ctx.lineTo(hx0, py + tk); ctx.moveTo(hx1, py - tk); ctx.lineTo(hx1, py + tk); ctx.stroke(); ctx.textAlign = "center"; ctx.fillText(levFmt(t.x), (hx0 + hx1) / 2, py - 6 * dpr); }
+      if (vy1 - vy0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(px, vy0); ctx.lineTo(px, vy1); ctx.moveTo(px - tk, vy0); ctx.lineTo(px + tk, vy0); ctx.moveTo(px - tk, vy1); ctx.lineTo(px + tk, vy1); ctx.stroke(); ctx.textAlign = "left"; ctx.fillText(levFmt(t.altura), px + 7 * dpr, (vy0 + vy1) / 2 + 4 * dpr); }
+      ctx.restore();
+    }
   });
   (a.pinos || []).filter((q) => q.parede === i).forEach((q) => { const px = X(q.x), py = Y(pd - (q.altura || 0)); ctx.fillStyle = "#6B4FA0"; ctx.beginPath(); ctx.arc(px, py, 10 * dpr, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(q.numero, px, py + 4 * dpr); });
 }
@@ -522,9 +528,9 @@ function levVistaToque(e, cv, a, i, comp, pd) {
 }
 function levPontoEditar(a, i, t) {
   levForm(`${LEV_SIGLAS[t.sigla]} · parede ${LEV_PAR}${i + 1}`, [
+    { html: levBotaoExcluir("Excluir este ponto").replace("margin-top:12px", "margin-top:0;margin-bottom:6px") },      // no topo: com as duas rodas o botão ficava fora da tela
     { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, roda: { min: 0, max: 400, passo: 1, passos: [1, 5, 10], padrao: 30 } },
     { k: "s", rot: "Tipo", v: t.sigla, op: LEV_PONTOS_ORDEM.map((s) => [s, `${s} · ${LEV_SIGLAS[s]}`]) }, { k: "o", rot: "Nota curta", v: t.obs },
-    { html: levBotaoExcluir("Excluir este ponto") },
   ], "Salvar", (r) => {
     t.x = r.x; t.altura = r.a; t.sigla = r.s; t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null;
     levMarcarSujo(); levVistaDesenhar();
