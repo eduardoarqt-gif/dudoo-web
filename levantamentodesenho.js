@@ -217,10 +217,10 @@ function levDesPintar() {
     const { i, A, B, nx, ny, ux, uy, dist, txt, sug, calc, pend, est, p, ang } = it, ca = [A[0] + nx * dist, A[1] + ny * dist], cb = [B[0] + nx * dist, B[1] + ny * dist];
     ctx.save();
     ctx.strokeStyle = "#E8908A"; ctx.lineWidth = 1; [[A, ca], [B, cb]].forEach(([o, c]) => { ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(c[0] + nx * 5, c[1] + ny * 5); ctx.stroke(); });      // linhas de chamada, saindo exatamente do canto
-    ctx.strokeStyle = pend && !sug ? "#B3261E" : "#464641"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(ca[0], ca[1]); ctx.lineTo(cb[0], cb[1]); ctx.stroke();
+    ctx.strokeStyle = sug ? "#F0A58C" : "#E2572B"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(ca[0], ca[1]); ctx.lineTo(cb[0], cb[1]); ctx.stroke();
     ctx.lineWidth = 2; [ca, cb].forEach((c) => { ctx.beginPath(); ctx.moveTo(c[0] - nx * 4, c[1] - ny * 4); ctx.lineTo(c[0] + nx * 4, c[1] + ny * 4); ctx.stroke(); });
     if (it.curto) { ctx.strokeStyle = "#9C9A93"; ctx.lineWidth = 0.8; const m = [(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2]; ctx.beginPath(); ctx.moveTo(m[0], m[1] + 0); ctx.lineTo(it.tx - nx * 11, it.ty - ny * 11); ctx.stroke(); ctx.fillStyle = "#9C9A93"; ctx.beginPath(); ctx.arc(m[0], m[1], 2, 0, 7); ctx.fill(); }      // número deslocado: fio até a linha
-    ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = pend && !sug ? "#B3261E" : sug ? "#8A8880" : est ? "#C27A00" : "#1B1B1B";
+    ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = pend && !sug ? "#B3261E" : sug ? "#8A8880" : est ? "#C27A00" : "#D2481C";
     ctx.fillText(txt, it.tx, it.ty + 4.5); ed.rotulos.push({ i, x: it.tx, y: it.ty, w: it.w, sug: !!sug });
     // nome da parede: etiqueta pequena do lado de dentro (paredes curtas dispensam: o número já identifica)
     if (!it.curto) { const nome = `${LEV_PAR}${i + 1}`; ctx.font = "700 11px Jost, sans-serif"; const nw = ctx.measureText(nome).width + 10, bx = (A[0] + B[0]) / 2 - nx * 18, by = (A[1] + B[1]) / 2 - ny * 18; ctx.fillStyle = "rgba(31,30,27,.82)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - nw / 2, by - 9, nw, 18, 5) : ctx.rect(bx - nw / 2, by - 9, nw, 18); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(nome, bx, by + 4); ed.rotulos.push({ i, x: bx, y: by, w: nw, sug: !!sug }); }
@@ -502,7 +502,7 @@ function levDesPintarVaosSug(ctx, lista, esp) {
     const v = q.v, sug = !v.confirmado, m = levVaoMarco(v), fo = levVaoFolha(v), sinal = v.abertura === "fora" ? -1 : 1;
     const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 46 : 0), ox = nx * ext * off, oy = ny * ext * off;
     const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, dx = (q.x1 - q.x0) / dl, dy = (q.y1 - q.y0) / dl, O = [q.x0 - dx * q.ini * ed.esc, q.y0 - dy * q.ini * ed.esc];
-    const ts = [0, q.ini + m, q.fim - m, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#9C9A93" : "#464641";
+    const ts = [0, q.ini + m, q.fim - m, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#F0A58C" : "#E2572B";
     const textos = [levFmt(Math.round(ts[1] - ts[0])), levFmt(fo.l), levFmt(Math.round(ts[3] - ts[2]))];
     ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor;
     const [a0, a1] = [pt(ts[0]), pt(ts[3])]; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke();
@@ -511,7 +511,7 @@ function levDesPintarVaosSug(ctx, lista, esp) {
     for (let k = 0; k < 3; k++) {
       if (ts[k + 1] - ts[k] < 1) continue;
       const c0 = pt(ts[k]), c1 = pt(ts[k + 1]), mx = (c0[0] + c1[0]) / 2 + nx * ext * 11, my = (c0[1] + c1[1]) / 2 + ny * ext * 11, txt = textos[k] + (sug ? "?" : "");
-      ctx.fillText(txt, mx, my + 4.5); ed.rotulos.push({ vao: v.id, x: mx, y: my, w: Math.max(ctx.measureText(txt).width + 14, 44), sug });
+      ctx.fillStyle = sug ? "#8A8880" : "#D2481C"; ctx.fillText(txt, mx, my + 4.5); ed.rotulos.push({ vao: v.id, x: mx, y: my, w: Math.max(ctx.measureText(txt).width + 14, 44), sug });
     }
     ctx.restore();
   });
