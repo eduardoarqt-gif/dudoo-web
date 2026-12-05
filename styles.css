@@ -295,3 +295,7 @@ body.qd-aberto #abas{display:none}
 /* barra de ferramentas do desenho: botão de texto e de ícone com a MESMA altura (04/12/2026, Eduardo) */
 .levd-ferr .btn.peq{height:40px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;margin:0}
 .levd-ferr .btn.peq.levd-esp{padding:0 9px}
+/* Vista da parede: barra de ferramentas na vertical, à esquerda (04/12/2026, Eduardo) */
+.lev-vista-corpo{display:flex;gap:8px;align-items:flex-start}.lev-vista-corpo .lev-quadro{flex:1;min-width:0}
+.lev-vista-vert{flex-direction:column;flex-wrap:nowrap;gap:4px;margin:0;width:58px;max-height:56vh;overflow-y:auto;flex:none}
+.lev-vista-vert .btn.peq{margin:0;width:100%;height:31px;padding:0 2px;font-size:12px;text-align:center;display:flex;align-items:center;justify-content:center;flex:none}
