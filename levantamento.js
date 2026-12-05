@@ -241,6 +241,12 @@ const levHash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((
 function levCarimbarRasc() {
   Object.values(lev.local.rasc || {}).forEach((r) => { if (!r || typeof r !== "object") return; const { _em, _h, _env, _sent, ...conteudo } = r, h = levHash(JSON.stringify(conteudo)); if (h !== _h) { r._h = h; r._em = levAgora(); } });
 }
+function levRascEstado(r) {                                              // situação do rascunho deste aparelho (para saber se já subiu ao Dudoo)
+  const hora = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+  const versao = typeof VERSAO_WEB !== "undefined" ? ` · app v${VERSAO_WEB}` : "";
+  if (r._env && r._env === r._em) return `Rascunho neste aparelho · já enviado ao Dudoo${r._sent ? " em " + hora(r._sent) : ""}${versao}`;
+  return `Rascunho neste aparelho · ainda não enviado (sobe sozinho em até 20 s, ou toque em Enviar)${versao}`;
+}
 function levRascApagar(id) { if (lev.local.rasc[id] === undefined) return; delete lev.local.rasc[id]; (lev.local.rascApagados = lev.local.rascApagados || []).push(id); }
 function levRascDoServidor(servidor) {
   const sr = (servidor && servidor.rascunhos) || {}, apagados = lev.local.rascApagados || [];
@@ -346,7 +352,7 @@ function levTelaPavimento(el) {
   el.innerHTML = `${levTopo(pav.nome, "inicio", levChipPav(pav))}
     <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar; dois dedos ampliam e movem a área.</div>
       <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
-      <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button><button class="btn o peq" data-lev="pavdesfaz">Desfazer movimento</button><button class="btn o peq" data-lev="quadro">Quadro de esquadrias</button><button class="btn o peq" data-lev="norte">Norte</button></div>
+      <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button><button class="btn o peq" data-lev="pavdesfaz">Desfazer movimento</button><button class="btn o peq" data-lev="quadro">Quadro de esquadrias</button><button class="btn o peq" data-lev="norte">Norte</button><button class="btn o peq" data-lev="areas">Quadro de áreas</button></div>
       ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
         <div class="p">${a.modo === "foto" ? "Foto do croqui" : levTextoDesenho(a)}</div></div>
         <span class="lev-estado"><span class="lev-chip lev-st-${levEstadoAmb(a).k}">${levEstadoAmb(a).rotulo}</span>
@@ -366,6 +372,7 @@ function levTelaAmbiente(el) {
     <div class="lev-corpo"><div class="seg lev-seg"><button class="${a.modo === "desenho" ? "on" : ""}" data-lev="modo" data-modo="desenho">Desenhar no iPad</button><button class="${a.modo === "foto" ? "on" : ""}" data-lev="modo" data-modo="foto">Foto do croqui</button></div>
       <div class="mini">${a.modo === "foto" ? "Tire ou escolha a foto do croqui feito à mão e trace cada cota sobre ela." : "Toque nos cantos das paredes; o Dudoo cria a lista de cotas para você preencher."}</div>
       ${a.modo === "foto" ? "" : ((rasc ? lev.local.rasc[a.id] : a).cantos || []).length >= 2 ? '<canvas id="lev-previa" class="lev-previa" data-lev="editar" aria-label="Prévia do croqui: toque para abrir o desenho"></canvas>' : '<div class="lev-previa lev-previa-vazia" data-lev="editar">O desenho aparece aqui</div>'}
+      ${rasc ? `<div class="mini">${levRascEstado(lev.local.rasc[a.id])}</div>` : ""}
       <button class="btn" data-lev="editar">${rasc ? "Continuar de onde parou" : a.modo === "foto" ? "Abrir a foto e as cotas" : g.pontos.length ? "Abrir o desenho" : "Começar o desenho"}</button>
       ${converte ? '<button class="btn o" data-lev="converter">Converter as paredes medidas em desenho</button>' : ""}
       <div class="lev-grade">
@@ -440,7 +447,7 @@ function levPavDesenhar() {
       ctx.restore(); return;
     }
     levMiniAmbiente(ctx, a, m, s, levPav.ox, levPav.oy, { fechado: levDesenhoDoAmbiente(a).fechado, rotulo: true, sel: a.id === levPav.sel });
-  });
+  });  levNortePintar(ctx, cv);
 }
 // UM desenhista de ambiente para a planta do pavimento e para a prévia da tela do ambiente (04/12/2026): contorno com quinas em esquadro (miter) e pontas retas, nome no meio.
 // `m` = pontos em cm; `o.extra` liga vãos, pinos e o número de cada parede (prévia do croqui em andamento); `o.fechado` fecha o contorno e pinta o piso.
@@ -701,6 +708,7 @@ function levEstrutura(acao, el) {
     case "offline": levPrepararOffline().then(() => levDesenhar()); break;
     case "quadro": levQuadroEsquadrias(); break;
     case "norte": levNorteEditar(levPav.pav); break;
+    case "areas": levQuadroDeAreas(); break;
     case "girar": { const a = levAchar(levPav.sel); if (!a) { avisar("Toque num ambiente primeiro."); break; } levPavGuardarUndo(); a.amb.pos.giro = ((a.amb.pos.giro || 0) + 90) % 360; levEncaixar(a.pav, a.amb); levMarcarSujo(); levPavDesenhar(); break; }
     case "enquadrar": levAjustarVista(); levPavDesenhar(); break;
     case "pavdesfaz": levPavDesfazer(); break;

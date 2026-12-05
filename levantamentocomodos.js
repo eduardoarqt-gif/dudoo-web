@@ -166,7 +166,8 @@ function levComItensSoltos(face, p0, filho) {
   const pinos = (a.pinos || []).filter((q) => q.parede == null && dentro(q.x, q.y)).map((q) => { const n = mv(q), r = rel(q.x, q.y); n.x = r[0]; n.y = r[1]; return n; });
   const niveis = (a.niveis || []).filter((q) => dentro(q.x, q.y)).map((q) => { const n = mv(q), r = rel(q.x, q.y); n.x = r[0]; n.y = r[1]; return n; });
   const objetos = (a.objetos || []).filter((q) => dentro(q.x, q.y)).map((q) => { const n = mv(q), r = rel(q.x, q.y); n.x = r[0]; n.y = r[1]; return n; });
-  if (esc.length) filho.escadas = esc; if (pinos.length) filho.pinos = (filho.pinos || []).concat(pinos); if (niveis.length) filho.niveis = niveis; if (objetos.length) filho.objetos = objetos;
+  const estrutura = (a.estrutura || []).filter((q) => dentro(q.x, q.y)).map((q) => { const n = mv(q), r = rel(q.x, q.y); n.x = r[0]; n.y = r[1]; return n; });
+  if (esc.length) filho.escadas = esc; if (pinos.length) filho.pinos = (filho.pinos || []).concat(pinos); if (niveis.length) filho.niveis = niveis; if (objetos.length) filho.objetos = objetos; if (estrutura.length) filho.estrutura = estrutura;
 }
 function levComodosSeparar() {
   const a = ed.amb, pav = levComPavimento();
