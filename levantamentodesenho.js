@@ -186,7 +186,7 @@ function levDesPintar() {
     if (v.tipo === "porta" || v.tipo === "porta_janela") { const l = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0), ini0 = v.dobradica === "inicio", [hx, hy] = ini0 ? [x0, y0] : [x1, y1], base = ini0 ? ang : ang + Math.PI, sinal = (v.abertura === "dentro" ? 1 : -1) * (levDesOrient(a) > 0 ? -1 : 1) * (ini0 ? -1 : 1); ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.arc(hx, hy, l, base, base + sinal * Math.PI / 2, sinal < 0); ctx.stroke(); ctx.setLineDash([]); }          // arco da porta tracejado (04/12/2026); a folha aberta é o retângulo cinza de levDesPintarPorta
     if (v.tipo === "porta" || v.tipo === "porta_janela") levDesPintarPorta(ctx, v, { x0, y0, x1, y1, ux, uy, esp, esc: ed.esc, orient: levDesOrient(a), fechado: !!nf });
     if (v.tipo === "vao_livre") { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
-    vaosSug.push({ v, x0: x0 + sx, y0: y0 + sy, x1: x1 + sx, y1: y1 + sy, ux, uy, nf });
+    vaosSug.push({ v, x0: x0 + sx, y0: y0 + sy, x1: x1 + sx, y1: y1 + sy, ux, uy, nf, ini, fim, comp });
   });
   // lacuna do fechamento
   if (a.fechado) { const g = levGeo(a); if (!g.fecha && pts.length) { const fim = [g.pontos[n - 1][0] + vet[n - 1].ux * vet[n - 1].c, g.pontos[n - 1][1] + vet[n - 1].uy * vet[n - 1].c], [x0, y0] = levDesTela(...fim), [x1, y1] = levDesTela(...g.pontos[0]); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#B3261E"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); } }
@@ -404,7 +404,7 @@ function levDesArrastarItem(g, w) {
     const fimMax = Math.max(0, pj.c - v.largura); if (ini < 6) ini = 0; else if (fimMax - ini < 6) ini = fimMax;                       // encaixe leve nos cantos da parede (distância 0 é válida)
     v.parede = pj.i; v.distancia = ini; v.ref = "inicio"; v.centralizado = false;
     if (g.novo && !a.fechado) v.abertura = (w[0] - pj.s[0][0]) * -(pj.s[1][1] - pj.s[0][1]) + (w[1] - pj.s[0][1]) * (pj.s[1][0] - pj.s[0][0]) > 0 ? "dentro" : "fora";      // contorno aberto: lado do toque na parede onde ele está
-    ed.cotasArr = levDesCotaPontas(pj.i, ini, ini + v.largura, pj.c);
+    { const mk = levVaoMarco(v); ed.cotasArr = levDesCotaPontas(pj.i, ini + mk, ini + v.largura - mk, pj.c); }
   } else if (g.tipo === "pino") {
     const q = a.pinos.find((x) => x.id === g.id); if (!q) return;
     if (q.parede != null) { const pj = levDesProjetar(w); if (!pj) return; q.parede = pj.i; q.x = Math.round(pj.t * pj.c); ed.cotasArr = levDesCotaPontas(pj.i, q.x, q.x, pj.c); }
@@ -437,7 +437,7 @@ function levDesPinoEm(w) {
 function levDesNovoVao(w, parede) {                                    // cria a abertura JÁ desenhada na parede (largura/altura padrão); devolve o item
   const a = ed.amb;
     const pad = levPadroes()[ed.vaoTipo], antes = levDesSnap();
-    const v = { id: "v" + levId(), tipo: ed.vaoTipo, parede: parede, largura: pad[0] + (ed.vaoTipo === "porta" || ed.vaoTipo === "porta_janela" ? 2 * LEV_PORTA_PADRAO.marco : 0), altura: pad[1] + (ed.vaoTipo === "porta" || ed.vaoTipo === "porta_janela" ? LEV_PORTA_PADRAO.marco : 0), peitoril: pad[2], confirmado: false, distancia: null, centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "dentro",
+    const v = { id: "v" + levId(), tipo: ed.vaoTipo, parede: parede, ...levVaoDeFolha({ tipo: ed.vaoTipo }, pad[0], pad[1]), peitoril: pad[2], confirmado: false, distancia: null, centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "dentro",
       folhas: ed.vaoTipo === "janela" ? "correr" : ed.vaoTipo === "vao_livre" ? "fixa" : "abrir", n_folhas: ed.vaoTipo === "janela" ? 2 : 1, obs: "" };
     if (!a.fechado) { const s = levDesParedeSeg(parede), dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1]; v.abertura = (w[0] - s[0][0]) * -dy + (w[1] - s[0][1]) * dx > 0 ? "dentro" : "fora"; }      // lado do toque = sentido da abertura
   a.vaos.push(v); levDesArrastarItem({ tipo: "vao", id: v.id, novo: true }, w);       // centra no toque e liga as cotas temporárias
@@ -494,30 +494,30 @@ function levDesToque(cx, cy) {
     levDesDestacarNaParede(w, raio);
   }
 }
-// Cota da abertura (04/12/2026, Eduardo: "como cota", igual às cotas do Dudoo nas telas de projeto: linha fina cinza paralela à parede, tracinhos de 4 px nas pontas e o número acima da linha, sem caixa).
-// Não confirmada: tudo em cinza claro e itálico, "90?" (sugestão: tocar abre Confirmar/Editar). Confirmada: cinza escuro, número normal (tocar edita). Do lado oposto ao giro da porta.
+// Cota da abertura (04/12/2026): CADEIA como as cotas do Dudoo nas telas de projeto (linha fina, tracinhos de 4 px, número acima, sem caixa): canto -> face do batente | luz entre batentes (o número é a FOLHA) | batente -> canto.
+// A distância é por dentro: do canto da parede até a face do batente (é o que a trena pega com a porta instalada). Não confirmada: cinza claro e itálico, com "?" (tocar abre Confirmar/Editar). Do lado oposto ao giro.
 function levDesPintarVaosSug(ctx, lista, esp) {
   lista.forEach((q) => {
-    const v = q.v, sug = !v.confirmado, lz = levVaoLuz(v), txt = sug ? `${levFmt(lz.l)}?` : levFmt(lz.l), sinal = v.abertura === "fora" ? -1 : 1;
+    const v = q.v, sug = !v.confirmado, m = levVaoMarco(v), fo = levVaoFolha(v), sinal = v.abertura === "fora" ? -1 : 1;
     const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 34 : 0), ox = nx * ext * off, oy = ny * ext * off;
-    const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, mk = levVaoMarco(v) * ed.esc, ex = (q.x1 - q.x0) / dl * mk, ey = (q.y1 - q.y0) / dl * mk;      // a cota vai de batente a batente (a luz)
-    const px0 = q.x0 + ex, py0 = q.y0 + ey, px1 = q.x1 - ex, py1 = q.y1 - ey;
-    const [x0, y0, x1, y1] = [px0 + ox, py0 + oy, px1 + ox, py1 + oy], cor = sug ? "#9C9A93" : "#464641";
-    ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-    [[x0, y0, px0, py0], [x1, y1, px1, py1]].forEach(([cx, cy, wx, wy]) => {
-      ctx.beginPath(); ctx.moveTo(cx - nx * ext * 4, cy - ny * ext * 4); ctx.lineTo(cx + nx * ext * 4, cy + ny * ext * 4); ctx.lineWidth = 2; ctx.stroke();      // tracinho da ponta
-      ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(wx + nx * ext * (esp / 2 + 2), wy + ny * ext * (esp / 2 + 2)); ctx.lineTo(cx, cy); ctx.stroke();                  // linha de chamada da parede até a cota
-    });
-    const mx = (x0 + x1) / 2 + nx * ext * 11, my = (y0 + y1) / 2 + ny * ext * 11;
-    ctx.font = `${sug ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(txt, mx, my + 4.5);
-    const w = Math.max(ctx.measureText(txt).width + 14, 44); ed.rotulos.push({ vao: v.id, x: mx, y: my, w, sug });
+    const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, dx = (q.x1 - q.x0) / dl, dy = (q.y1 - q.y0) / dl, O = [q.x0 - dx * q.ini * ed.esc, q.y0 - dy * q.ini * ed.esc];
+    const ts = [0, q.ini + m, q.fim - m, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#9C9A93" : "#464641";
+    const textos = [levFmt(Math.round(ts[1] - ts[0])), levFmt(fo.l), levFmt(Math.round(ts[3] - ts[2]))];
+    ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor;
+    const [a0, a1] = [pt(ts[0]), pt(ts[3])]; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke();
+    ts.forEach((t) => { const c = pt(t); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(c[0] - nx * ext * 4, c[1] - ny * ext * 4); ctx.lineTo(c[0] + nx * ext * 4, c[1] + ny * ext * 4); ctx.stroke(); });
+    ctx.font = `${sug ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center";
+    for (let k = 0; k < 3; k++) {
+      if (ts[k + 1] - ts[k] < 1) continue;
+      const c0 = pt(ts[k]), c1 = pt(ts[k + 1]), mx = (c0[0] + c1[0]) / 2 + nx * ext * 11, my = (c0[1] + c1[1]) / 2 + ny * ext * 11, txt = textos[k] + (sug ? "?" : "");
+      ctx.fillText(txt, mx, my + 4.5); ed.rotulos.push({ vao: v.id, x: mx, y: my, w: Math.max(ctx.measureText(txt).width + 14, 44), sug });
+    }
     ctx.restore();
   });
 }
 function levVaoConfirmar(id) {
-  const a = ed.amb, v = a.vaos.find((q) => q.id === id); if (!v) return; const lz = levVaoLuz(v), porta = levVaoMarco(v) > 0;
-  abrirFolha(`${LEV_VAOS[v.tipo]}: ${levFmt(lz.l)} × ${levFmt(lz.h)} cm?`, `<div class="mini">Medida padrão${porta ? " entre os batentes" : ""}. Confirme se bate com a trena ou edite.</div><button type="button" class="btn o" id="lf-vao-editar" style="margin-top:12px;width:100%">Editar medida</button>`, "Confirmar", () => { const antes = levDesSnap(); v.confirmado = true; levDesMudou(antes); });
+  const a = ed.amb, v = a.vaos.find((q) => q.id === id); if (!v) return; const fo = levVaoFolha(v), porta = levVaoMarco(v) > 0;
+  abrirFolha(`${LEV_VAOS[v.tipo]}: ${levFmt(fo.l)} × ${levFmt(fo.h)} cm?`, `<div class="mini">${porta ? "Largura e altura da folha. O batente e o vão na parede o Dudoo ajusta. A distância é do canto até a face do batente, por dentro." : "Medida sugerida."} Confirme se bate com a trena ou edite.</div><button type="button" class="btn o" id="lf-vao-editar" style="margin-top:12px;width:100%">Editar medida</button>`, "Confirmar", () => { const antes = levDesSnap(); v.confirmado = true; levDesMudou(antes); });
   const b = document.getElementById("lf-vao-editar"); if (b) b.addEventListener("click", () => { fecharFolha(); levVaoEditar(a, id); });
 }
 function levSugPerguntar(i) {
@@ -1109,7 +1109,7 @@ function levZonaEditar(z) {
 }
 function levPadroesEditar() {
   const pd = levPadroes();
-  levForm("Medidas padrão das aberturas (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ k: k + "l", rot: `${n}${k === "porta" || k === "porta_janela" ? " (entre batentes)" : ""}: largura`, v: pd[k][0], num: true }, { k: k + "h", rot: `${n}${k === "porta" || k === "porta_janela" ? " (entre batentes)" : ""}: altura`, v: pd[k][1], num: true }, { k: k + "p", rot: `${n}: peitoril`, v: pd[k][2], num: true }]), "Salvar", (r) => {
+  levForm("Medidas padrão das aberturas (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ k: k + "l", rot: `${n}${k === "porta" || k === "porta_janela" ? " (medida da folha)" : ""}: largura`, v: pd[k][0], num: true }, { k: k + "h", rot: `${n}${k === "porta" || k === "porta_janela" ? " (medida da folha)" : ""}: altura`, v: pd[k][1], num: true }, { k: k + "p", rot: `${n}: peitoril`, v: pd[k][2], num: true }]), "Salvar", (r) => {
     const novo = {}; Object.keys(LEV_VAOS).forEach((k) => { novo[k] = [r[k + "l"] || pd[k][0], r[k + "h"] || pd[k][1], r[k + "p"] ?? pd[k][2]]; }); gravar(LEV_PADROES_CHAVE, novo);
   });
 }

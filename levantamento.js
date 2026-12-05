@@ -8,12 +8,16 @@ const LEV_ESPESSURA = 15, LEV_PE_DIREITO = 260, LEV_TOLERANCIA = 2;
 const LEV_VAOS = { porta: "Porta", janela: "Janela", porta_janela: "Porta-janela", vao_livre: "Vão livre" };
 // Sigla da parede (04/12/2026, Eduardo: "P" na arquitetura é porta): PAR1, PAR2... em tela, lista, avisos e formulários.
 const LEV_PAR = "W";
-const LEV_PORTA_PADRAO = { folha_esp: 3.5, marco: 3, guarnicao: 7, guarnicao_esp: 1.5 };          // Porta (04/12/2026, Eduardo): na obra só dá para medir ENTRE OS BATENTES (luz) ou a folha, nunca parede a parede. O que se digita e se mostra na cota é a luz; `largura`/`altura` guardadas
-// continuam sendo o VÃO na parede = luz + 2 × batente (largura) e luz + 1 × batente (altura, só o travessão de cima). Padrão de mercado: folha 80 -> luz ~82.
+const LEV_PORTA_PADRAO = { folha_esp: 3.5, marco: 3, guarnicao: 7, guarnicao_esp: 1.5, folga: 1, folga_alt: 2 };          // Porta (04/12/2026, Eduardo): o que se mede e se digita é a LARGURA DA FOLHA (a "porta 80"); o Dudoo ajusta o resto. `largura`/`altura` guardadas continuam sendo o VÃO NA PAREDE (o que o servidor e o DXF usam):
+//   vão = folha + folga (1 cm por lado, 2 em cima/baixo) + batente (3 cm por lado, 3 em cima). Ex.: folha 80 x 210 -> luz entre batentes 82 x 212 -> vão 88 x 215.
+// A distância do canto é medida POR DENTRO, do canto da parede até a face do batente (`levVaoMarco` a mais que a borda do vão).
 const levVaoMarco = (v) => (v.tipo === "porta" || v.tipo === "porta_janela" ? (v.marco ?? LEV_PORTA_PADRAO.marco) : 0);
+const levVaoFolga = (v) => (levVaoMarco(v) > 0 ? [LEV_PORTA_PADRAO.folga, LEV_PORTA_PADRAO.folga_alt] : [0, 0]);
 const levVaoLuz = (v) => ({ l: Math.round((v.largura - 2 * levVaoMarco(v)) * 10) / 10, h: Math.round((v.altura - levVaoMarco(v)) * 10) / 10 });
+const levVaoFolha = (v) => { const lz = levVaoLuz(v), f = levVaoFolga(v); return { l: Math.round((lz.l - 2 * f[0]) * 10) / 10, h: Math.round((lz.h - f[1]) * 10) / 10 }; };
+const levVaoDeFolha = (v, l, h) => { const m = levVaoMarco(v), f = levVaoFolga(v); return { largura: l + 2 * f[0] + 2 * m, altura: h + f[1] + m }; };
 // a mesma regra de levantamentoobra.py (FOLHA_ESP_PADRAO, MARCO_ESP_PADRAO, GUARNICAO_LARG_PADRAO, GUARNICAO_ESP)
-const LEV_PADROES = { porta: [82, 210, 0], janela: [120, 120, 110], porta_janela: [200, 210, 0], vao_livre: [90, 210, 0] };
+const LEV_PADROES = { porta: [80, 210, 0], janela: [120, 120, 110], porta_janela: [200, 210, 0], vao_livre: [90, 210, 0] };
 const LEV_SIGLAS = { TB: "Tomada baixa", TM: "Tomada média", TL: "Tomada alta", IS: "Interruptor", AF: "Água fria", AQ: "Água quente", EG: "Esgoto", GS: "Gás", EVH: "Ar-condicionado", QD: "Quadro", OUT: "Outro" };
 const LEV_FOLHAS = { abrir: "Abrir", correr: "Correr", maxim_ar: "Maxim-ar", fixa: "Fixa" };
 const lev = { proj: null, doc: null, local: null, tela: "inicio", pav: "", amb: "", sel: "", vista: null };
