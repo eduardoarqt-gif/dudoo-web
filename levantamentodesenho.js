@@ -74,7 +74,14 @@ function levDesFerramentas() {
   f.innerHTML = `<div class="levd-ferr-l">${b("canto", "Cantos")}${b("mover", "Mover")}${b("zona", "Zona PD")}${b("pino", "Detalhe")}<button class="btn ${ed.livre ? "" : "o"} peq" data-levd="livre">${ed.livre ? "Ângulo livre" : "Ortogonal"}</button><span class="levd-icones">${bi("vao", "Aberturas: porta, janela, vão", '<path d="M2 20h4M18 20h4"/><path d="M6 20V6"/><path d="M6 6A14 14 0 0 1 18 20" stroke-dasharray="2.6 2.4"/>')}${bi("apagar", "Apagar: parede, divisória ou risco do desenho livre", '<path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/>')}<button class="btn o peq levd-esp" data-levd="croqui" aria-label="Desenho livre" title="Desenho livre"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z"/><path d="M14.5 6.5l3 3"/></svg></button>${bi("proj", "Projeção", '<rect x="4" y="4" width="16" height="16" rx="1" stroke-dasharray="3.2 2.6"/>')}${bi("comodo", "Cômodo: dar nome e ver a área de cada divisão do ambiente", '<rect x="3.5" y="4" width="17" height="16" rx="1"/><path d="M12 4v7M3.5 11h17M15 11v9"/>')}${bi("nivel", "Nível", '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17"/><path d="M12 12V3.5A8.5 8.5 0 0 0 3.5 12z" fill="currentColor"/><path d="M12 12v8.5a8.5 8.5 0 0 0 8.5-8.5z" fill="currentColor"/>')}<button class="btn o peq levd-esp" data-levd="painel" aria-label="Cotas: lista do que falta medir" title="Cotas: lista do que falta medir"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6v12M20.5 6v12M3.5 12h17"/><path d="M6.5 9.2L3.5 12l3 2.8M17.5 9.2l3 2.8-3 2.8"/></svg><span>${levPendentes(ed.amb).length || "✓"}</span></button><button class="btn o peq levd-esp" data-levd="angulos" aria-label="Paredes em ângulo e diagonais" title="Paredes em ângulo e diagonais"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5L3.5 21H21"/><path d="M6 12.35A9 9 0 0 1 12.5 21" stroke-dasharray="3 2.6"/><circle cx="18" cy="12.5" r="2.2"/></svg></button><button class="btn o peq levd-esp" data-levd="espessura" aria-label="Espessura da parede" title="Espessura da parede"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 4v7M19 4v7M5 7.5h14" fill="none" stroke="#E8751A" stroke-width="1.7" stroke-linecap="round"/><path d="M5 13h14v7H5z" fill="#222" stroke="#222" stroke-width="1.7" stroke-linejoin="round"/></svg><span>${levFmt(levEsp(ed.amb))}${ed.amb.espessura_parede ? "*" : ""}</span></button></span></div>${sub ? `<div class="levd-ferr-l levd-sub">${sub}</div>` : ""}${levDesAjudaHtml()}`;
 }
 function levDesGuardar() { lev.local.rasc[ed.orig.id] = levClone(ed.amb); levGravar(); }
+// Rascunho no ar (05/12/2026, Eduardo: o desenho em andamento no iPad tem de aparecer nas outras telas): 20 s depois da última mudança o rascunho é guardado e enviado ao Dudoo
+// (quem abrir o ambiente em outro aparelho vê "Continuar de onde parou"). Sem internet, sobe quando voltar (o app envia o que está sujo ao reconectar).
+function levDesSincronizarRascunho() {
+  clearTimeout(ed.tmSinc);
+  ed.tmSinc = setTimeout(() => { if (!ed.amb || !ed.orig) return; levDesGuardar(); levMarcarSujo(); if (navigator.onLine) levEnviar(true); }, 20000);
+}
 function levDesMudou(antes) {
+  levDesSincronizarRascunho();
   ed.amb.finalizado = false;                                                              // editou/reabriu: volta a "iniciado" até tocar em Finalizar
   ed.hist.push(antes || JSON.stringify(ed.amb)); if (ed.hist.length > 60) ed.hist.shift(); ed.fut = [];
   while (ed.amb.paredes.length < ed.amb.cantos.length) ed.amb.paredes.push(levNovaParede());
@@ -1080,8 +1087,10 @@ function levDesSair(apagarRascunho) {
   if (ed.dd) { ed.dd.desmontarBarra(); ed.dd = null; }
   ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear();
   const el = document.getElementById("levd"); if (el) el.remove();
+  clearTimeout(ed.tmSinc);
   if (apagarRascunho) levRascApagar(ed.orig.id);
-  levGravar(); ed.amb = null; lev.tela = "amb"; levDesenhar();
+  if (!apagarRascunho && lev.local.rasc[ed.orig.id]) levMarcarSujo(); else levGravar();      // saiu com rascunho: marca para subir ao Dudoo
+  ed.amb = null; lev.tela = "amb"; levDesenhar();
 }
 // Barra do desenho (04/12/2026): SALVAR = guarda o rascunho no aparelho e sai (a tela do ambiente mostra "Continuar de onde parou"); FINALIZAR = grava no ambiente do levantamento e encerra (sobe para o Dudoo).
 // Menos de 3 cantos (nenhuma parede ou 1 só) não forma ambiente: o Finalizar AVISA e pergunta antes de apagar o traço; nunca apaga em silêncio. Contorno aberto com 2 paredes ou mais é válido e é gravado.
