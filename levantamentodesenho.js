@@ -179,7 +179,7 @@ function levDesPintar() {
     const pend = !v.confirmado || (v.distancia == null && !v.centralizado);
     ctx.strokeStyle = pend ? "#B3261E" : v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.lineWidth = 2;
     if (v.tipo === "janela" || v.tipo === "porta_janela") { const nx = -uy * esp * 0.4, ny = ux * esp * 0.4; [-1, 0, 1].forEach((k) => { ctx.beginPath(); ctx.moveTo(x0 + sx + nx * k, y0 + sy + ny * k); ctx.lineTo(x1 + sx + nx * k, y1 + sy + ny * k); ctx.stroke(); }); }
-    if (v.tipo === "porta" || v.tipo === "porta_janela") { const l = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0), ini0 = v.dobradica === "inicio", [hx, hy] = ini0 ? [x0, y0] : [x1, y1], base = ini0 ? ang : ang + Math.PI, sinal = (v.abertura === "dentro" ? 1 : -1) * (levDesOrient(a) > 0 ? -1 : 1) * (ini0 ? -1 : 1); ctx.beginPath(); ctx.arc(hx, hy, l, base, base + sinal * Math.PI / 2, sinal < 0); ctx.stroke(); ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(base + sinal * Math.PI / 2) * l, hy + Math.sin(base + sinal * Math.PI / 2) * l); ctx.stroke(); }
+    if (v.tipo === "porta" || v.tipo === "porta_janela") { const l = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0), ini0 = v.dobradica === "inicio", [hx, hy] = ini0 ? [x0, y0] : [x1, y1], base = ini0 ? ang : ang + Math.PI, sinal = (v.abertura === "dentro" ? 1 : -1) * (levDesOrient(a) > 0 ? -1 : 1) * (ini0 ? -1 : 1); ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.arc(hx, hy, l, base, base + sinal * Math.PI / 2, sinal < 0); ctx.stroke(); ctx.setLineDash([]); }          // arco da porta tracejado (04/12/2026); a folha aberta é o retângulo cinza de levDesPintarPorta
     if (v.tipo === "porta" || v.tipo === "porta_janela") levDesPintarPorta(ctx, v, { x0, y0, x1, y1, ux, uy, esp, esc: ed.esc, orient: levDesOrient(a), fechado: !!nf });
     if (v.tipo === "vao_livre") { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
   });
@@ -199,7 +199,7 @@ function levDesPintar() {
     let nx = dy / l, ny = -dx / l; if (a.fechado && levGeo(a).orient < 0) { nx = -nx; ny = -ny; }
     const [tx, ty] = levDesTela(mx + nx * off * (a.fechado ? 1 : 1), my + ny * off), v = a.fechado ? levVetores(a)[i].c : l, est = (a.estimadas || {})["parede:" + i] ? "~" : "";
     const sug = pend && sugs[i], calc = !pend && a.calculadas && a.calculadas["parede:" + i];
-    const txt = sug ? `P${i + 1} · ${levFmt(sug.valor)}?` : pend ? `P${i + 1}?` : `P${i + 1} · ${est}${levFmt(v)}`;                       // número da parede na planta (o mesmo da lista de pendências)
+    const txt = sug ? `${LEV_PAR}${i + 1} · ${levFmt(sug.valor)}?` : pend ? `${LEV_PAR}${i + 1}?` : `${LEV_PAR}${i + 1} · ${est}${levFmt(v)}`;                       // número da parede na planta (o mesmo da lista de pendências)
     ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
     const base = levDesTela(mx, my);
     itens.push({ i, tx, ty, w, txt, sug, calc, pend, est, p, ang, nx, ny, ux: dx / l, uy: dy / l, ox: base[0], oy: base[1], curto: Math.min(v, l) * ed.esc < w + 16, lider: false });
@@ -484,13 +484,13 @@ function levDesToque(cx, cy) {
 function levSugPerguntar(i) {
   const s = levSugestoes(ed.amb)[i]; if (!s) { levDesCota(i); return; }
   const aviso = s.destoa ? `<div class="mini" style="color:#B3261E;margin-top:6px">Difere ${Math.round(Math.abs(s.valor - s.croqui) / s.croqui * 100)}% do desenho: confira as outras medidas antes de confirmar.</div>` : "";
-  abrirFolha(`Parede P${i + 1}: ${levFmt(s.valor)} cm?`, `<div class="mini">Medida calculada pelo fechamento do contorno. Confirme se bate com a trena ou edite.</div>${aviso}<button type="button" class="btn o" id="lf-sug-editar" style="margin-top:12px;width:100%">Editar medida</button>`, `Confirmar ${levFmt(s.valor)} cm`, () => { levSugAceitar(["parede:" + i]); });
+  abrirFolha(`Parede ${LEV_PAR}${i + 1}: ${levFmt(s.valor)} cm?`, `<div class="mini">Medida calculada pelo fechamento do contorno. Confirme se bate com a trena ou edite.</div>${aviso}<button type="button" class="btn o" id="lf-sug-editar" style="margin-top:12px;width:100%">Editar medida</button>`, `Confirmar ${levFmt(s.valor)} cm`, () => { levSugAceitar(["parede:" + i]); });
   const b = document.getElementById("lf-sug-editar"); if (b) b.addEventListener("click", () => { fecharFolha(); levDesCota(i, s.valor); });
 }
 function levDesCota(i, inicial) {
   const a = ed.amb, ang = a.paredes[i].angular, id = ang && ang.metodo === "catetos" ? null : "parede:" + i;
   if (!id) { levAngulosAbrirEm(i); return; }
-  levForm(`Parede P${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida || inicial, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Salvar", (r) => {
+  levForm(`Parede ${LEV_PAR}${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida || inicial, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Salvar", (r) => {
     const antes = levDesSnap(); a.paredes[i].medida = r.v; if (r.v && a.estimadas) delete a.estimadas["parede:" + i]; levDesMudou(antes);
   });
 }
@@ -644,7 +644,7 @@ function levDesApagarParede(w, raio) {
   if (dv) { const s = levDivSeg(dv), dd = levDesDistSeg(w, s[0], s[1]); if (melhor < 0 || dd < d0) { const antes = levDesSnap(); a.divisorias = a.divisorias.filter((x) => x.id !== dv.id); levDesMudou(antes); return; } }
   if (melhor < 0) return;
   const nv = a.vaos.filter((v) => v.parede === melhor).length, meio = !a.fechado && melhor > 0 && melhor < n - 2;
-  if ((meio || nv) && !confirm(`Apagar a parede P${melhor + 1}?${meio ? " Os dois cantos dela viram um só e as medidas das paredes vizinhas são apagadas." : ""}${nv ? ` ${nv} abertura(s) dela também saem.` : ""}`)) return;
+  if ((meio || nv) && !confirm(`Apagar a parede ${LEV_PAR}${melhor + 1}?${meio ? " Os dois cantos dela viram um só e as medidas das paredes vizinhas são apagadas." : ""}${nv ? ` ${nv} abertura(s) dela também saem.` : ""}`)) return;
   levDesRemoverParede(melhor);
 }
 function levDesRemapear(a, mapa, meio, i) {                       // depois de remover/fundir paredes: leva vãos, pinos, divisórias e estimativas para os novos índices (some o que estava numa parede que saiu)
@@ -704,7 +704,7 @@ function levDesPainelCanto() {
   if (ed.tool !== "canto" || k < 0 || !a || k >= a.cantos.length || ed.croqui) { el.style.display = "none"; return; }
   el.style.display = "flex";
   const ps = levDesParedesDoCanto(k);
-  el.innerHTML = `<b>Canto ${k + 1}</b>${ps.map((w) => `<button class="btn o peq" data-levd="cantomedida" data-i="${w}">Medida da parede P${w + 1}…</button>`).join("")}
+  el.innerHTML = `<b>Canto ${k + 1}</b>${ps.map((w) => `<button class="btn o peq" data-levd="cantomedida" data-i="${w}">Medida da parede ${LEV_PAR}${w + 1}…</button>`).join("")}
     <button class="btn ${ed.cantoLivre ? "" : "o"} peq" data-levd="cantolivre">${ed.cantoLivre ? "Mover livre ✓" : "Mover livre"}</button><button class="btn o peq" data-levd="cantoremover" style="${levDesNoInfo(k).ok ? "" : "opacity:.55"}">Remover nó</button><button class="btn o peq" data-levd="cantoapagar">Apagar canto</button><button class="btn o peq" data-levd="cantofecha">✕</button>
     <span class="mini" style="flex-basis:100%">Arraste a alça laranja para esticar ou encolher${a.fechado ? "" : (k === a.cantos.length - 1 ? " (a ponta aberta anda na direção da parede)" : "")}.</span>`;
 }
@@ -712,7 +712,7 @@ function levDesCantoMedida(w) {
   const a = ed.amb, k = ed.selCanto; if (k < 0) return;
   if (a.fechado) { levDesCota(w); return; }                                              // fechado: a geometria vem das medidas; digitar a medida já ajusta o desenho
   const fixo = k === w ? w + 1 : w, o = a.cantos[fixo], c = a.cantos[k], atual = Math.hypot(c[0] - o[0], c[1] - o[1]), outra = k === w ? k - 1 : k;
-  levForm(`Parede P${w + 1}: medida (cm)`, [{ k: "v", rot: `Comprimento exato (canto ${w + 1} ao ${w + 2}); o canto ${k + 1} anda na direção da parede`, v: a.paredes[w].medida || Math.round(atual), roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Aplicar", (r) => {
+  levForm(`Parede ${LEV_PAR}${w + 1}: medida (cm)`, [{ k: "v", rot: `Comprimento exato (canto ${w + 1} ao ${w + 2}); o canto ${k + 1} anda na direção da parede`, v: a.paredes[w].medida || Math.round(atual), roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Aplicar", (r) => {
     if (!r.v) return false;
     const antes = levDesSnap(); let dx = c[0] - o[0], dy = c[1] - o[1], l = Math.hypot(dx, dy); if (l < 1) { dx = 1; dy = 0; l = 1; }
     a.cantos[k] = [Math.round(o[0] + dx / l * r.v), Math.round(o[1] + dy / l * r.v)]; a.paredes[w].medida = r.v;
