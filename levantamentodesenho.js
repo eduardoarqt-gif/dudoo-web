@@ -413,7 +413,9 @@ function levDesArrastarItem(g, w) {
   if (g.tipo === "vao") {
     const v = a.vaos.find((q) => q.id === g.id), pj = levDesProjetar(w); if (!v || !pj) return;
     let ini = Math.max(0, Math.min(Math.max(0, pj.c - v.largura), Math.round(pj.t * pj.c - v.largura / 2)));
-    const fimMax = Math.max(0, pj.c - v.largura); if (ini < 6) ini = 0; else if (fimMax - ini < 6) ini = fimMax;                       // encaixe leve nos cantos da parede (distância 0 é válida)
+    const fimMax = Math.max(0, pj.c - v.largura), gu = levVaoMarco(v) > 0 ? (v.guarnicao || LEV_PORTA_PADRAO.guarnicao) : 0;
+    if (gu && Math.abs(ini - gu) <= 3.5) ini = gu; else if (gu && Math.abs(fimMax - ini - gu) <= 3.5) ini = fimMax - gu;      // porta "encostada": a guarnição toca a parede ao lado (distância = guarnição, sem sobrar 1 ou 2 cm)
+    else if (ini < 3) ini = 0; else if (fimMax - ini < 3) ini = fimMax;                       // encaixe leve nos cantos da parede (distância 0 é válida)
     v.parede = pj.i; v.distancia = ini; v.ref = "inicio"; v.centralizado = false;
     if (g.novo && !a.fechado) v.abertura = (w[0] - pj.s[0][0]) * -(pj.s[1][1] - pj.s[0][1]) + (w[1] - pj.s[0][1]) * (pj.s[1][0] - pj.s[0][0]) > 0 ? "dentro" : "fora";      // contorno aberto: lado do toque na parede onde ele está
     { const mk = levVaoMarco(v); ed.cotasArr = levDesCotaPontas(pj.i, ini + mk, ini + v.largura - mk, pj.c); }
