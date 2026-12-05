@@ -214,7 +214,7 @@ function levVaoEditar(a, id) {
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
     ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] },
       { k: "fe", rot: "Espessura da folha (cm)", v: v.folha_esp ?? LEV_PORTA_PADRAO.folha_esp, num: true }, { k: "mc", rot: "Batente: espessura dentro do vão (cm)", v: v.marco ?? LEV_PORTA_PADRAO.marco, num: true }, { k: "gu", rot: "Guarnição: largura sobre a parede (cm)", v: v.guarnicao ?? LEV_PORTA_PADRAO.guarnicao, num: true }] : []),
-    ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: Object.entries(LEV_FOLHAS) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
+    ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: (LEV_FOLHAS_DO_TIPO[v.tipo] || Object.keys(LEV_FOLHAS)).map((k) => [k, LEV_FOLHAS[k]]) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
     { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
     ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
     { html: levBotaoExcluir("Excluir esta abertura") },

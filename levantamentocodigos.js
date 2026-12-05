@@ -5,9 +5,10 @@
 
 function levDadosUtil2000(v) {
   const folhas = v.folhas, n = Math.max(1, Math.round(v.n_folhas || 1)); let cat, nome, material;
-  if (v.tipo === "porta") { cat = "a"; nome = folhas === "correr" ? "Porta de correr" : "Porta de abrir"; material = "Madeira Chapeada Interna"; }
+  const duas = n >= 2;
+  if (v.tipo === "porta") { cat = "a"; nome = { correr: duas ? "Porta de correr 2 folhas" : "Porta de correr", externa: duas ? "Porta de correr 2 folhas externa" : "Porta de correr externa", embutida: "Porta de correr embutida", pivotante: "Porta pivotante", sanfonada: duas ? "Porta sanfonada dupla" : "Porta sanfonada simples" }[folhas] || (duas && folhas === "abrir" ? "Porta de abrir 2 folhas" : "Porta de abrir"); material = "Madeira Chapeada Interna"; }
   else if (v.tipo === "porta_janela") { cat = "b"; nome = folhas === "correr" ? `Porta Janela de correr ${n} folhas` : `Porta-janela ${n} folhas`; material = "Vidro"; }
-  else if (v.tipo === "janela") { cat = "c"; nome = { correr: `Janela de correr ${n} folhas`, fixa: "Janela fixa", maxim_ar: "Janela max-ar" }[folhas] || "Janela de abrir"; material = "Vidro"; }
+  else if (v.tipo === "janela") { cat = "c"; nome = { correr: `Janela de correr ${n} folhas`, fixa: "Janela fixa", maxim_ar: "Janela max-ar", basculante: "Janela basculante", guilhotina: "Janela guilhotina", pivotante: "Janela pivotante", sanfonada: duas ? "Janela sanfonada dupla" : "Janela sanfonada simples" }[folhas] || "Janela de abrir"; material = "Vidro"; }
   else return null;
   const pe = v.tipo === "porta" ? 0 : Number(v.peitoril || 0);
   return { chave: `${cat}@${nome}@${Number(v.largura).toFixed(4)}@${Number(v.altura).toFixed(4)}@${pe}@${material}@`, cat, nome, largura: Number(v.largura), altura: Number(v.altura), peitoril: pe, material };

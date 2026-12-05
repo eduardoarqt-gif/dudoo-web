@@ -19,7 +19,8 @@ const levVaoDeFolha = (v, l, h) => { const m = levVaoMarco(v), f = levVaoFolga(v
 // a mesma regra de levantamentoobra.py (FOLHA_ESP_PADRAO, MARCO_ESP_PADRAO, GUARNICAO_LARG_PADRAO, GUARNICAO_ESP)
 const LEV_PADROES = { porta: [80, 210, 0], janela: [120, 120, 110], porta_janela: [200, 210, 0], vao_livre: [90, 210, 0] };
 const LEV_SIGLAS = { TB: "Tomada baixa", TM: "Tomada média", TL: "Tomada alta", IS: "Interruptor", TV: "TV / internet", TI: "Tomada + interruptor", RG: "Registro", AF: "Água fria", AQ: "Água quente", EG: "Esgoto", GS: "Gás", EVH: "Ar-condicionado", QD: "Quadro", OUT: "Outro" };
-const LEV_FOLHAS = { abrir: "Abrir", correr: "Correr", maxim_ar: "Maxim-ar", fixa: "Fixa" };
+const LEV_FOLHAS = { abrir: "Abrir", correr: "Correr", maxim_ar: "Maxim-ar", fixa: "Fixa", pivotante: "Pivotante", sanfonada: "Sanfonada", guilhotina: "Guilhotina", basculante: "Basculante", embutida: "Embutida (correr na parede)", externa: "Correr externa" };
+const LEV_FOLHAS_DO_TIPO = { porta: ["abrir", "correr", "pivotante", "sanfonada", "embutida", "externa"], janela: ["correr", "abrir", "maxim_ar", "fixa", "basculante", "guilhotina", "pivotante", "sanfonada"], porta_janela: ["abrir", "correr"] };
 const lev = { proj: null, doc: null, local: null, tela: "inicio", pav: "", amb: "", sel: "", vista: null };
 
 const levId = () => Math.random().toString(36).slice(2, 10);
@@ -477,8 +478,10 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
       const p0 = [sg[0][0] + ux * ini, sg[0][1] + uy * ini], p1 = [sg[0][0] + ux * fim, sg[0][1] + uy * fim];
       const [sx, sy] = desl(sg);
       ctx.lineWidth = esp + 1; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(X(p0) + sx, Y(p0) + sy); ctx.lineTo(X(p1) + sx, Y(p1) + sy); ctx.stroke();
-      ctx.lineWidth = 2; ctx.strokeStyle = v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.beginPath(); ctx.moveTo(X(p0) + sx, Y(p0) + sy); ctx.lineTo(X(p1) + sx, Y(p1) + sy); ctx.stroke();
-      if (v.tipo === "porta" || v.tipo === "porta_janela") {                                  // porta: folha aberta a 90 graus e o arco de giro (lado e dobradiça da ficha)
+      ctx.lineWidth = 2; ctx.strokeStyle = v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b";
+      const nfv = levForaNormal(sg, m), simbolo = levEsqUsa(v, fim - ini) && levEsqPintar(ctx, v, { x: X(p0), y: Y(p0), ux, uy, nx: nfv[0], ny: nfv[1], esc: s, tb: fc ? 0 : -esp / 2, larg: fim - ini, esp: esp / s });      // símbolo do Util2000
+      if (!simbolo) { ctx.beginPath(); ctx.moveTo(X(p0) + sx, Y(p0) + sy); ctx.lineTo(X(p1) + sx, Y(p1) + sy); ctx.stroke(); }
+      if (!simbolo && (v.tipo === "porta" || v.tipo === "porta_janela")) {                                  // porta: folha aberta a 90 graus e o arco de giro (lado e dobradiça da ficha)
         const nf = levForaNormal(sg, m), lado = v.abertura === "fora" ? 1 : -1, hing = v.dobradica === "fim" ? p1 : p0, livre = v.dobradica === "fim" ? p0 : p1, Lf = Math.hypot(livre[0] - hing[0], livre[1] - hing[1]) * s;
         const hx = X(hing) + sx, hy = Y(hing) + sy, ex = nf[0] * lado, ey = nf[1] * lado, fx = X(livre) + sx, fy = Y(livre) + sy;
         ctx.lineWidth = 1.5; ctx.strokeStyle = "#8a5a2b"; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + ex * Lf, hy + ey * Lf); ctx.stroke();
