@@ -292,3 +292,6 @@ body.qd-aberto #abas{display:none}
 .levd-esp{display:inline-flex;align-items:center;gap:4px}
 .levd-esp span{font-weight:600}
 .levd-icones{display:inline-flex;gap:6px;align-items:center;flex-wrap:nowrap}
+/* barra de ferramentas do desenho: botão de texto e de ícone com a MESMA altura (04/12/2026, Eduardo) */
+.levd-ferr .btn.peq{height:40px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:0 12px;margin:0}
+.levd-ferr .btn.peq.levd-esp{padding:0 9px}
