@@ -23,10 +23,9 @@ function levDesRedesenhar() { if (document.getElementById("levd")) { if (ed.amb 
 function levDesMontar() {
   const el = document.getElementById("levd");
   el.innerHTML = `<div class="levd-barra"><button class="btn peq" data-levd="salvar">Salvar</button><button class="btn peq" data-levd="finalizar" style="background:#2F7D3B;border-color:#2F7D3B;color:#fff">Finalizar</button><button class="btn o peq" data-levd="descartar">Descartar</button><button class="btn o peq" data-levd="reiniciar">Reiniciar</button>
-      <span class="levd-nome">${esc(ed.amb.nome)}</span>${levIndicadores()}</div>
+      <span class="levd-nome">${esc(ed.amb.nome)}</span>${levIndicadores()}<div class="levd-zoom" id="levd-lat"></div></div>
     <div class="levd-ferr" id="levd-ferr"></div>
     <canvas id="levd-cv"></canvas><div id="levd-dd"></div><div class="levd-canto" id="levd-canto" style="display:none"></div>
-    <div class="levd-zoom" id="levd-lat"></div>
     <div class="levd-painel" id="levd-painel"></div>`;
   const cv = document.getElementById("levd-cv");
   cv.addEventListener("pointerdown", levDesDown); cv.addEventListener("pointermove", levDesMove); cv.addEventListener("pointerup", levDesUp); cv.addEventListener("pointercancel", levDesUp);
