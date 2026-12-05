@@ -397,7 +397,7 @@ function levPinosAbrir() {
 }
 
 // ------------------------------------------------------------------ vista (elevação) da parede, com pontos existentes
-const LEV_PONTOS_ORDEM = ["TM", "TV", "IS", "AF", "AQ", "EG", "GS", "EVH", "QD", "OUT"];
+const LEV_PONTOS_ORDEM = ["TM", "TV", "IS", "TI", "AF", "AQ", "EG", "RG", "GS", "EVH", "QD", "OUT"];
 const levVista = { aberto: false, parede: 0, tipo: "TB", escala: 1, ox: 0, oy: 0, modo: "ponto", livre: false, dd: null, z: 1, dx: 0, dy: 0, base: null };      // z/dx/dy: zoom (1x a 6x) e deslocamento da pinça sobre o enquadramento base
 function levVistaAbrir() {
   const a = levAmb(); if (!a || a.cantos.length < 3) return;
@@ -451,19 +451,37 @@ function levVistaDDMontar() {
   if (!levVista.dd) levVistaDDCriar();
   if (levVista.livre) levVista.dd.montarBarra(el, { semDesfazer: false, depois: () => `<button class="dd-b${levVista.dd.soPencil ? " on" : ""}" data-levv="sopencil" aria-label="Só Apple Pencil" title="Só Apple Pencil">${DudooDesenho.ICONES.soPencil}</button><hr><button class="dd-b ok" data-levv="livre" aria-label="Sair do desenho livre" title="Sair do desenho livre">✓</button>` });
 }
-// Símbolo do ponto na vista (05/12/2026, Eduardo: "ver como são os símbolos do Dudoo e copiar, inclusive as cores"). Os traçados vêm do JSON do Dudoo (simbolosvista.js, gerado por tools/gerar_simbolos_vista_web.py);
-// o desenho é centralizado no ponto, maior lado = `tam`. Ponto sem medida ainda: tudo em vermelho (menos o branco de fundo).
+// Símbolo do ponto NA VISTA (05/12/2026, Eduardo: "símbolo de planta não serve na vista"): desenho de elevação, como a placa que se vê na parede — tomada com os pinos, interruptor com a tecla,
+// tomada + interruptor, rede/TV (RJ45 + coaxial) — e pontos de água/esgoto/registro em círculo com mira, nas cores do desenho de hidráulica. Ponto sem medida: tudo em vermelho.
+const LEV_COR_HID = { AF: ["#1AA6C8", "#CFEFF7"], AQ: ["#D32F2F", "#F9D0D0"], EG: ["#222222", "#FFFFFF"], RG: ["#1AA6C8", "#FFFFFF"] };
 function levSimboloPonto(ctx, sigla, px, py, tam, pend, dpr) {
-  const sm = LEV_SIMBOLOS[sigla]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  sm.tr.forEach((t) => t.p.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }));
-  const k = tam / (Math.max(x1 - x0, y1 - y0) || 1), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, P = ([x, y]) => [px + (x - cx) * k, py + (y - cy) * k];
-  ctx.save(); ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(px, py, tam * 0.62, 0, 7); ctx.fill(); ctx.lineJoin = "round"; ctx.lineCap = "round";
-  const cor = (c) => (pend && c && c.toLowerCase() !== "#ffffff" ? "#B3261E" : c);
-  sm.tr.forEach((t) => {
-    ctx.beginPath(); t.p.forEach((q, j) => { const [x, y] = P(q); if (j) ctx.lineTo(x, y); else ctx.moveTo(x, y); }); if (t.f) ctx.closePath();
-    if (t.pre) { ctx.fillStyle = cor(t.pre); ctx.fill(); }
-    if (t.tr) { ctx.strokeStyle = cor(t.tr); ctx.lineWidth = Math.max(1.4 * dpr, t.e * Math.max(x1 - x0, y1 - y0) * k); ctx.stroke(); }
-  });
+  const cor = (c) => (pend ? "#B3261E" : c), lw = Math.max(1.5 * dpr, tam * 0.06), h = tam * 1.25, w = h * 0.58, ELE = "#4A4843";
+  ctx.save(); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.lineWidth = lw;
+  const placa = () => { ctx.beginPath(); ctx.roundRect(px - w / 2, py - h / 2, w, h, w * 0.14); ctx.fillStyle = "#F4F3EF"; ctx.fill(); ctx.strokeStyle = cor(ELE); ctx.stroke(); };
+  const tomada = (cx, cy) => {
+    const rw = w * 0.38, rh = rw * 0.64, P = [[-1, 0], [-0.55, -1], [0.55, -1], [1, 0], [0.55, 1], [-0.55, 1]];
+    ctx.beginPath(); P.forEach(([a, b], k) => { if (k) ctx.lineTo(cx + a * rw, cy + b * rh); else ctx.moveTo(cx + a * rw, cy + b * rh); }); ctx.closePath(); ctx.fillStyle = "#DCDAD3"; ctx.fill(); ctx.lineWidth = lw * 0.7; ctx.strokeStyle = cor(ELE); ctx.stroke();
+    ctx.fillStyle = cor(ELE); [[0, -0.4], [-0.55, 0.35], [0.55, 0.35]].forEach(([a, b]) => { ctx.beginPath(); ctx.arc(cx + a * rw, cy + b * rh, Math.max(1.1 * dpr, tam * 0.045), 0, 7); ctx.fill(); }); ctx.lineWidth = lw;
+  };
+  const tecla = (cx, cy) => { ctx.lineWidth = lw * 0.8; ctx.strokeStyle = cor(ELE); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.roundRect(cx - w * 0.27, cy - h * 0.15, w * 0.54, h * 0.3, 1.5 * dpr); ctx.fill(); ctx.stroke(); ctx.lineWidth = lw; };
+  if (sigla === "TB" || sigla === "TM" || sigla === "TL") { placa(); tomada(px, py); }
+  else if (sigla === "IS") { placa(); tecla(px, py); }
+  else if (sigla === "TI") { placa(); tecla(px, py - h * 0.22); tomada(px, py + h * 0.2); }
+  else if (sigla === "TV") {
+    placa(); ctx.lineWidth = lw * 0.8; ctx.strokeStyle = cor(ELE); ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.roundRect(px - w * 0.28, py - h * 0.36, w * 0.56, h * 0.24, 1.5 * dpr); ctx.fill(); ctx.stroke();                         // RJ45
+    ctx.beginPath(); for (let k = -2; k <= 2; k++) { ctx.moveTo(px + k * w * 0.09, py - h * 0.3); ctx.lineTo(px + k * w * 0.09, py - h * 0.2); } ctx.stroke();
+    ctx.beginPath(); ctx.arc(px, py + h * 0.2, w * 0.2, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = cor(ELE); ctx.beginPath(); ctx.arc(px, py + h * 0.2, Math.max(1.2 * dpr, w * 0.05), 0, 7); ctx.fill();   // coaxial
+  } else if (LEV_COR_HID[sigla]) {
+    const [tr, pre] = LEV_COR_HID[sigla], r = tam * (sigla === "RG" ? 0.2 : 0.3);
+    ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fillStyle = pre; ctx.fill(); ctx.strokeStyle = cor(tr); ctx.stroke();
+    ctx.lineWidth = lw * 0.7; ctx.beginPath(); if (sigla === "RG") { ctx.moveTo(px - r, py); ctx.lineTo(px + r * 3, py); } else { ctx.moveTo(px - r * 1.5, py); ctx.lineTo(px + r * 1.5, py); ctx.moveTo(px, py - r * 1.5); ctx.lineTo(px, py + r * 1.5); } ctx.stroke();
+  } else if (sigla === "GS") {
+    const r = tam * 0.34; ctx.beginPath(); ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py); ctx.closePath(); ctx.fillStyle = "#FBE7C6"; ctx.fill(); ctx.strokeStyle = cor("#D9902B"); ctx.stroke();
+  } else {
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = cor("#1B5FAA"); ctx.beginPath(); ctx.rect(px - tam * 0.5, py - tam * 0.38, tam, tam * 0.76); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = cor("#1B5FAA"); ctx.font = `${10 * dpr}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(sigla, px, py + 3.5 * dpr);
+  }
   ctx.restore();
 }
 function levVistaPintar(cv, a, i, comp, pd, dpr) {
@@ -480,11 +498,9 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
   });
   (a.paredes[i].pontos || []).forEach((t) => {
     const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = pd - (t.altura ?? t.gy ?? 100), px = X(cx), py = Y(cy);
-    if (typeof LEV_SIMBOLOS !== "undefined" && LEV_SIMBOLOS[t.sigla]) levSimboloPonto(ctx, t.sigla, px, py, 30 * dpr, pend, dpr);          // o MESMO símbolo e a mesma cor do Dudoo (simbolosvista.js)
-    else { ctx.strokeStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.fillStyle = "#fff"; ctx.lineWidth = 2 * dpr; ctx.fillRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr); ctx.strokeRect(px - 14 * dpr, py - 11 * dpr, 28 * dpr, 22 * dpr);
-      ctx.fillStyle = pend ? "#B3261E" : "#1B5FAA"; ctx.font = `${10 * dpr}px Jost, sans-serif`; ctx.fillText(t.sigla, px, py + 4 * dpr); }
+    levSimboloPonto(ctx, t.sigla, px, py, 28 * dpr, pend, dpr);
     if (!pend) {                                                                                // cotas do ponto (04/12/2026): horizontal (do canto de início) e vertical (do piso), linha fina com tracinhos e o número FORA da linha
-      const cor = "#1B5FAA", tk = 4 * dpr, hx0 = X(0), hx1 = px - 17 * dpr, vy0 = py + 17 * dpr, vy1 = Y(pd);
+      const cor = "#1B5FAA", tk = 4 * dpr, hx0 = X(0), hx1 = px - 13 * dpr, vy0 = py + 20 * dpr, vy1 = Y(pd);
       ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineWidth = 1 * dpr; ctx.font = `600 ${12 * dpr}px Jost, sans-serif`;
       if (hx1 - hx0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(hx0, py); ctx.lineTo(hx1, py); ctx.moveTo(hx0, py - tk); ctx.lineTo(hx0, py + tk); ctx.moveTo(hx1, py - tk); ctx.lineTo(hx1, py + tk); ctx.stroke(); ctx.textAlign = "center"; ctx.fillText(levFmt(t.x), (hx0 + hx1) / 2, py - 6 * dpr); }
       if (vy1 - vy0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(px, vy0); ctx.lineTo(px, vy1); ctx.moveTo(px - tk, vy0); ctx.lineTo(px + tk, vy0); ctx.moveTo(px - tk, vy1); ctx.lineTo(px + tk, vy1); ctx.stroke(); ctx.textAlign = "left"; ctx.fillText(levFmt(t.altura), px + 7 * dpr, (vy0 + vy1) / 2 + 4 * dpr); }
