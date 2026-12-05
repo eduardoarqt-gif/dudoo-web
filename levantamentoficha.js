@@ -493,8 +493,11 @@ function levVistaLigar(cv, a, i, comp, pd) {
     if (!g || e.pointerId !== g.id) return;
     if (!g.moveu && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 5) return;
     g.moveu = true; const [x, y] = pos(e);
-    let alt = Math.round(pd - y + g.dy); const ima = LEV_ALTURAS_IMA.find((h) => Math.abs(h - alt) <= 3); if (ima != null) alt = ima;
-    g.t.x = Math.max(0, Math.min(Math.round(comp), Math.round(x + g.dx))); g.t.altura = Math.max(0, Math.min(Math.round(pd), alt)); g.t.gx = null; g.t.gy = null;
+    let alt = Math.round(pd - y + g.dy), xc = Math.max(0, Math.min(Math.round(comp), Math.round(x + g.dx)));
+    const outros = (a.paredes[i].pontos || []).filter((q) => q !== g.t && q.x != null && q.altura != null), lim = 9 * (window.devicePixelRatio || 1) / levVista.escala;      // alinhamento (05/12/2026): perto da altura ou do eixo de outro ponto, ele sugere seguir o mesmo alinhamento
+    const pv = outros.filter((q) => Math.abs(q.x - xc) <= lim).sort((m, n) => Math.abs(m.x - xc) - Math.abs(n.x - xc))[0], ph = outros.filter((q) => Math.abs(q.altura - alt) <= lim).sort((m, n) => Math.abs(m.altura - alt) - Math.abs(n.altura - alt))[0];
+    g.gv = pv || null; g.gh = ph || null; if (pv) xc = pv.x; if (ph) alt = ph.altura; else { const ima = LEV_ALTURAS_IMA.find((h) => Math.abs(h - alt) <= 3); if (ima != null) alt = ima; }
+    g.t.x = xc; g.t.altura = Math.max(0, Math.min(Math.round(pd), alt)); g.t.gx = null; g.t.gy = null;
     levVistaRepintar(g);
   };
   const solta = (e) => {
@@ -513,6 +516,10 @@ function levVistaRepintar(g) {
   const ctx = cv.getContext("2d"), s = levVista.escala, X = (x) => levVista.ox + x * s, Y = (y) => levVista.oy + y * s, px = X(g.t.x), py = Y(pd - g.t.altura);
   ctx.save(); ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.strokeStyle = "#E2572B"; ctx.lineWidth = 1.5 * dpr;
   ctx.beginPath(); ctx.moveTo(X(0), py); ctx.lineTo(px, py); ctx.moveTo(px, py); ctx.lineTo(px, Y(pd)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = "#2F7D3B"; ctx.lineWidth = 2 * dpr; ctx.setLineDash([2 * dpr, 4 * dpr]);                  // guias de alinhamento com outros pontos (verde)
+  if (g.gv) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, Y(pd - g.gv.altura)); ctx.stroke(); }
+  if (g.gh) { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(X(g.gh.x), py); ctx.stroke(); }
+  ctx.setLineDash([]);
   ctx.font = `700 ${13 * dpr}px Jost, sans-serif`; ctx.textAlign = "center";
   const pill = (txt, cx, cy) => { const w = ctx.measureText(txt).width + 12 * dpr; ctx.fillStyle = "#1F1E1B"; ctx.fillRect(cx - w / 2, cy - 11 * dpr, w, 22 * dpr); ctx.fillStyle = "#fff"; ctx.fillText(txt, cx, cy + 4.5 * dpr); };
   pill(`${levFmt(g.t.x)} cm do canto`, Math.max(60 * dpr, (X(0) + px) / 2), py - 16 * dpr);
