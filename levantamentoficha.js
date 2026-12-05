@@ -430,7 +430,7 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
   a.vaos.filter((v) => v.parede === i).forEach((v) => {
     const [ini, fim] = levIntervalo(v, comp), base = pd - v.peitoril, topo = base - v.altura;
     ctx.fillStyle = "rgba(120,170,210,.25)"; ctx.fillRect(X(ini), Y(topo), (fim - ini) * s, (base - topo) * s); ctx.strokeStyle = "#2f6f9f"; ctx.strokeRect(X(ini), Y(topo), (fim - ini) * s, (base - topo) * s);
-    ctx.fillStyle = "#1f4f73"; ctx.fillText(`${LEV_VAOS[v.tipo]} ${levFmt(v.largura)}x${levFmt(v.altura)}${v.peitoril ? " pt " + levFmt(v.peitoril) : ""}`, X((ini + fim) / 2), Y((topo + base) / 2));
+    ctx.fillStyle = "#1f4f73"; ctx.fillText(`${LEV_VAOS[v.tipo]} ${levFmt(levVaoLuz(v).l)}x${levFmt(levVaoLuz(v).h)}${v.peitoril ? " pt " + levFmt(v.peitoril) : ""}`, X((ini + fim) / 2), Y((topo + base) / 2));
   });
   (a.paredes[i].pontos || []).forEach((t) => {
     const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = t.altura != null ? pd - t.altura : pd - (t.gy != null ? pd - t.gy : 100), px = X(cx), py = Y(cy);
