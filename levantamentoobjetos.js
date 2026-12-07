@@ -56,9 +56,15 @@ function levObjPintar(ctx) {
     ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = LEV_OBJ_COR[o.tipo] || "#333"; ctx.fillStyle = (LEV_OBJ_COR[o.tipo] || "#333") + (o.tipo === "pilar" ? "55" : "18");
     if (o.tipo === "viga") ctx.setLineDash([9, 5]);
     ctx.beginPath(); cs.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
-    if (o.tipo === "pilar") { ctx.beginPath(); ctx.moveTo(cs[0][0], cs[0][1]); ctx.lineTo(cs[2][0], cs[2][1]); ctx.moveTo(cs[1][0], cs[1][1]); ctx.lineTo(cs[3][0], cs[3][1]); ctx.stroke(); }
+    if (o.tipo === "pilar") {       // pilar cheio (poché), igual ao da parede e ao do DXF; pequeno demais para a faixa em branco, fica o X
+      const g = levPocheGap(Math.hypot(cs[1][0] - cs[0][0], cs[1][1] - cs[0][1])), e1 = [cs[1][0] - cs[0][0], cs[1][1] - cs[0][1]], e2 = [cs[3][0] - cs[0][0], cs[3][1] - cs[0][1]], l1 = Math.hypot(...e1), l2 = Math.hypot(...e2);
+      if (l1 > 2 * g + 2 && l2 > 2 * g + 2) {
+        const k1 = (l1 - 2 * g) / l1, k2 = (l2 - 2 * g) / l2, c = [cs[0][0] + (e1[0] + e2[0]) / 2, cs[0][1] + (e1[1] + e2[1]) / 2];
+        ctx.fillStyle = "#555"; ctx.beginPath(); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sa, sb], i) => { const px = c[0] + sa * e1[0] / 2 * k1 + sb * e2[0] / 2 * k2, py = c[1] + sa * e1[1] / 2 * k1 + sb * e2[1] / 2 * k2; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.closePath(); ctx.fill();
+      } else { ctx.beginPath(); ctx.moveTo(cs[0][0], cs[0][1]); ctx.lineTo(cs[2][0], cs[2][1]); ctx.moveTo(cs[1][0], cs[1][1]); ctx.lineTo(cs[3][0], cs[3][1]); ctx.stroke(); }
+    }
     const [cx, cy] = levDesTela(o.x, o.y), t = (o.nome || LEV_OBJ_TIPOS[o.tipo] || LEV_EST_TIPOS[o.tipo]) + " " + levFmt(o.larg) + "×" + levFmt(o.prof);
-    ctx.fillStyle = "#222"; ctx.font = "600 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, cx, cy); ctx.restore();
+    ctx.font = "600 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.strokeStyle = "#EFEEEA"; ctx.strokeText(t, cx, cy); ctx.fillStyle = "#222"; ctx.fillText(t, cx, cy); ctx.restore();       // contorno claro: o texto lê sobre o pilar cheio
   });
 }
 // Norte do pavimento (05/12/2026): ângulo, em graus no sentido horário, da seta N em relação ao "para cima" do desenho (0 = norte para cima). Sai no DXF como seta + N.

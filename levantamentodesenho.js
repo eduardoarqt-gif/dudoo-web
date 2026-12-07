@@ -156,6 +156,30 @@ function levDesEscadaPolis(e) {
   const g = e.pos.giro || 0, rot = ([x, y]) => (g === 90 ? [-y, x] : g === 180 ? [-x, -y] : g === 270 ? [y, -x] : [x, y]);
   return levEscadaPoligonos(e).map((p) => p.map((q) => { const r = rot(q); return [r[0] + e.pos.x, r[1] + e.pos.y]; }));
 }
+const LEV_POCHE_VAZIO = 1.5;      // cm: a faixa em branco entre o contorno e o miolo (igual a POCHE_VAZIO_CM do núcleo)
+function levPocheGap(esp) { return Math.min(LEV_POCHE_VAZIO * ed.esc, esp / 2.5); }
+// Divisória em planta: contorno, faixa em branco e miolo cheio, em linha reta (as pontas ficam fechadas).
+function levPocheLinha(ctx, x0, y0, x1, y1, w) {
+  const gp = levPocheGap(w), l = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / l, uy = (y1 - y0) / l;
+  ctx.save(); ctx.lineCap = "butt";
+  const reta = (a, b, cor, lw) => { ctx.lineWidth = lw; ctx.strokeStyle = cor; ctx.beginPath(); ctx.moveTo(x0 + ux * a, y0 + uy * a); ctx.lineTo(x1 - ux * b, y1 - uy * b); ctx.stroke(); };
+  if (w > 2 * gp + 3 && l > 2 * gp + 3) { reta(0, 0, "#1F1E1B", w); reta(1.4, 1.4, "#EFEEEA", w - 2.8); reta(gp, gp, "#555", w - 2 * gp); }
+  else reta(0, 0, "#555", w);
+  ctx.restore();
+}
+// Batente do vão: a faixa em branco junto à abertura (apaga o miolo `gp` antes e depois) e as linhas do contorno retomadas até o batente.
+function levPocheBatente(ctx, cx0, cy0, cx1, cy1, ux, uy, nf, esp, gp) {
+  ctx.save(); ctx.lineCap = "butt";
+  ctx.strokeStyle = "#EFEEEA"; ctx.lineWidth = esp + 1;
+  ctx.beginPath(); ctx.moveTo(cx0 - ux * gp, cy0 - uy * gp); ctx.lineTo(cx0, cy0); ctx.moveTo(cx1, cy1); ctx.lineTo(cx1 + ux * gp, cy1 + uy * gp); ctx.stroke();
+  ctx.strokeStyle = "#1F1E1B"; ctx.lineWidth = 1.4; ctx.beginPath();
+  [-1, 1].forEach((k) => {
+    const ox = nf[0] * esp / 2 * k, oy = nf[1] * esp / 2 * k;
+    ctx.moveTo(cx0 - ux * gp + ox, cy0 - uy * gp + oy); ctx.lineTo(cx0 + ox, cy0 + oy); ctx.moveTo(cx1 + ox, cy1 + oy); ctx.lineTo(cx1 + ux * gp + ox, cy1 + uy * gp + oy);
+  });
+  [[cx0, cy0], [cx1, cy1]].forEach(([x, y]) => { ctx.moveTo(x - nf[0] * esp / 2, y - nf[1] * esp / 2); ctx.lineTo(x + nf[0] * esp / 2, y + nf[1] * esp / 2); });
+  ctx.stroke(); ctx.restore();
+}
 function levDesPintar() {
   const cv = document.getElementById("levd-cv"); if (!cv || !ed.amb) return;
   const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -172,6 +196,8 @@ function levDesPintar() {
   if (a.fechado && pts.length >= 3) { ctx.beginPath(); pts.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.fillStyle = "rgba(156,138,110,.14)"; ctx.fill(); }
   // paredes
   const segs = [];
+  // Parede em planta (05/12/2026): linha por fora, faixa em branco (LEV_POCHE_VAZIO cm) e miolo cheio — o mesmo do DXF (`poche_do_ambiente`). Longe demais para caber a faixa, volta ao traço cheio.
+  const gpx = levPocheGap(esp), pocheOn = a.fechado && pts.length >= 3 && esp > 2 * gpx + 3;
   // Quinas de parede de verdade (04/12/2026): o contorno é UM caminho com junção em esquadro (miter, limite 4 para ângulos muito agudos vira chanfro) e pontas retas (butt) — nada arredondado.
   {
     const ss = []; for (let i = 0; i < n; i++) { const s = levDesParedeSeg(i); if (s) { segs.push(s); ss.push(s); } }
@@ -179,14 +205,18 @@ function levDesPintar() {
     const fc = a.fechado && pts.length >= 3 && ss.length === n;       // fechado: a espessura vai para fora da face (recorta o lado de dentro)
     ctx.save();
     if (fc) { ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); pts.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.clip("evenodd"); }
-    ctx.lineWidth = fc ? esp * 2 : esp; ctx.lineCap = "butt"; ctx.lineJoin = "miter"; ctx.miterLimit = 4; ctx.strokeStyle = "#555"; ctx.beginPath();
+    ctx.lineCap = "butt"; ctx.lineJoin = "miter"; ctx.miterLimit = 4; ctx.beginPath();
     ss.forEach((s, k) => {
       const [x0, y0] = levDesTela(...s[0]), [x1, y1] = levDesTela(...s[1]), ant = k ? levDesTela(...ss[k - 1][1]) : null;
       if (!ant || !perto(ant, [x0, y0])) ctx.moveTo(x0, y0);
       ctx.lineTo(x1, y1);
     });
     if (ss.length >= 3 && ss.length === n && perto(levDesTela(...ss[n - 1][1]), levDesTela(...ss[0][0]))) ctx.closePath();     // contorno fechado: a última quina também em esquadro
-    ctx.stroke(); ctx.restore();
+    const traco = (w, cor) => { ctx.lineWidth = fc ? w * 2 : w; ctx.strokeStyle = cor; ctx.stroke(); };       // fechado: metade da faixa fica dentro do clip, então a largura é o dobro
+    if (fc && pocheOn) { traco(esp, "#1F1E1B"); traco(esp - 1.4, "#EFEEEA"); traco(esp - gpx, "#555"); traco(gpx, "#EFEEEA"); }
+    else traco(esp, "#555");
+    ctx.restore();
+    if (fc && pocheOn) { ctx.beginPath(); pts.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.lineWidth = 1.4; ctx.lineJoin = "miter"; ctx.strokeStyle = "#1F1E1B"; ctx.stroke(); }     // face de dentro
   }
   // vãos
   const vaosSug = [];
@@ -196,6 +226,7 @@ function levDesPintar() {
     const [x0, y0] = levDesTela(...p0), [x1, y1] = levDesTela(...p1);
     const nf = a.fechado && pts.length >= 3 ? levDesForaNormal(s, pts) : null, sx = nf ? nf[0] * esp / 2 : 0, sy = nf ? nf[1] * esp / 2 : 0;      // centro da espessura (fechado: meia espessura para fora da face)
     ctx.lineCap = "butt"; ctx.lineWidth = esp + 1; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(x0 + sx, y0 + sy); ctx.lineTo(x1 + sx, y1 + sy); ctx.stroke();
+    if (pocheOn && nf) levPocheBatente(ctx, x0 + sx, y0 + sy, x1 + sx, y1 + sy, ux, uy, nf, esp, gpx);
     const pend = !v.confirmado || (v.distancia == null && !v.centralizado);
     ctx.strokeStyle = pend ? "#B3261E" : v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.lineWidth = 2;
     const ang0 = Math.atan2(y1 - y0, x1 - x0), sd = levDesOrient(a) > 0 ? 1 : -1, nrm0 = nf || [-Math.cos(ang0 + sd * Math.PI / 2), -Math.sin(ang0 + sd * Math.PI / 2)];
@@ -742,7 +773,7 @@ function levDesPintarDivisorias(ctx) {
   (a.divisorias || []).forEach((d, k) => {
     const s = levDivSeg(d); if (!s) return;
     const [x0, y0] = levDesTela(...s[0]), [x1, y1] = levDesTela(...s[1]);
-    ctx.lineCap = "butt"; ctx.lineWidth = Math.max(3, (d.espessura || levEsp(a)) * ed.esc); ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    levPocheLinha(ctx, x0, y0, x1, y1, Math.max(3, (d.espessura || levEsp(a)) * ed.esc));
     const l = Math.hypot(x1 - x0, y1 - y0) || 1, mx = (x0 + x1) / 2 - (y1 - y0) / l * 20, my = (y0 + y1) / 2 + (x1 - x0) / l * 20, txt = d.medida ? `DV${k + 1} · ${levFmt(d.medida)}` : `DV${k + 1}?`;
     ctx.font = "600 13px Jost, sans-serif"; ctx.textAlign = "center"; const w = ctx.measureText(txt).width + 14;
     ctx.fillStyle = d.medida ? "#1B1B1B" : "#B3261E"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(mx - w / 2, my - 11, w, 22, 6) : ctx.rect(mx - w / 2, my - 11, w, 22); ctx.fill();
@@ -914,7 +945,7 @@ function levDesRemoverParede(i) {
   }
   levDesRemapear(a, mapa, meio, i);
   ed.sel = ""; ed.selCanto = -1;
-  levDesMudou(antes); levDesEnquadrar();
+  levDesMudou(antes);
   if (limpou) avisar("As medidas das paredes vizinhas foram apagadas: digite de novo.");
 }
 
@@ -977,7 +1008,7 @@ function levDesApagarCanto(k) {
     levDesRemapear(a, (q) => (q === w1 || q === w2 ? -1 : q > w2 ? q - 1 : q), false, 0);
     if (a.fechado && a.cantos.length < 3) a.fechado = false;
   }
-  ed.selCanto = -1; levDesMudou(antes); levDesEnquadrar(); avisar("As medidas da parede que ficou foram apagadas: digite de novo.");
+  ed.selCanto = -1; levDesMudou(antes); avisar("As medidas da parede que ficou foram apagadas: digite de novo.");
 }
 
 
@@ -1018,7 +1049,7 @@ function levDesUnirFazer(k, info) {                                  // muda ed.
 function levDesUnirNo(k) {
   const info = levDesNoInfo(k); if (!info.ok) { avisar(info.msg); return; }
   const antes = levDesSnap(); levDesUnirFazer(k, info);
-  ed.selCanto = -1; ed.sel = ""; levDesMudou(antes); levDesEnquadrar();
+  ed.selCanto = -1; ed.sel = ""; levDesMudou(antes);
 }
 function levDesNosColineares() { const r = []; for (let k = 0; k < ed.amb.cantos.length; k++) if (levDesNoInfo(k).ok) r.push(k); return r; }
 function levDesLimparNos() {
