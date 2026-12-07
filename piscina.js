@@ -312,6 +312,7 @@ function pisLadoMedir(i) {
     const antes = pisSnap(), m = pisNum("m"); while (p.paredes.length < p.cantos.length) p.paredes.push({ medida: null });
     p.paredes[i].medida = m; pisMudou(antes);
   });
+  if (typeof levFolhaArrumar === "function") levFolhaArrumar();
   levRodaMontar({ k: "m", roda: { min: 1, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: croqui || 100 } });
 }
 function pisProfEditar(i, onde) {
@@ -321,6 +322,7 @@ function pisProfEditar(i, onde) {
     if (q) q.valor = v; else p.profundidade.pontos.push({ id: "f" + levId(), x: onde[0], y: onde[1], valor: v });
     pisMudou(antes);
   });
+  if (typeof levFolhaArrumar === "function") levFolhaArrumar();
   levRodaMontar({ k: "v", roda: PIS_RODA_M });
   if (q) levLigarExcluir("Excluir este ponto de profundidade?", () => { const antes = pisSnap(); p.profundidade.pontos.splice(i, 1); pisMudou(antes); });
 }
@@ -349,6 +351,7 @@ function pisDetalhes() {
     + '<div class="pis-sec">Cotas</div><div id="pis-cotas">' + p.cotas.map(linhaCota).join("") + '</div><button type="button" class="btn o peq" id="pis-cota-nova" style="margin-top:8px">+ Cota</button>'
     + '<div class="pis-sec">Observação</div><textarea class="campo" id="lf-obs" rows="3">' + esc(p.obs) + "</textarea>"
     + levBotaoExcluir("Excluir esta piscina"), "Salvar", () => pisDetalhesSalvar());
+  if (typeof levFolhaArrumar === "function") levFolhaArrumar();
   [["punica", PIS_RODA_M], ["prasa", PIS_RODA_M], ["pfunda", PIS_RODA_M], ["paprof", PIS_RODA_M], ["pals", PIS_RODA_CM], ["pacomp", PIS_RODA_CM], ["blarg", PIS_RODA_CM], ["cdpar", PIS_RODA_CM], ["cdpis", PIS_RODA_CM]].forEach(([k, roda]) => levRodaMontar({ k, roda }));
   rodaCota();
   document.getElementById("pis-cotas").addEventListener("click", (e) => { const b = e.target.closest("[data-x]"), l = b && b.closest(".pis-lin"); if (l) { l.dataset.removida = "1"; l.style.display = "none"; } });   // Excluir a cota (some já; vale ao salvar)

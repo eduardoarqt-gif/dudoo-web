@@ -232,7 +232,7 @@ function levDivVaoMover(g, w) {                                          // arra
   if (gu && Math.abs(ini - gu) <= 3.5) ini = gu; else if (gu && Math.abs(fimMax - ini - gu) <= 3.5) ini = fimMax - gu; else if (ini < 3) ini = 0; else if (fimMax - ini < 3) ini = fimMax;
   v.distancia = ini; v.ref = "inicio"; v.centralizado = false;
   const p0 = [s[0][0] + ux * ini, s[0][1] + uy * ini], p1 = [s[0][0] + ux * (ini + v.largura), s[0][1] + uy * (ini + v.largura)];
-  ed.cotasArr = [{ a: s[0], b: p0, txt: levFmt(Math.round(ini)) }, { a: p1, b: s[1], txt: levFmt(Math.round(c - ini - v.largura)) }];
+  ed.cotasArr = [{ a: s[0], b: p0, txt: levFmt(Math.round(ini)) }, d.medida ? { a: p1, b: s[1], txt: levFmt(Math.round(d.medida - ini - v.largura)) } : { a: p0, b: p1, txt: levFmt(levVaoFolha(v).l) }];      // sem medida digitada o resto não é real
   levDesPintar();
 }
 function levDivVaoToque(w, raio, distParede) {                           // true se o toque foi tratado (criou ou editou um vão de divisória)
@@ -247,10 +247,11 @@ function levDivVaoToque(w, raio, distParede) {                           // true
 function levDivVaoEditar(d, id, ondeCm) {
   const a = ed.amb; let v = (d.vaos || []).find((q) => q.id === id); const novo = !v;
   const tipo0 = novo ? (ed.vaoTipo || "porta") : v.tipo, pad = LEV_PADROES[tipo0] || [80, 210, 0], c = (levDivVaoLimites(d, { largura: 0, distancia: 0, ref: "inicio", centralizado: false }) || { c: 0 }).c;
-  if (novo) v = { id: "v" + levId(), tipo: tipo0, parede: 0, largura: pad[0], altura: pad[1], peitoril: pad[2], confirmado: true, distancia: Math.max(0, Math.min(Math.max(0, c - pad[0]), (ondeCm || 0) - pad[0] / 2)), centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "fora", folhas: tipo0 === "janela" ? "correr" : tipo0 === "vao_livre" ? "fixa" : "abrir", n_folhas: tipo0 === "janela" ? 2 : 1, obs: "" };
+  if (novo) v = { id: "v" + levId(), tipo: tipo0, parede: 0, largura: pad[0], altura: pad[1], peitoril: pad[2], confirmado: true, distancia: Math.max(0, Math.min(Math.max(0, c - pad[0]), (ondeCm || 0) - pad[0] / 2)), centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "fora", folhas: tipo0 === "janela" || tipo0 === "porta_janela" ? "correr" : tipo0 === "vao_livre" ? "fixa" : "abrir", n_folhas: tipo0 === "janela" || tipo0 === "porta_janela" ? 2 : 1, obs: "" };
   const num = (k, rot, val) => ({ k, rot, v: val, num: true });
   const campos = [
-    { k: "t", rot: "Tipo", v: v.tipo, op: Object.entries(LEV_VAOS) },
+    { k: "t", rot: "Abertura", v: v.tipo, op: Object.entries(LEV_VAOS) },
+    { html: `<div id="lf-grade">${levEsqGradeHtml(v)}</div>` },
     num("l", "Largura (cm)", v.largura), num("h", "Altura (cm)", v.altura), num("p", "Peitoril (cm, só janela)", v.peitoril || 0),
     num("d", `Distância da ponta A da divisória (cm) · divisória com ${levFmt(Math.round(c))} cm`, v.distancia == null ? 0 : v.distancia),
     { k: "ab", rot: "Abre para (olhando de A para B)", v: v.abertura, op: [["fora", "Lado esquerdo"], ["dentro", "Lado direito"]] },
@@ -260,8 +261,16 @@ function levDivVaoEditar(d, id, ondeCm) {
   levForm(`${novo ? "Nova abertura" : "Abertura"} na divisória`, campos, "Salvar", (r) => {
     const antes = levDesSnap();
     Object.assign(v, { tipo: r.t, largura: r.l || v.largura, altura: r.h || v.altura, peitoril: r.t === "janela" || r.t === "porta_janela" ? (r.p || 0) : 0, distancia: r.d || 0, abertura: r.ab, dobradica: r.db, confirmado: true, centralizado: false, ref: "inicio" });
+    if (r.t === "vao_livre") { v.folhas = "fixa"; v.n_folhas = 1; } else levEsqGradeAplicar(v);
     d.vaos = d.vaos || []; if (novo) d.vaos.push(v);
     levDesMudou(antes);
+  });
+  const selTipo = document.getElementById("lf-t"), grade = document.getElementById("lf-grade");
+  const ligar = (tipo) => levEsqGradeLigar(Object.assign({}, v, { tipo }), "lf-db", "lf-ab");
+  ligar(v.tipo);
+  if (selTipo && grade) selTipo.addEventListener("change", () => {       // trocou porta/janela/porta-janela: outra lista de tipos
+    const novoTipo = Object.assign({}, v, { tipo: selTipo.value }, selTipo.value === v.tipo ? {} : { folhas: selTipo.value === "porta" ? "abrir" : "correr", n_folhas: selTipo.value === "porta" ? 1 : 2 });
+    grade.innerHTML = levEsqGradeHtml(novoTipo); const campo = document.getElementById("lf-modelo"); if (campo) campo.dataset.antes = ""; ligar(selTipo.value);
   });
   if (!novo) levLigarExcluir("Excluir esta abertura da divisória?", () => { const antes = levDesSnap(); d.vaos = d.vaos.filter((q) => q.id !== id); levDesMudou(antes); });
   void a;
@@ -275,6 +284,8 @@ function levDivVaosPintar(ctx) {
     ctx.save(); ctx.lineCap = "butt";
     ctx.lineWidth = Math.max(3, (d.espessura || levEsp(a)) * ed.esc) + 1; ctx.strokeStyle = "#EFEEEA"; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();      // corta a divisória
     ctx.strokeStyle = v.tipo === "janela" || v.tipo === "porta_janela" ? "#2f6f9f" : "#8a5a2b"; ctx.lineWidth = 2;
+    const ee = Math.max(3, (d.espessura || levEsp(a)) * ed.esc);
+    if (levEsqUsa(v, L.fim - L.ini) && levEsqPintar(ctx, v, { x: x0, y: y0, ux, uy, nx, ny, esc: ed.esc, tb: -ee / 2, larg: L.fim - L.ini, esp: ee / ed.esc })) { ctx.restore(); return; }      // mesmo símbolo das paredes do contorno
     if (v.tipo === "janela" || v.tipo === "porta_janela") [-1, 0, 1].forEach((k) => { ctx.beginPath(); ctx.moveTo(x0 + nx * esp * 0.4 * k, y0 + ny * esp * 0.4 * k); ctx.lineTo(x1 + nx * esp * 0.4 * k, y1 + ny * esp * 0.4 * k); ctx.stroke(); });
     if (v.tipo === "porta" || v.tipo === "porta_janela") {
       const ini0 = v.dobradica === "inicio", hx = ini0 ? x0 : x1, hy = ini0 ? y0 : y1, base = ini0 ? ang : ang + Math.PI, leaf = ang + lado * Math.PI / 2;

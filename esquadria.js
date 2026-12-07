@@ -22,9 +22,10 @@ const esqSv = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&"
 
 // ------------------------------------------------------------------ modelo do dado
 function esqPadrao(v, l, h, p) {                     // desenho inicial: o que a ficha já diz (tipo e quantas folhas)
-  const tipo = v.tipo === "janela" ? "correr" : v.tipo === "vao_livre" ? "fixo" : "abrir";
+  const config = typeof levEsqEConfig === "function" && levEsqEConfig(v);
+  const tipo = v.tipo === "janela" || config || v.folhas === "correr" ? "correr" : v.tipo === "vao_livre" ? "fixo" : "abrir";
   const n = Math.max(1, Math.min(6, v.n_folhas || 1)), w = esqR(l / n);
-  const paineis = Array.from({ length: n }, (_, i) => ({ id: esqId(), x: esqR(i * w), y: 0, largura: i === n - 1 ? esqR(l - i * w) : w, altura: h, tipo: v.folhas === "fixa" ? "fixo" : v.folhas === "maxim_ar" ? "maxim_ar" : tipo === "abrir" && v.folhas === "correr" ? "correr" : tipo, dobradica: i % 2 ? "direita" : "esquerda" }));
+  const paineis = Array.from({ length: n }, (_, i) => ({ id: esqId(), x: esqR(i * w), y: 0, largura: i === n - 1 ? esqR(l - i * w) : w, altura: h, tipo: v.folhas === "fixa" || v.folhas === "moldura" ? "fixo" : v.folhas === "maxim_ar" ? "maxim_ar" : tipo === "abrir" && v.folhas === "correr" ? "correr" : tipo, dobradica: i % 2 ? "direita" : "esquerda" }));
   return { versao: 1, largura: l, altura: h, peitoril: p || 0, formato: { tipo: "retangular", flecha: 0, altura_direita: 0 }, paineis, notas: [] };
 }
 function esqNormalizar(d) {                          // aceita desenho antigo/incompleto sem quebrar

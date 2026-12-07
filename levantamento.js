@@ -19,8 +19,8 @@ const levVaoDeFolha = (v, l, h) => { const m = levVaoMarco(v), f = levVaoFolga(v
 // a mesma regra de levantamentoobra.py (FOLHA_ESP_PADRAO, MARCO_ESP_PADRAO, GUARNICAO_LARG_PADRAO, GUARNICAO_ESP)
 const LEV_PADROES = { porta: [80, 210, 0], janela: [120, 120, 110], porta_janela: [200, 210, 0], vao_livre: [90, 210, 0] };
 const LEV_SIGLAS = { TB: "Tomada baixa", TM: "Tomada média", TL: "Tomada alta", IS: "Interruptor", TV: "TV / internet", TI: "Tomada + interruptor", RG: "Registro", AF: "Água fria", AQ: "Água quente", EG: "Esgoto", GS: "Gás", EVH: "Ar-condicionado", QD: "Quadro", OUT: "Outro" };
-const LEV_FOLHAS = { abrir: "Abrir", correr: "Correr", maxim_ar: "Maxim-ar", fixa: "Fixa", pivotante: "Pivotante", sanfonada: "Sanfonada", guilhotina: "Guilhotina", basculante: "Basculante", embutida: "Embutida (correr na parede)", externa: "Correr externa" };
-const LEV_FOLHAS_DO_TIPO = { porta: ["abrir", "correr", "pivotante", "sanfonada", "embutida", "externa"], janela: ["correr", "abrir", "maxim_ar", "fixa", "basculante", "guilhotina", "pivotante", "sanfonada"], porta_janela: ["abrir", "correr"] };
+const LEV_FOLHAS = { abrir: "Abrir", correr: "Correr", maxim_ar: "Maxim-ar", fixa: "Fixa", pivotante: "Pivotante", sanfonada: "Sanfonada", guilhotina: "Guilhotina", basculante: "Basculante", embutida: "Embutida (correr na parede)", externa: "Correr externa", fixa_correr: "Correr: 1 fixa + 1 de correr", fixa_correr_fixa: "Correr: fixa + porta + fixa", sincronizada: "Correr sincronizada (4 folhas)", telescopica: "Correr telescópica", movel: "Parede móvel", moldura: "Só moldura", correr_sanfonada: "Correr + camarão" };
+const LEV_FOLHAS_DO_TIPO = { porta: ["abrir", "pivotante", "correr", "embutida", "externa", "sanfonada", "telescopica", "moldura"], janela: ["correr", "fixa", "maxim_ar", "basculante", "guilhotina", "pivotante", "abrir", "sanfonada", "correr_sanfonada", "moldura"], porta_janela: ["correr", "fixa_correr", "fixa_correr_fixa", "sincronizada", "telescopica", "movel", "abrir"] };
 const lev = { proj: null, doc: null, local: null, tela: "inicio", pav: "", amb: "", sel: "", vista: null };
 
 const levId = () => Math.random().toString(36).slice(2, 10);
@@ -108,8 +108,20 @@ function levGeo(amb) {
 const levNormal = (ux, uy, o) => (o > 0 ? [uy, -ux] : [-uy, ux]);
 function levIntervalo(vao, comp) {
   const l = vao.largura;
-  const ini = vao.centralizado || vao.distancia == null ? (comp - l) / 2 : vao.ref === "fim" ? comp - vao.distancia - l : vao.distancia;
+  const ini = /^(true|s)/i.test(String(vao.centralizado)) || vao.distancia == null ? (comp - l) / 2 : vao.ref === "fim" ? comp - vao.distancia - l : vao.distancia;
   return [ini, ini + l];
+}
+// Cota só mostra o que é REAL (07/12/2026): comprimento digitado/confirmado da parede; sem ele, o que sobra da parede é escala do desenho e não vira número.
+function levParedeMedida(amb, i) {
+  const p = (amb.paredes || [])[i]; if (!p) return null;
+  if (p.angular && p.angular.metodo === "catetos") return p.angular.a && p.angular.b ? levVetores(amb)[i].c : null;
+  return p.medida || null;
+}
+// distâncias canto inicial -> vão (antes) e vão -> canto final (depois); null = não se sabe
+function levCotasDoVao(vao, medida) {
+  if (medida) { const [ini, fim] = levIntervalo(vao, medida); return { antes: ini, depois: medida - fim }; }
+  if (/^(true|s)/i.test(String(vao.centralizado)) || vao.distancia == null) return { antes: null, depois: null };
+  return vao.ref === "fim" ? { antes: null, depois: vao.distancia } : { antes: vao.distancia, depois: null };
 }
 // Situação do desenho do ambiente na lista (04/12/2026): sem desenho · em andamento (cantos marcados ou rascunho aberto, contorno ainda aberto) · fechado (paredes fechadas, faltam medidas) · cotado (fechado e sem nada pendente).
 function levEstadoAmb(a) {
@@ -159,7 +171,7 @@ function levPendentes(amb) {
   if (!amb.pe_direito) f.push({ id: "pe_direito", rotulo: "Pé-direito" });
   amb.vaos.forEach((v) => {
     if (!v.confirmado) f.push({ id: `vao:${v.id}:medidas`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${LEV_PAR}${v.parede + 1}: medidas` });
-    if (v.distancia == null && !v.centralizado) f.push({ id: `vao:${v.id}:distancia`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${LEV_PAR}${v.parede + 1}: distância` });
+    if (v.distancia == null && !/^(true|s)/i.test(String(v.centralizado))) f.push({ id: `vao:${v.id}:distancia`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${LEV_PAR}${v.parede + 1}: distância` });
   });
   (amb.escadas || []).forEach((e) => {
     if (!e.largura) f.push({ id: `escada:${e.id}:largura`, rotulo: "Escada: largura do lance" });
@@ -765,7 +777,7 @@ function levCronTick() {
   // Conta direto enquanto a tela do levantamento está aberta e ativa (04/12/2026): só pausa com o app em segundo plano ou a tela do aparelho apagada; olhar o desenho sem tocar NÃO pausa.
   if (!c.pausado && document.hidden) { c.pausado = true; c.ultimo = 0; levCronGuardar(); levCronMostrar(); return; }
   levCronSomar(agora);
-  if (Math.floor(c.seg) % 15 === 0) levCronGuardar();
+  if (Math.floor(c.seg) % 15 === 0 && !(typeof ed !== "undefined" && ed.arrasto)) levCronGuardar();      // gravar no aparelho no meio de um traço trava a caneta
   levCronMostrar();
 }
 function levCronMostrar() {

@@ -42,6 +42,26 @@ async function levFotoApagarLocal(fid) {                             // foto de 
 }
 const levTocar = () => { levMarcarSujo(); if (lev.tela === "amb") levDesenhar(); if (typeof ed !== "undefined" && ed.amb && document.getElementById("levd") && typeof levDesGuardar === "function") { levDesGuardar(); levDesRedesenhar(); } };
 
+// (07/12/2026) Arruma a folha do levantamento: Salvar / Excluir / Cancelar presos no TOPO e rodas seguidas em grade (até 3 colunas). Chamar ANTES de montar as rodas: mudar a roda de lugar depois zera a rolagem (e o valor) dela.
+function levFolhaArrumar() {
+  const caixa = document.querySelector && document.querySelector("#folha .folha-caixa"); if (!caixa) return;
+  const ehBloco = (e) => !!(e && e.matches("label.rot") && e.nextElementSibling && e.nextElementSibling.matches('div[id^="lf-roda-"]') && e.nextElementSibling.nextElementSibling && e.nextElementSibling.nextElementSibling.matches("input"));
+  let el = caixa.firstElementChild;
+  while (el) {
+    const blocos = []; let prox = el;
+    while (ehBloco(prox)) { const bloco = [prox, prox.nextElementSibling, prox.nextElementSibling.nextElementSibling]; blocos.push(bloco); prox = bloco[2].nextElementSibling; }
+    if (blocos.length > 1) {                                             // uma roda sozinha continua centralizada na linha inteira
+      const grade = document.createElement("div"); grade.className = "lf-rodas"; caixa.insertBefore(grade, el);
+      blocos.forEach((bloco) => { const cel = document.createElement("div"); cel.className = "lf-cel"; cel.append(...bloco); grade.appendChild(cel); });
+    }
+    el = blocos.length ? prox : el.nextElementSibling;
+  }
+  const titulo = caixa.querySelector("h2"), ok = caixa.querySelector("#folha-ok"), cancelar = caixa.querySelector('button[data-folha="fechar"]'), excluir = caixa.querySelector("#lf-excluir");
+  if (!titulo || !ok || !cancelar) return;
+  const topo = document.createElement("div"), botoes = document.createElement("div"); topo.className = "folha-topo"; botoes.className = "folha-topo-bt";
+  if (excluir) { excluir.style.margin = "0"; excluir.style.width = "auto"; if (excluir.textContent.startsWith("Excluir")) { excluir.title = excluir.textContent; excluir.textContent = "Excluir"; } }
+  botoes.append(...[ok, excluir, cancelar].filter(Boolean)); topo.append(titulo, botoes); caixa.prepend(topo); caixa.classList.add("com-topo");
+}
 // ------------------------------------------------------------------ pequeno formulário na folha
 function levForm(titulo, campos, rotulo, aoSalvar) {
   const html = campos.map((c) => {
@@ -57,6 +77,7 @@ function levForm(titulo, campos, rotulo, aoSalvar) {
     campos.forEach((c) => { if (c.html) return; const el = $("#lf-" + c.k); v[c.k] = el ? ((c.num || c.roda) ? levNum(el.value) : el.value.trim()) : null; });
     return aoSalvar(v);
   });
+  levFolhaArrumar();
   campos.forEach((c) => { if (c.roda) levRodaMontar(c); });
 }
 // Roda de números curtos (espessura, largura/altura de vão, pé-direito, folhas): o valor vai para o mesmo campo `lf-<k>` que o formulário já lê; digitar o valor exato continua possível.
@@ -69,7 +90,7 @@ function levRodaMontar(c) {
   const digitar = () => { digitando = true; campo.readOnly = false; el.style.display = "none"; ctl.style.display = "none"; campo.style.display = ""; campo.focus(); if (campo.select) campo.select(); };
   const montar = (valor) => {
     if (el._roda) el._roda.destruir();
-    el._roda = DudooRoda.criar(el, { min: r.min, max: r.max, passo: passos[ip], unidade: r.un === undefined ? "cm" : r.un, valor, aoMudar: (v) => { campo.value = levFmt(v); }, aoDigitar: digitar });
+    el._roda = DudooRoda.criar(el, { min: r.min, max: r.max, passo: passos[ip], unidade: r.un === undefined ? "cm" : r.un, valor, aoMudar: (v) => { campo.value = levFmt(v); if (campo.dispatchEvent) campo.dispatchEvent(new Event("input", { bubbles: true })); }, aoDigitar: digitar });
     ctl.innerHTML = `<button type="button" class="btn o peq" data-rd="123" aria-label="Digitar no teclado">123</button>${passos.length > 1 ? `<button type="button" class="btn o peq" data-rd="passo" aria-label="Mudar o passo da roda">Passo ${levFmt(passos[ip])}</button>` : ""}${recolhida ? '<button type="button" class="btn o peq" data-rd="fechar">Pronto</button><button type="button" class="btn o peq" data-rd="limpar">Limpar</button>' : ""}`;
   };
   const abrir = () => {                                                  // tocou para ajustar: o valor que a roda mostra passa a valer ("Limpar" volta a vazio)
@@ -151,6 +172,7 @@ function levFichaAbrir() {
     a.vaos.forEach((v, i) => { v.obs = ($("#lf-vao" + i).value || "").trim(); });
     levTocar();
   });
+  levFolhaArrumar();
   campos.filter((c) => c.num).forEach((c) => levRodaMontar({ k: c.k, roda: { min: 5, max: 300, passo: 1, passos: [1, 5], padrao: 20, recolhida: true } }));
 }
 document.addEventListener("click", (e) => {
@@ -175,6 +197,7 @@ function levPdAbrir() {
     zonas.forEach((z, k) => { z.altura = levNum($("#lf-z" + k).value); z.rotulo = $("#lf-zr" + k).value.trim(); if (z.altura) delete a.estimadas["zona:" + z.id]; });
     levTocar();
   });
+  levFolhaArrumar();
   levRodaMontar({ k: "pd", roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270 } });
   (a.zonas_pd || []).forEach((z, i) => levRodaMontar({ k: "z" + i, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270, recolhida: true } }));
   document.querySelectorAll("#folha [data-zx]").forEach((b) => b.addEventListener("click", () => { const z = (a.zonas_pd || [])[+b.dataset.zx]; if (!z || !confirm(`Excluir a zona ${z.rotulo || +b.dataset.zx + 1}?`)) return; fecharFolha(); levExcluirItem(a, "zonas_pd", z.id); }));
@@ -204,33 +227,68 @@ function levAngulosAbrir() {
 
 // ------------------------------------------------------------------ vãos (editar)
 const levNumZ = (txt) => { const n = parseFloat(String(txt ?? "").replace(",", ".")); return String(txt ?? "").trim() !== "" && Number.isFinite(n) && n >= 0 ? n : null; };      // aceita ZERO (distância 0 = encostada no canto; levNum trata 0 como vazio e centralizava a abertura)
+// "Centralizado na parede?" (07/12/2026): com Sim a distância não é gravada (distancia = null; o desenho e o computador calculam), então acompanha a largura e a medida da parede. Sem a medida real da parede, fica pendente: nunca número do desenho.
+const levEhCentrado = (vao) => /^(true|s)/i.test(String(vao.centralizado));
+function levVaoLado(a, v, folha, marco) {                              // (parede entre faces - largura do vão) / 2; null = parede sem medida
+  const parede = levParedeMedida(a, v.parede); if (!parede) return null;
+  const porta = levVaoMarco(v) > 0 || v.tipo === "porta" || v.tipo === "porta_janela";
+  const larg = porta ? levVaoDeFolha({ tipo: v.tipo, marco: marco >= 0 && marco != null ? marco : LEV_PORTA_PADRAO.marco }, folha || levVaoFolha(v).l, levVaoFolha(v).h).largura : folha || v.largura;
+  return Math.round((parede - larg) / 2 * 10) / 10;
+}
+function levVaoCentroLigar(a, v) {
+  const seg = document.getElementById("lf-cen"), campo = document.getElementById("lf-d"), roda = document.getElementById("lf-roda-d"); if (!seg || !campo || !roda) return;
+  const rot = roda.previousElementSibling, rotAntes = rot.textContent, ref = document.getElementById("lf-ref");
+  const travado = document.createElement("div"); travado.className = "campo lf-travado"; travado.id = "lf-dcen"; travado.style.display = "none"; campo.insertAdjacentElement("afterend", travado);
+  const lado = () => { const mc = document.getElementById("lf-mc"); return levVaoLado(a, v, levNum((document.getElementById("lf-l") || {}).value), mc ? levNum(mc.value) : null); };
+  const ligado = () => !!seg.querySelector('.on[data-cen="sim"]');
+  let antes = campo.value, travada = false;
+  const pintar = () => {
+    const sim = ligado(), ctl = campo.parentElement.querySelector("#lf-roda-d + .lf-roda-ctl");
+    if (sim) {
+      if (!travada) antes = campo.value;
+      const s = lado(); travado.textContent = s == null ? "Pendente: informe a medida da parede" : s < 0 ? "A abertura é maior que a parede" : `${levFmt(s)} cm de cada lado`;
+      rot.textContent = "Distância de cada lado (centralizado)"; roda.style.display = "none"; if (ctl) ctl.style.display = "none"; campo.style.display = "none"; travado.style.display = "";
+    } else if (travada) {                                              // voltou para "Não": a roda parte de onde a abertura estava
+      const s = lado(), valor = s != null && s >= 0 ? s : levNumZ(antes);
+      rot.textContent = rotAntes; travado.style.display = "none"; roda.style.display = ""; if (ctl) ctl.style.display = "";
+      levRodaDefinir("d", valor ?? 0); if (valor == null) campo.value = "";
+    }
+    travada = sim;
+    if (ref) { ref.disabled = sim; ref.style.opacity = sim ? ".45" : ""; if (ref.previousElementSibling) ref.previousElementSibling.style.opacity = sim ? ".45" : ""; }
+  };
+  seg.addEventListener("click", (e) => { const b = e.target.closest("[data-cen]"); if (!b) return; seg.querySelectorAll("[data-cen]").forEach((x) => x.classList.toggle("on", x === b)); pintar(); });
+  ["lf-l", "lf-mc"].forEach((id) => { const el = document.getElementById(id); if (el) el.addEventListener("input", () => { if (ligado()) pintar(); }); });
+  pintar();
+}
 function levVaoEditar(a, id) {
   const v = a.vaos.find((x) => x.id === id); if (!v) return;
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
   levForm(`Abertura · ${LEV_VAOS[v.tipo]} · parede ${LEV_PAR}${v.parede + 1}`, [
+    { html: `<label class="rot">Centralizado na parede?</label><div class="lev-seg" id="lf-cen">${[["sim", "Sim"], ["nao", "Não"]].map(([k, n]) => `<button type="button" data-cen="${k}" class="${(k === "sim") === levEhCentrado(v) ? "on" : ""}">${n}</button>`).join("")}</div>` },
     ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js), no alto da ficha
     { k: "l", rot: porta ? "Largura da folha (cm) · o Dudoo ajusta batente e vão" : "Largura (cm)", v: porta ? levVaoFolha(v).l : v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: porta ? "Altura da folha (cm)" : "Altura (cm)", v: porta ? levVaoFolha(v).h : v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
     { k: "d", rot: porta ? "Distância do canto até a porta (cm), até a borda do vão (onde começa a guarnição)" : "Distância do canto até a abertura (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
     { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
-    ...(porta ? [{ k: "dob", rot: "Dobradiça perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "A porta abre para", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] },
-      { k: "fe", rot: "Espessura da folha (cm)", v: v.folha_esp ?? LEV_PORTA_PADRAO.folha_esp, num: true }, { k: "mc", rot: "Batente: espessura dentro do vão (cm)", v: v.marco ?? LEV_PORTA_PADRAO.marco, num: true }, { k: "gu", rot: "Guarnição: largura sobre a parede (cm)", v: v.guarnicao ?? LEV_PORTA_PADRAO.guarnicao, num: true }] : []),
-    ...(janela || porta ? [{ k: "fo", rot: "Folhas", v: v.folhas, op: (LEV_FOLHAS_DO_TIPO[v.tipo] || Object.keys(LEV_FOLHAS)).map((k) => [k, LEV_FOLHAS[k]]) }, { k: "nf", rot: "Quantas folhas", v: v.n_folhas, roda: { min: 1, max: 6, passo: 1, padrao: 2, un: "" } }] : []),
-    { k: "cen", rot: "Centralizado na parede? (sim/não)", v: v.centralizado ? "sim" : "não" }, { k: "ob", rot: "Nota curta", v: v.obs || "" },
-    ...(porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter abertura (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter dobradiça</button></div>' }] : []),
+    ...(janela || porta ? [{ html: levEsqGradeHtml(v) },                  // o TIPO pela miniatura do símbolo (levantamentoesquadrias.js)
+      { k: "dob", rot: "Lado: dobradiça (ou para onde corre/dobra) perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "Sentido: para que lado da parede", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] }] : []),
+    ...(porta ? [{ k: "fe", rot: "Espessura da folha (cm)", v: v.folha_esp ?? LEV_PORTA_PADRAO.folha_esp, num: true }, { k: "mc", rot: "Batente: espessura dentro do vão (cm)", v: v.marco ?? LEV_PORTA_PADRAO.marco, num: true }, { k: "gu", rot: "Guarnição: largura sobre a parede (cm)", v: v.guarnicao ?? LEV_PORTA_PADRAO.guarnicao, num: true }] : []),
+    { k: "ob", rot: "Nota curta", v: v.obs || "" },
+    ...(janela || porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter sentido (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter lado</button></div>' }] : []),
     { html: levBotaoExcluir("Excluir esta abertura") },
   ], "Salvar", (r) => {
     const campoD = document.getElementById("lf-d"), campoP = document.getElementById("lf-p"), dist = campoD ? levNumZ(campoD.value) : r.d, peit = campoP ? levNumZ(campoP.value) : r.p;
     const mcNovo = porta ? (r.mc > 0 ? r.mc : LEV_PORTA_PADRAO.marco) : 0; if (porta) v.marco = mcNovo;      // porta: o digitado é a folha; o vão na parede sai dela
     const vd = r.l || r.h ? levVaoDeFolha(Object.assign({}, v, { tipo: v.tipo }), r.l || levVaoFolha(v).l, r.h || levVaoFolha(v).h) : null;
     Object.assign(v, { largura: vd && r.l ? vd.largura : v.largura, altura: vd && r.h ? vd.altura : v.altura, peitoril: peit ?? v.peitoril, distancia: dist != null ? Math.max(0, dist) : dist, ref: r.ref, confirmado: true, obs: r.ob });
-    if (porta) { v.dobradica = r.dob; v.abertura = r.ab; [["folha_esp", r.fe], ["marco", r.mc], ["guarnicao", r.gu]].forEach(([k, x]) => { if (x > 0) v[k] = x; else delete v[k]; }); }
-    if (janela || porta) { v.folhas = r.fo; v.n_folhas = Math.max(1, Math.min(6, Math.round(r.nf || 1))); }
-    v.centralizado = /^s/i.test(r.cen || "");
-    if (v.distancia != null && v.centralizado) v.centralizado = false;
+    if (janela || porta) { v.dobradica = r.dob; v.abertura = r.ab; levEsqGradeAplicar(v); }
+    if (porta) { [["folha_esp", r.fe], ["marco", r.mc], ["guarnicao", r.gu]].forEach(([k, x]) => { if (x > 0) v[k] = x; else delete v[k]; }); }
+    v.centralizado = !!document.querySelector('#lf-cen .on[data-cen="sim"]'); if (v.centralizado) v.distancia = null;
     levTocar(); if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
   if (typeof esqLigarFicha === "function") esqLigarFicha(a, v);
-  const troca = (idSel, a1, a2) => { const s = document.getElementById(idSel); if (s) s.value = s.value === a1 ? a2 : a1; };
+  levVaoCentroLigar(a, v);
+  const repintar = levEsqGradeLigar(v, "lf-dob", "lf-ab");
+  const troca = (idSel, a1, a2) => { const s = document.getElementById(idSel); if (s) s.value = s.value === a1 ? a2 : a1; if (repintar) repintar(); };
   levLigarExcluir(`Excluir esta abertura (${(LEV_VAOS[v.tipo] || "abertura").toLowerCase()})?`, () => levExcluirItem(a, "vaos", id));
   const bAb = document.getElementById("lf-inv-ab"), bDob = document.getElementById("lf-inv-dob");
   if (bAb) bAb.addEventListener("click", () => troca("lf-ab", "dentro", "fora"));
@@ -311,6 +369,7 @@ function levDegrausAbrir(i) {
     e.degraus_ind = e.degraus_ind.map((d, k) => ({ espelho: levNum($("#lf-de" + k).value), piso: levNum($("#lf-dp" + k).value) }));
     levTocar();
   });
+  levFolhaArrumar();
   const soma = () => { const t = e.degraus_ind.reduce((s, d, k) => s + (levNum($("#lf-de" + k).value) || 0), 0), p = e.degraus_ind.reduce((s, d, k) => s + (levNum($("#lf-dp" + k).value) || 0), 0); const el = $("#lev-soma"); if (el) el.textContent = `Soma dos espelhos: ${levFmt(t)} cm (altura entre pisos: ${levFmt(e.altura_total)}). Soma das pisadas: ${levFmt(p)} cm.`; };
   document.querySelectorAll("[data-lev-copia]").forEach((b) => b.addEventListener("click", () => { const k = +b.dataset.levCopia; if (!k) return; $("#lf-de" + k).value = $("#lf-de" + (k - 1)).value; $("#lf-dp" + k).value = $("#lf-dp" + (k - 1)).value; soma(); }));
   const todos = $("#lev-todos"); if (todos) todos.addEventListener("click", () => { e.degraus_ind.forEach((d, k) => { $("#lf-de" + k).value = $("#lf-de0").value; $("#lf-dp" + k).value = $("#lf-dp0").value; }); soma(); });
@@ -380,6 +439,7 @@ function levPinoEditar(a, id, onde) {
     });
     if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
+  levFolhaArrumar();
   const prev = document.getElementById("lf-dprev"); if (prev) levDetPrevia(prev, desenho);
   const bd = document.getElementById("lf-ddes"); if (bd) bd.addEventListener("click", () => levDetDesenhoAbrir(desenho, (nova) => { desenho = nova; levDetPrevia(document.getElementById("lf-dprev") || prev, desenho); bd.textContent = desenho.length ? "Editar desenho" : "Desenhar"; }));
   const bl = document.getElementById("lf-dlimpa"); if (bl) bl.addEventListener("click", () => { desenho = []; levDetPrevia(prev, desenho); bl.remove(); bd.textContent = "Desenhar"; });
@@ -490,11 +550,15 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.strokeStyle = "#333"; ctx.lineWidth = 2 * dpr; ctx.strokeRect(X(0), Y(0), comp * s, pd * s);
   ctx.font = `${12 * dpr}px Jost, sans-serif`; ctx.fillStyle = "#222"; ctx.textAlign = "center";
-  ctx.fillText(`${levFmt(comp)}`, X(comp / 2), Y(pd) + 22 * dpr); ctx.save(); ctx.translate(X(0) - 12 * dpr, Y(pd / 2)); ctx.rotate(-Math.PI / 2); ctx.fillText(`PD ${(a.estimadas || {}).pe_direito ? "~" : ""}${levFmt(pd)}`, 0, 0); ctx.restore();
+  ctx.fillText(levParedeMedida(a, i) ? levFmt(comp) : "?", X(comp / 2), Y(pd) + 22 * dpr); ctx.save(); ctx.translate(X(0) - 12 * dpr, Y(pd / 2)); ctx.rotate(-Math.PI / 2); ctx.fillText(`PD ${(a.estimadas || {}).pe_direito ? "~" : ""}${levFmt(pd)}`, 0, 0); ctx.restore();
   (a.zonas_pd || []).filter((z) => z.altura).forEach((z) => { const y = pd - z.altura; ctx.setLineDash([6 * dpr, 4 * dpr]); ctx.strokeStyle = "#8a6d3b"; ctx.beginPath(); ctx.moveTo(X(0), Y(y)); ctx.lineTo(X(comp), Y(y)); ctx.stroke(); ctx.setLineDash([]); ctx.fillText(`PD ${levFmt(z.altura)} ${z.rotulo || ""}`, X(comp / 2), Y(y) - 4 * dpr); });
   a.vaos.filter((v) => v.parede === i).forEach((v) => {
     const [ini, fim] = levIntervalo(v, comp), base = pd - v.peitoril, topo = base - v.altura;
     ctx.fillStyle = "rgba(120,170,210,.25)"; ctx.fillRect(X(ini), Y(topo), (fim - ini) * s, (base - topo) * s); ctx.strokeStyle = "#2f6f9f"; ctx.strokeRect(X(ini), Y(topo), (fim - ini) * s, (base - topo) * s);
+    if (v.tipo !== "vao_livre" && (v.folhas === "correr" || levEsqEConfig(v))) {               // de correr: divisão das folhas, sem arco
+      const folhas = levEsqEConfig(v) ? levEsqFolhas(v.folhas, v.n_folhas) : Array.from({ length: Math.max(2, v.n_folhas || 2) }, (_, k, t) => [k / Math.max(2, v.n_folhas || 2)]);
+      folhas.slice(1).forEach(([de]) => { const x = X(ini + (fim - ini) * de); ctx.beginPath(); ctx.moveTo(x, Y(topo)); ctx.lineTo(x, Y(base)); ctx.stroke(); });
+    }
     ctx.fillStyle = "#1f4f73"; ctx.fillText(`${LEV_VAOS[v.tipo]} ${levFmt(levVaoFolha(v).l)}x${levFmt(levVaoFolha(v).h)}${v.peitoril ? " pt " + levFmt(v.peitoril) : ""}`, X((ini + fim) / 2), Y((topo + base) / 2));
   });
   (a.paredes[i].pontos || []).forEach((t) => {
