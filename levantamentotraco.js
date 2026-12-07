@@ -94,8 +94,8 @@ function levTracoRotulo(a, b, w, h, esp, tela) {
   return { x: achada[0], y: achada[1] };
 }
 
-// Parede em planta (só visual): distância da face até o miolo, em px. ~25% da espessura de cada lado (miolo ~50%), com pelo menos ~2,5 px de branco; 0 = fina demais, traço cheio.
-function levPocheFaixa(esp) { return esp < 7 ? 0 : Math.min(Math.max(esp * 0.25, 3.9), (esp - 2) / 2); }
+// Parede em planta (só visual): distância da face até o miolo, em px. ~25% da espessura de cada lado, mas o miolo escuro nunca fica com menos de ~45% (zoom afastado); 0 = fina demais, traço cheio.
+function levPocheFaixa(esp) { return esp < 8 ? 0 : Math.min(Math.max(esp * 0.25, 3.9), esp * 0.27); }
 
 // índice da ponta livre ("ini" | "fim") perto do toque; empate fica com a ponta ativa
 function levTracoPonta(cantos, w, esc, ativa) {
