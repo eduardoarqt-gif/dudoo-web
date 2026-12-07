@@ -122,7 +122,9 @@ const levDesPontaIni = () => !ed.amb.fechado && ed.ponta === "ini" && ed.amb.can
 const levDesIdxPonta = () => (levDesPontaIni() ? 0 : ed.amb.cantos.length - 1);                       // canto de onde sai o próximo traço
 function levDesAddCanto(q) {                                                                          // novo canto na ponta ativa; no início, as paredes antigas descem um índice (vãos, pinos, divisórias, estimativas vão junto)
   const a = ed.amb;
-  if (levDesPontaIni()) { a.cantos.unshift(q); a.paredes.unshift(levNovaParede()); levDesRemapear(a, (p) => p + 1, false, 0); ed.selCanto = -1; ed.sel = ""; } else a.cantos.push(q);
+  if (levDesPontaIni()) { a.cantos.unshift(q); a.paredes.unshift(levNovaParede()); levDesRemapear(a, (p) => p + 1, false, 0); ed.selCanto = -1; ed.sel = ""; return; }
+  a.cantos.push(q);
+  while (a.paredes.length < a.cantos.length) a.paredes.push(levNovaParede());      // a tela pinta no meio do traço: canto sem parede quebrava o desenho (travava na 1ª quina)
 }
 // Linhas guia (04/12/2026): ao arrastar um canto (ou traçar um novo), o ponto alinha com X/Y dos outros cantos dentro de ~8 px de tela; encaixe leve (só quando `encaixa`) e linhas tracejadas até todos os cantos que casam.
 function levDesGuias(q, excl, encaixa) {
@@ -267,7 +269,7 @@ function levDesPintar(semPrevia) {
   const sugs = levSugestoes(a), itens = [];
   for (let i = 0; i < n; i++) {
     const s = levDesParedeSeg(i); if (!s) continue;
-    const p = a.paredes[i], ang = p.angular, pend = ang && ang.metodo === "catetos" ? !(ang.a && ang.b) : !p.medida;
+    const p = a.paredes[i] || levNovaParede(), ang = p.angular, pend = ang && ang.metodo === "catetos" ? !(ang.a && ang.b) : !p.medida;
     const dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l = Math.hypot(dx, dy) || 1;
     let nx = dy / l, ny = -dx / l; if (a.fechado && levGeo(a).orient < 0) { nx = -nx; ny = -ny; }
     const v = a.fechado ? levVetores(a)[i].c : l, est = (a.estimadas || {})["parede:" + i] ? "~" : "", sug = pend && sugs[i], calc = !pend && a.calculadas && a.calculadas["parede:" + i];
@@ -399,7 +401,7 @@ function levDesDown(e) {
   if (ed.croqui && ed.dd) { ed.dd.ponteiroBaixo(e); return; }
   const cv = e.currentTarget; try { cv.setPointerCapture(e.pointerId); } catch (x) { /* ponteiro já solto */ }
   const agora = Date.now(), caneta = e.pointerType === "pen";
-  ed.ptrs.forEach((v, k) => { if (agora - v.t > 3000) ed.ptrs.delete(k); });          // toque que ficou "preso" (levantou sem avisar) não pode virar pinça para sempre
+  ed.ptrs.forEach((v, k) => { if (agora - v.t > 3000 && !(v.tipo === "pen" && e.pointerType === "touch")) ed.ptrs.delete(k); });          // toque que ficou "preso" (levantou sem avisar) não pode virar pinça para sempre
   if (e.pointerType === "touch" && ([...ed.ptrs.values()].some((v) => v.tipo === "pen") || agora - (ed.canetaFim || 0) < LEV_TRACO.palma)) return;      // mão apoiada enquanto a caneta desenha
   if (caneta) {                                                                        // a mão pode encostar ANTES da ponta: a caneta manda, os toques saem
     ed.usaCaneta = true;
@@ -709,27 +711,28 @@ function levDesFimParede(g, cx, cy) {
   if (snap != null && snap % 180 === 0) fim[1] = ini[1]; else if (snap != null && Math.abs(snap % 180) === 90) fim[0] = ini[0];   // o arredondamento não entorta a parede
   return { ini, fim, fecha: false, snap, guias };
 }
-// Virar a quina sem levantar a caneta (05/12/2026, Eduardo): em modo Ortogonal, se o traço andou reto (horizontal ou vertical) e a caneta desvia ~90 graus, o canto é criado onde ela virou e a próxima parede já sai dali.
-// Um único desfazer volta o desenho inteiro (g.antes). Não vale em Ângulo livre, nem em traços diagonais.
+// Virar a quina sem levantar a caneta (05/12 e 07/12/2026, Eduardo): um traço só desenha várias paredes; a cada virada clara nasce o canto e a próxima parede já sai dali (regra em levTracoVirada).
+// Um desfazer volta o traço inteiro (g.antes). Em Ortogonal o canto fica no eixo 0/45/90; em Ângulo livre, onde a caneta virou.
 function levDesParedeVirar(g, w) {
-  if (ed.livre || ed.amb.fechado) return;
-  const a = ed.amb, n = a.cantos.length, ini = n ? a.cantos[levDesIdxPonta()] : g.w0, v = [w[0] - ini[0], w[1] - ini[1]];
-  if (g.eixo == null) {
-    const eix = Math.abs(v[0]) >= Math.abs(v[1]) ? 0 : 1;
-    if (Math.abs(v[eix]) > 45 / ed.esc && Math.abs(v[1 - eix]) < Math.abs(v[eix]) * 0.25) { g.eixo = eix; g.cA = v[eix]; g.cP = v[1 - eix]; }
-    return;
+  if (ed.amb.fechado) return;
+  const esc = ed.esc, v = levTracoVirada(g, w[0] * esc, w[1] * esc, g.w0[0] * esc, g.w0[1] * esc, ed.livre); if (!v) return;
+  const a = ed.amb, n = a.cantos.length, ref = levDesIdxPonta(), ini = n ? a.cantos[ref] : g.w0.map(Math.round);
+  let q = [v.x / esc, v.y / esc];
+  if (!ed.livre) {
+    const r = v.ang * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    let l = (q[0] - ini[0]) * c + (q[1] - ini[1]) * s; if (l * esc < 24) l = v.comp / esc;
+    q = [ini[0] + c * l, ini[1] + s * l];
+    const t = 14 / esc; a.cantos.forEach((o, k) => { if (k === ref) return; if (Math.abs(s) < 0.01 && Math.abs(q[0] - o[0]) < t) q[0] = o[0]; if (Math.abs(c) < 0.01 && Math.abs(q[1] - o[1]) < t) q[1] = o[1]; });
   }
-  const along = v[g.eixo], perp = v[1 - g.eixo];
-  if (!levTracoQuina(g, along, perp, ed.esc)) return;                  // linha só um pouco inclinada não é quina
-  const q = [ini[0], ini[1]]; q[g.eixo] += g.cA;
-  if (!n) a.cantos.push([Math.round(ini[0]), Math.round(ini[1])]);
+  if (!n) a.cantos.push(ini.slice());
   levDesAddCanto([Math.round(q[0]), Math.round(q[1])]);
-  g.virou = true; g.eixo = null; g.cA = 0; g.trava = null;
+  g.virou = true; g.trava = null;
 }
 function levDesParedeSoltar(g, e) {
   const a = ed.amb, n = a.cantos.length, res = levDesFimParede(g, e.clientX, e.clientY), antes = g.antes;
   if (res.fecha) { levDivAoFechar(a); a.fechado = true; ed.ponta = "fim"; levDesMudou(antes); levDesEnquadrar(); return; }
-  if (Math.hypot(res.fim[0] - res.ini[0], res.fim[1] - res.ini[1]) < 10) { if (g.virou) levDesMudou(antes); levDesPintar(); return; }
+  const sobra = Math.hypot(res.fim[0] - res.ini[0], res.fim[1] - res.ini[1]);
+  if (sobra < 10 || (g.virou && sobra * ed.esc < 24)) { if (g.virou) levDesMudou(antes); levDesPintar(); return; }      // sobra curta depois da última quina é a caneta saindo
   if (!n) a.cantos.push([Math.round(res.ini[0]), Math.round(res.ini[1])]);
   levDesAddCanto(res.fim);
   levDesMudou(antes);

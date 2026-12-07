@@ -8,7 +8,10 @@ const LEV_TRACO = {
   raioParado: 6,        // px
   levantada: 150,       // ms: o que acontece depois da mira, dentro disso, é o tranco de levantar a caneta
   tranco: 45,           // px: até onde o tranco pode ir
-  pressaoBaixa: 0.5,    // fração da pressão normal do traço
+  pressaoBaixa: 0.5,    // fração da pressão normal do traço (corte do fim, ao soltar)
+  saindo: 0.25,         // durante o traço: só ignora a amostra quando a pressão despenca assim (na quina a mão alivia, e a linha tem de continuar)
+  virar: 28,            // px desviando da direção do trecho para nascer um canto
+  trecho: 30,           // px mínimos de um trecho antes de poder virar
   sairGraus: 30,        // encaixe reto: só sai do eixo com desvio de ângulo...
   sairPx: 24,           // ...E afastamento do eixo (parede curta quase não muda de ângulo por tremor)
   travarPx: 40,         // comprimento a partir do qual o eixo fica preso
@@ -29,7 +32,7 @@ function levTracoAmostra(lista, s) {
 function levTracoSaindo(lista, p) {
   if (!(p >= 0) || lista.length < 4) return false;
   const ref = levTracoMediana(lista.map((s) => s.p).filter((v) => v > 0));
-  return ref > 0 && p < ref * LEV_TRACO.pressaoBaixa;
+  return ref > 0 && p < ref * LEV_TRACO.saindo;
 }
 
 // Onde o traço termina de verdade. `fim` = o pointerup, que só vale se não destoar.
@@ -100,9 +103,24 @@ function levTracoPonta(cantos, w, esc, ativa) {
   return di < df ? "ini" : "fim";
 }
 
-// Quina sem levantar a caneta: só quando o traço, a partir do ponto mais avançado, desvia de verdade (mais de 45 graus e 35 px). Reta um pouco inclinada leva o ponto avançado junto e não ganha canto no meio.
-function levTracoQuina(g, along, perp, esc) {
-  const avanco = Math.abs(along) - Math.abs(g.cA), desvio = Math.abs(perp - g.cP);
-  if ((avanco > 0 && avanco >= desvio) || (along * g.cA < 0 && Math.abs(perp) < 12 / esc)) { g.cA = along; g.cP = perp; return false; }
-  return desvio >= 35 / esc && Math.abs(g.cA) >= 45 / esc;
+// Quinas sem levantar a caneta (várias no mesmo traço). Olha só o rastro da caneta (px de tela): a direção do trecho atual e o ponto mais avançado nela.
+// Enquanto o passo desde esse ponto segue a direção (até 45 graus), ele avança junto (reta inclinada ou tremida não vira quina). Quando o passo desvia de 45 a 135 graus por mais de `LEV_TRACO.virar` px,
+// nasce o canto onde o trecho chegou mais longe (canto arredondado da mão vale) e o trecho seguinte começa livre, sem o eixo anterior. Voltar para trás só encurta.
+// `g.q` guarda o estado; ax/ay = onde a caneta encostou. Devolve null ou { x, y (canto, em px), ang (graus do trecho que terminou), comp }.
+function levTracoVirada(g, x, y, ax, ay, livre) {
+  const q = g.q || (g.q = { ax, ay, tx: ax, ty: ay, d: null, max: 0, e: {} });
+  const direcao = () => { const dx = q.tx - q.ax, dy = q.ty - q.ay; return livre ? Math.atan2(dy, dx) * 180 / Math.PI : levTracoEixo(q.e, dx, dy); };
+  const proj = (px, py) => { const r = q.d * Math.PI / 180; return (px - q.ax) * Math.cos(r) + (py - q.ay) * Math.sin(r); };
+  const avancar = () => { q.tx = x; q.ty = y; q.d = direcao(); q.max = Math.max(q.max, proj(x, y)); return null; };
+  if (q.d == null) return Math.hypot(x - q.ax, y - q.ay) < LEV_TRACO.trecho ? null : avancar();
+  const ux = x - q.tx, uy = y - q.ty, dist = Math.hypot(ux, uy), r = q.d * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+  if (!dist) return null;
+  const segue = (ux * c + uy * s) / dist;
+  if (segue > 0.707) return avancar();
+  if (segue < -0.707) { if (dist > 6) { q.tx = x; q.ty = y; q.max = proj(x, y); } return null; }
+  q.max = Math.max(q.max, proj(x, y));
+  if (dist < LEV_TRACO.virar || q.max < LEV_TRACO.trecho) return null;
+  const falta = q.max - proj(q.tx, q.ty), canto = { x: q.tx + c * falta, y: q.ty + s * falta, ang: q.d, comp: q.max };
+  g.q = { ax: canto.x, ay: canto.y, tx: canto.x, ty: canto.y, d: null, max: 0, e: {} };
+  return canto;
 }
