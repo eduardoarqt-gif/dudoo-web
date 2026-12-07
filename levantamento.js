@@ -244,7 +244,7 @@ function levCarimbarRasc() {
 }
 function levRascEstado(r) {                                              // situação do rascunho deste aparelho (para saber se já subiu ao Dudoo)
   const hora = (t) => { const d = new Date(t); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
-  const versao = typeof VERSAO_WEB !== "undefined" ? ` · app v${VERSAO_WEB}` : "";
+  const versao = typeof VERSAO_WEB_TEXTO !== "undefined" ? ` · app v${VERSAO_WEB_TEXTO}` : "";
   if (r._env && r._env === r._em) return `Rascunho neste aparelho · já enviado ao Dudoo${r._sent ? " em " + hora(r._sent) : ""}${versao}`;
   return `Rascunho neste aparelho · ainda não enviado (sobe sozinho em até 20 s, ou toque em Enviar)${versao}`;
 }

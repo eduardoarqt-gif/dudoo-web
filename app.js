@@ -4,8 +4,9 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '155';
+const VERSAO_WEB = '156';
 const VERSAO_WEB_DATA = '07/12/2026';
+const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
 const $ = (s) => document.querySelector(s);
 const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
@@ -770,7 +771,7 @@ function telaMais() {
       ${cfg().chave && !estado.demo ? `<details class="reconectar"><summary class="p" style="margin:0;color:var(--texto2)">Reconectar / trocar aparelho</summary><div style="margin-top:8px">${blocoConexao()}</div></details>` : blocoConexao()}</div>
     ${blocoEnvios()}
     <h2 class="sec">Notificações</h2>${blocoNotificacoes()}
-    <h2 class="sec">Sobre</h2><div class="card"><div class="p" style="margin:0">Dudoo Web versão ${VERSAO_WEB} · ${VERSAO_WEB_DATA} · Adicione à Tela de Início para abrir como app.</div></div>`;
+    <h2 class="sec">Sobre</h2><div class="card"><div class="p" style="margin:0">Dudoo Web versão ${VERSAO_WEB_TEXTO} · ${VERSAO_WEB_DATA} · Adicione à Tela de Início para abrir como app.</div></div>`;
 }
 
 function semConexao() { return !DudooPareamento.temCredencial(cfg()); }
