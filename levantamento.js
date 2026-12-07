@@ -459,7 +459,8 @@ function levPavDesenhar() {
       ctx.font = `${Math.max(11, 22 * s)}px Jost, sans-serif`; ctx.fillText("sem desenho ainda", X([cx, cy]), Y([cx, cy]) + Math.max(16, 34 * s));
       ctx.restore(); return;
     }
-    levMiniAmbiente(ctx, a, m, s, levPav.ox, levPav.oy, { fechado: levDesenhoDoAmbiente(a).fechado, rotulo: true, sel: a.id === levPav.sel });
+    const des = levDesenhoDoAmbiente(a), g = a.pos.giro || 0, local = ([x, y]) => { const r = g === 90 ? [-y, x] : g === 180 ? [-x, -y] : g === 270 ? [y, -x] : [x, y]; return [r[0] + a.pos.x, r[1] + a.pos.y]; };
+    levMiniAmbiente(ctx, a, m, s, levPav.ox, levPav.oy, { fechado: des.fechado, rotulo: true, sel: a.id === levPav.sel, fonteDesenho: des.fonte, local });
   });  levNortePintar(ctx, cv);
 }
 // UM desenhista de ambiente para a planta do pavimento e para a prévia da tela do ambiente (04/12/2026): contorno com quinas em esquadro (miter) e pontas retas, nome no meio.
@@ -469,6 +470,16 @@ function levForaNormal(s, pts) {                                       // normal
   const mx = (s[0][0] + s[1][0]) / 2, my = (s[0][1] + s[1][1]) / 2;
   if (pts && pts.length >= 3 && levDentro([mx + nx * 0.5, my + ny * 0.5], pts)) { nx = -nx; ny = -ny; }
   return [nx, ny];
+}
+// divisórias na miniatura e na composição do pavimento, com os mesmos encontros da planta (levJuncoes); o.local leva o ponto solto {x,y} para as coordenadas de `m`
+function levMiniDivisorias(ctx, a, m, s, ox, oy, o, fc, esp) {
+  const fonte = o.fonteDesenho || a, n = m.length, tela = (p) => [p[0] * s + ox, p[1] * s + oy];
+  const ponto = (an) => { if (an.p == null) return o.local ? o.local([an.x, an.y]) : [an.x, an.y]; const q = m[an.p], r = an.p < n - 1 || fc ? m[(an.p + 1) % n] : null; return q && (r || !an.t) ? (r ? [q[0] + (r[0] - q[0]) * an.t, q[1] + (r[1] - q[1]) * an.t] : q) : null; };
+  const divs = (fonte.divisorias || []).map((d) => { const p = ponto(d.a), q = ponto(d.b); return p && q ? { a: tela(p), b: tela(q), w: Math.max(2, (d.espessura || levEsp(a)) * s) } : null; }).filter(Boolean);
+  if (!divs.length) return;
+  const paredes = [];
+  for (let i = 0; i < n; i++) { if (!(i < n - 1 || fc)) continue; const sg = [m[i], m[(i + 1) % n]], nf = fc ? levForaNormal(sg, m) : null; paredes.push({ p0: tela(sg[0]), p1: tela(sg[1]), meia: fc ? 0 : esp / 2, m: nf ? [-nf[0], -nf[1]] : null, branco: 0, miolo: 0.6 }); }
+  levJuncoesPintar(ctx, levJuncoes(divs, paredes).map((f) => (f.solido ? f : { solido: true, borda: [], quinas: [], branco: null, miolo: f.miolo })));      // paredes cheias na miniatura: a divisória também
 }
 function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
   const X = (p) => p[0] * s + ox, Y = (p) => p[1] * s + oy, n = m.length;
@@ -480,6 +491,7 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
   if (fc) { ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); ctx.clip("evenodd"); ctx.beginPath(); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); }
   ctx.lineWidth = fc ? esp * 2 : esp; ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.miterLimit = 4; ctx.stroke();
   if (fc) ctx.restore();
+  levMiniDivisorias(ctx, a, m, s, ox, oy, o, fc, esp);
   const desl = (sg) => { if (!fc) return [0, 0]; const nf = levForaNormal(sg, m); return [nf[0] * esp / 2, nf[1] * esp / 2]; };        // meia espessura para fora (px)
   const seg = (i) => (i < n - 1 || (o.fechado && n > 2) ? [m[i], m[(i + 1) % n]] : null);
   if (o.destaque != null && seg(o.destaque)) { const sg = seg(o.destaque); const [dx0, dy0] = desl(sg); ctx.lineWidth = esp + 2; ctx.strokeStyle = "#D32F2F"; ctx.beginPath(); ctx.moveTo(X(sg[0]) + dx0, Y(sg[0]) + dy0); ctx.lineTo(X(sg[1]) + dx0, Y(sg[1]) + dy0); ctx.stroke(); }      // parede em foco (Vista da parede)

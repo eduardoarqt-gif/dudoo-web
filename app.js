@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '158';
+const VERSAO_WEB = '159';
 const VERSAO_WEB_DATA = '07/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -266,7 +266,7 @@ async function liberarFinanceiro() {
 document.addEventListener("visibilitychange", () => { if (document.hidden) estado.liberado = false; else conferirAparelho(false).catch(() => {}); });
 
 // ---------------------------------------------------------------- telas
-const ABAS = [["hoje", "Hoje"], ["projetos", "Projetos"], ["ideias", "Marketing"], ["financeiro", "Financeiro"], ["ferramentas", "Ferramentas"]];
+const ABAS = [["hoje", "Hoje"], ["projetos", "Projetos"], ["ideias", "Marketing"], ["financeiro", "Financeiro"], ["ferramentas", "Ferramentas"], ["config", "Configurações"]];
 
 function desenharAbas() {
   if (!estado.dados) { $("#abas").innerHTML = ""; return; }                    // sem conexão/sem dados: nada de menu, só a entrada
@@ -725,7 +725,7 @@ function blocoConexao() {
 }
 
 // Ferramentas (18/10/2026): o mesmo menu do Dudoo do computador — Ferramentas → Geral · Notas · Quadro. Regra: toda tela do app segue o menu e a sub-aba do PC.
-const SUBS_FERRAMENTAS = [["geral", "Geral"], ["notas", "Notas"], ["quadro", "Quadro"]];
+const SUBS_FERRAMENTAS = [["geral", "Ponto"], ["notas", "Notas"], ["quadro", "Quadro"]];
 function telaFerramentas() {
   const sub = estado.subFerr || "geral";
   const menu = `<div class="seg">${SUBS_FERRAMENTAS.map(([k, nome]) => `<button class="${sub === k ? "on" : ""}" data-sub-ferr="${k}">${nome}${k === "notas" && novasNotas() ? ` · ${novasNotas()}` : ""}</button>`).join("")}</div>`;
@@ -765,8 +765,12 @@ function guardarPrefPush(parcial) {
 
 function telaMais() {
   const ponto = estado.dados.usuario.ponto === "dentro";
-  return `<h2 class="sec">Geral</h2>
-    <h2 class="sec">Ponto</h2><div class="card"><div class="linha"><div class="t">${ponto ? "Você está com o ponto aberto" : "Ainda não bateu o ponto"}</div></div><button class="btn" data-acao="ponto">${ponto ? "Registrar saída" : "Registrar entrada"}</button></div>
+  return `<h2 class="sec">Ponto</h2><div class="card"><div class="linha"><div class="t">${ponto ? "Você está com o ponto aberto" : "Ainda não bateu o ponto"}</div></div><button class="btn" data-acao="ponto">${ponto ? "Registrar saída" : "Registrar entrada"}</button></div>`;
+}
+
+// Configurações em aba própria (07/12/2026, Eduardo: "as configurações estão dentro de ferramentas, não faz sentido"), como no app do Lite.
+function telaConfig() {
+  return `<h1>Configurações</h1>
     <h2 class="sec">Conexão com o Dudoo</h2><div class="card"><div class="p" style="margin:0 0 8px">${estado.demo ? "Modo demonstração (dados de exemplo)." : textoConexao() + (estado.ultimaAtualizacao ? " · atualizado às " + estado.ultimaAtualizacao : "")}${estado.erroConexao ? " · " + esc(estado.erroConexao) : ""}${pendentes() ? ` · ${pendentes()} ação(ões) aguardando envio` : ""}</div>
       ${cfg().chave && !estado.demo ? `<details class="reconectar"><summary class="p" style="margin:0;color:var(--texto2)">Reconectar / trocar aparelho</summary><div style="margin-top:8px">${blocoConexao()}</div></details>` : blocoConexao()}</div>
     ${blocoEnvios()}
@@ -792,7 +796,7 @@ function telaSemDados() {
 function desenhar() {
   if (!estado.dados) { $("#app").innerHTML = telaSemDados(); desenharAbas(); return; }
   if (!notasVistasEm()) marcarNotasVistas();             // 1ª vez: o que já existe não conta como "nova"
-  const telas = { hoje: telaHoje, projetos: telaProjetos, ideias: telaIdeias, financeiro: telaFinanceiro, ferramentas: telaFerramentas, mais: telaFerramentas, notas: telaFerramentas, leads: telaLeads };
+  const telas = { hoje: telaHoje, projetos: telaProjetos, ideias: telaIdeias, financeiro: telaFinanceiro, ferramentas: telaFerramentas, config: telaConfig, mais: telaConfig, notas: telaFerramentas, leads: telaLeads };
   const y = window.scrollY;
   $("#app").innerHTML = telas[estado.aba]();
   desenharAbas();
@@ -1135,7 +1139,7 @@ document.addEventListener("click", async (e) => {
   if ((el = q("[data-aba-ir]"))) {
     estado.aba = el.dataset.abaIr;
     if (estado.aba === "notas") { estado.aba = "ferramentas"; estado.subFerr = "notas"; marcarNotasVistas(); }
-    else if (estado.aba === "mais") { estado.aba = "ferramentas"; estado.subFerr = "geral"; }
+    else if (estado.aba === "mais") { estado.aba = "config"; }
     desenhar(); window.scrollTo(0, 0); return;
   }
   if ((el = q("[data-sub-ferr]"))) { estado.subFerr = el.dataset.subFerr; if (estado.subFerr === "notas") marcarNotasVistas(); desenhar(); return; }

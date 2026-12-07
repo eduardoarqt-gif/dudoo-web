@@ -65,11 +65,12 @@ details.nota .p{display:block}
 .feita{text-decoration:line-through;color:var(--texto2)}
 #abas{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:var(--fundo);border-top:1px solid var(--borda);
   padding:7px 4px calc(7px + env(safe-area-inset-bottom));z-index:10}
-#abas button{flex:1;background:none;border:0;color:var(--texto2);font:inherit;font-size:11px;padding:2px 0}
+#abas button{flex:1 1 auto;min-width:0;white-space:nowrap;background:none;border:0;color:var(--texto2);font:inherit;font-size:10px;letter-spacing:-.1px;padding:2px 0}   /* 6 abas: cada uma ocupa o tamanho do nome */
 #abas button i{display:block;width:24px;height:24px;margin:0 auto 3px;border-radius:8px;border:1.7px solid var(--texto2)}
 #abas button.on{color:var(--texto);font-weight:600}
 #abas button.on i{background:var(--bronze);border-color:var(--bronze)}
-#abas .n{position:absolute;margin:-2px 0 0 12px;background:var(--verm);color:#fff;border-radius:99px;font-size:9.5px;padding:1px 5px}
+#abas button{position:relative}
+#abas .n{position:absolute;top:-4px;left:50%;margin-left:6px;background:var(--verm);color:#fff;border-radius:99px;font-size:9.5px;padding:1px 5px}
 #aviso{position:fixed;left:16px;right:16px;bottom:calc(var(--aba-h) + env(safe-area-inset-bottom) + 70px);background:var(--texto);color:var(--fundo);
   padding:11px 14px;border-radius:10px;font-size:13.5px;z-index:120;text-align:center}
 .campo{width:100%;background:var(--branco);border:1px solid var(--borda);border-radius:8px;padding:11px 12px;font:inherit;color:var(--texto);margin-top:8px}
