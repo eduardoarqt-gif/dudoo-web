@@ -711,7 +711,7 @@ function levVaoConfirmar(id) {
 function levDesCota(i, inicial) {
   const a = ed.amb, ang = a.paredes[i].angular, id = ang && ang.metodo === "catetos" ? null : "parede:" + i;
   if (!id) { levAngulosAbrirEm(i); return; }
-  levForm(`Parede ${LEV_PAR}${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida || inicial, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300 } }], "Salvar", (r) => {
+  levForm(`Parede ${LEV_PAR}${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida || inicial, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300, mostrado: true } }], "Salvar", (r) => {
     const antes = levDesSnap(); a.paredes[i].medida = r.v; if (r.v && a.estimadas) delete a.estimadas["parede:" + i]; levDesMudou(antes);
   });
 }

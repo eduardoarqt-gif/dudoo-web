@@ -99,7 +99,11 @@ function levRodaMontar(c) {
     campo.style.display = "none"; el.style.display = ""; ctl.style.display = ""; montar(v);
   };
   if (recolhida) { campo.readOnly = true; campo.placeholder = campo.placeholder || "Toque para ajustar"; campo.style.display = ""; el.style.display = "none"; ctl.style.display = "none"; campo.addEventListener("click", () => { if (campo.readOnly) abrir(); }); }
-  else montar(levRodaLer(campo.value) ?? r.padrao ?? r.min);
+  else {
+    const v0 = Math.max(r.min, Math.min(r.max, levRodaLer(campo.value) ?? r.padrao ?? r.min));
+    if (r.mostrado && campo.value.trim() === "") campo.value = levFmt(v0);      // janela de UMA medida (08/12/2026, Eduardo): o número parado na roda vale ao Salvar, sem precisar girar
+    montar(v0);
+  }
   ctl.addEventListener("click", (e) => {
     const b = e.target.closest("[data-rd]"); if (!b) return;
     if (b.dataset.rd === "123") digitar(); else if (b.dataset.rd === "fechar") recolher(); else if (b.dataset.rd === "limpar") { campo.value = ""; recolher(); } else { ip = (ip + 1) % passos.length; montar(levRodaLer(campo.value) ?? el._roda.valor()); }
@@ -142,7 +146,7 @@ function levDigitar(id) {
   if (t[0] === "vao" && t[2] === "medidas") return levVaoEditar(a, t[1]);
   const rotulo = levPendentes(a).find((c) => c.id === id);
   const podeEstimar = !/^(vao|div:|ponto:[^:]+:x)/.test(id) && !id.endsWith("diagonal");
-  levForm("Digitar a medida (cm)", [{ k: "v", rot: rotulo ? rotulo.rotulo : levNomeCota(a, id), ...(id === "pe_direito" ? { v: a.pe_direito, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270 } } : { roda: { min: 1, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 100 } }) }, ...(podeEstimar ? [{ html: '<button type="button" class="btn o peq" id="lf-est2">Estimar pela foto (não consigo alcançar)</button>' }] : [])], "Salvar", (r) => {
+  levForm("Digitar a medida (cm)", [{ k: "v", rot: rotulo ? rotulo.rotulo : levNomeCota(a, id), ...(id === "pe_direito" ? { v: a.pe_direito, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270, mostrado: true } } : { roda: { min: 1, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 100, mostrado: true } }) }, ...(podeEstimar ? [{ html: '<button type="button" class="btn o peq" id="lf-est2">Estimar pela foto (não consigo alcançar)</button>' }] : [])], "Salvar", (r) => {
     if (r.v == null) { avisar("Digite a medida em cm."); return false; }
     if (t[0] === "escada" && t[2] === "degrau") a.escadas.find((q) => q.id === t[1]).degraus_ind[+t[3] - 1][t[4]] = r.v; else levAplicarCota(a, id, r.v);
     levTocar();
@@ -200,7 +204,7 @@ function levPdAbrir() {
     levTocar();
   });
   levFolhaArrumar();
-  levRodaMontar({ k: "pd", roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270 } });
+  levRodaMontar({ k: "pd", roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270, mostrado: true } });
   (a.zonas_pd || []).forEach((z, i) => levRodaMontar({ k: "z" + i, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270, recolhida: true } }));
   document.querySelectorAll("#folha [data-zx]").forEach((b) => b.addEventListener("click", () => { const z = (a.zonas_pd || [])[+b.dataset.zx]; if (!z || !confirm(`Excluir a zona ${z.rotulo || +b.dataset.zx + 1}?`)) return; fecharFolha(); levExcluirItem(a, "zonas_pd", z.id); }));
 }
