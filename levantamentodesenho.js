@@ -667,6 +667,7 @@ function levDesToque(cx, cy) {
   if (ed.tool === "objeto") { levObjToque(w); return; }
   if (ed.tool === "estrutura") { levEstToque(w); return; }
   if (ed.tool === "fundo") { levFundoToque(w); return; }
+  if (rot && rot.vao && rot.lado) { levCotaVao(rot.vao, rot.lado, rot); return; }      // cota ao lado da abertura: digitar e ela vai para lá
   if (rot && rot.vao) { const vv = a.vaos.find((q) => q.id === rot.vao); if (vv && vv.confirmado) levVaoEditar(a, vv.id); else levVaoConfirmar(rot.vao); return; }
   if (rot && rot.div) { levCotaAbrir({ div: rot.div }, rot); return; }      // etiqueta = medir direto na cota (levantamentocota.js); o corpo da divisória abre a ficha
   if (rot && rot.sug) { levCotaAbrir({ i: rot.i }, rot); return; }          // sugestão esmaecida: o campo já vem com ela e OK confirma
@@ -725,7 +726,8 @@ function levDesPintarVaosSug(ctx, lista, esp) {
     const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, dx = (q.x1 - q.x0) / dl, dy = (q.y1 - q.y0) / dl, O = [q.x0 - dx * q.ini * ed.esc, q.y0 - dy * q.ini * ed.esc];
     const ts = [0, q.ini, q.fim, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#F0A58C" : "#E2572B";
     const real = levCotasDoVao(v, levParedeMedida(ed.amb, v.parede));           // trecho que não é medida real não vira número
-    const textos = [real.antes == null || real.antes < 1 ? null : levFmt(Math.round(real.antes)), levFmt(fo.l), real.depois == null || real.depois < 1 ? null : levFmt(Math.round(real.depois))];
+    const lateral = (x) => x == null ? "?" : x < 1 ? null : levFmt(Math.round(x));           // os dois lados sempre tocáveis: o que não é medida real sai "?"
+    const textos = [lateral(real.antes), levFmt(fo.l), lateral(real.depois)];
     ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor;
     for (let k = 0; k < 3; k++) {
       if (textos[k] == null) continue;
@@ -735,8 +737,8 @@ function levDesPintarVaosSug(ctx, lista, esp) {
     ctx.font = `${sug ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center";
     for (let k = 0; k < 3; k++) {
       if (textos[k] == null || ts[k + 1] - ts[k] < 1) continue;
-      const c0 = pt(ts[k]), c1 = pt(ts[k + 1]), mx = (c0[0] + c1[0]) / 2 + nx * ext * 11, my = (c0[1] + c1[1]) / 2 + ny * ext * 11, txt = textos[k] + (sug ? "?" : "");
-      ctx.fillStyle = sug ? "#8A8880" : "#D2481C"; ctx.fillText(txt, mx, my + 4.5); ed.rotulos.push({ vao: v.id, x: mx, y: my, w: Math.max(ctx.measureText(txt).width + 14, 44), sug });
+      const c0 = pt(ts[k]), c1 = pt(ts[k + 1]), mx = (c0[0] + c1[0]) / 2 + nx * ext * 11, my = (c0[1] + c1[1]) / 2 + ny * ext * 11, txt = textos[k] + (sug && textos[k] !== "?" ? "?" : "");
+      ctx.fillStyle = sug ? "#8A8880" : "#D2481C"; ctx.fillText(txt, mx, my + 4.5); ed.rotulos.push({ vao: v.id, lado: k === 0 ? "antes" : k === 2 ? "depois" : null, x: mx, y: my, w: Math.max(ctx.measureText(txt).width + 14, 44), sug });
     }
     ctx.restore();
   });

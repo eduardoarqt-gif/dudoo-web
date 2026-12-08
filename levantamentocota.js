@@ -93,6 +93,31 @@ function levCotaAbrir(alvo, rot) {
   ed.cotaNova = true;                                                  // o touchend do mesmo toque reforça o foco (levCotaToqueFim)
   f.focar();
 }
+// Cota ao lado da abertura (08/12/2026): digitar a distância do canto daquele lado ("antes" = canto inicial, "depois" = canto final) loca a porta/janela.
+function levCotaVao(id, lado, rot) {
+  const a = ed.amb, raiz = document.getElementById("levd"), cv = document.getElementById("levd-cv"), v = a && a.vaos.find((q) => q.id === id); if (!v || !raiz || !cv) return;
+  const real = levCotasDoVao(v, levParedeMedida(a, v.parede))[lado];
+  levCotaFechar(); fecharFolha();
+  const box = document.createElement("div"); box.id = "levd-cota";
+  box.innerHTML = `<div class="levd-cota-l"><b>Distância até o canto</b><button type="button" class="btn o peq" data-cota-ac="mais">Ficha</button><button type="button" class="btn o peq" data-cota-ac="fechar" aria-label="Cancelar">×</button></div>
+    <div class="levd-cota-l"><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Distância até o canto em cm" placeholder="cm"><button type="button" class="btn peq" data-cota-ac="ok">OK</button></div>
+    <div class="levd-cota-aviso">Do canto até o vão, por dentro.</div>`;
+  raiz.appendChild(box);
+  const f = levCotaCampo(box, {
+    atual: real == null ? null : Math.round(real), zero: true, fechar: levCotaFechar,
+    gravar: (cm) => {
+      levCotaFechar();
+      if (cm == null || ed.amb !== a) return;
+      const antes = levDesSnap(), medida = levParedeMedida(a, v.parede);
+      v.distancia = Math.max(0, medida ? Math.min(cm, Math.max(0, medida - v.largura)) : cm); v.ref = lado === "depois" ? "fim" : "inicio"; v.centralizado = false; levVaoAprox(v, false);
+      levDesMudou(antes);
+    },
+    mais: () => { levCotaFechar(); levVaoEditar(a, id); },
+  });
+  levCotaPosicionar(box, cv, rot);
+  ed.cotaNova = true;
+  f.focar();
+}
 // sobre a planta, perto da etiqueta, mas sempre na metade de cima: o teclado do iPad cobre a de baixo
 function levCotaPosicionar(box, cv, rot) {
   const w = box.offsetWidth || 270, h = box.offsetHeight || 110, tela = { w: window.innerWidth, h: window.innerHeight };
