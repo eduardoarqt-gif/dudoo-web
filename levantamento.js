@@ -283,29 +283,32 @@ function levRascEstado(r) {                                              // situ
   return `Rascunho neste aparelho · ainda não enviado (sobe sozinho em até 20 s, ou toque em Enviar)${versao}`;
 }
 function levRascApagar(id) { if (lev.local.rasc[id] === undefined) return; delete lev.local.rasc[id]; (lev.local.rascApagados = lev.local.rascApagados || []).push(id); }
-function levRascDoServidor(servidor) {
+// A foto do Dudoo pode estar ATRASADA (o computador ainda não leu o que este aparelho enviou): ela nunca desfaz o que foi enviado daqui (08/12/2026: ambiente finalizado voltava ao desenho antigo).
+function levRascDoServidor(servidor, enviadoEm) {
+  const atrasada = !!enviadoEm && (!servidor || (servidor.atualizado_em || "") < enviadoEm);
   const sr = (servidor && servidor.rascunhos) || {}, apagados = lev.local.rascApagados || [];
   Object.keys(sr).forEach((id) => {
-    const r = sr[id], loc = lev.local.rasc[id]; if (!r || apagados.includes(id)) return;
-    const adotar = () => { lev.local.rasc[id] = Object.assign(levClone(r), { _env: r._em, _sent: levAgora() }); };
+    const r = sr[id], loc = lev.local.rasc[id]; if (!r || apagados.includes(id) || (!loc && atrasada && (r._em || "") <= enviadoEm)) return;
+    const adotar = () => { lev.local.rasc[id] = Object.assign(levClone(r), { _env: r._em, _sent: r._em }); };
     if (!loc) adotar();
     else if ((r._em || "") > (loc._em || "")) { if ((loc._em || "") > (loc._env || "") && !confirm("Este ambiente tem um rascunho de desenho mais novo em outro aparelho, mas você também mexeu aqui sem enviar.\n\nOK = usar o do outro aparelho.\nCancelar = manter o daqui.")) return; adotar(); }
   });
   Object.keys(lev.local.rasc).forEach((id) => {                                              // finalizado/descartado em outro aparelho: some daqui também (só se este já tinha sido enviado e o computador já processou)
     const loc = lev.local.rasc[id]; if (sr[id] || !loc || !loc._env || loc._env !== loc._em || !loc._sent || !servidor || !servidor.atualizado_em) return;
-    if (servidor.atualizado_em >= loc._sent) delete lev.local.rasc[id];
+    if (servidor.atualizado_em >= loc._em) delete lev.local.rasc[id];
   });
 }
-function levGravar() { levCarimbarRasc(); gravar(levChave(), { doc: lev.doc, sujo: !!lev.local.sujo, rasc: lev.local.rasc || {}, rascApagados: lev.local.rascApagados || [], cron: lev.local.cron || null }); }
+function levGravar() { levCarimbarRasc(); gravar(levChave(), { doc: lev.doc, sujo: !!lev.local.sujo, rasc: lev.local.rasc || {}, rascApagados: lev.local.rascApagados || [], cron: lev.local.cron || null, fotosPend: lev.local.fotosPend || [] }); }
 function levMarcarSujo() { lev.local.sujo = true; levGravar(); }
 function levAchar(ambId) { for (const p of lev.doc.pavimentos) { const a = p.ambientes.find((x) => x.id === ambId); if (a) return { pav: p, amb: a }; } return null; }
 
 function levCarregar(proj) {
   const local = ler("dudoo_lev_" + proj.id, null), servidor = proj.levantamento || null;
   lev.proj = proj;
-  lev.local = { sujo: !!(local && local.sujo), rasc: (local && local.rasc) || {}, cron: (local && local.cron) || null };
+  lev.local = { sujo: !!(local && local.sujo), rasc: (local && local.rasc) || {}, cron: (local && local.cron) || null, fotosPend: (local && local.fotosPend) || [] };
+  const enviadoEm = (local && local.doc && local.doc.atualizado_em) || "";
   if (!local || !local.doc) lev.doc = servidor ? levClone(servidor) : levNovoDoc();
-  else if (!local.sujo && servidor) lev.doc = levClone(servidor);                               // nada por enviar: vale o do Arq (que tem a estrutura real em dia)
+  else if (!local.sujo && servidor && (servidor.atualizado_em || "") >= enviadoEm) lev.doc = levClone(servidor);   // nada por enviar e o Arq já leu o daqui: vale o do Arq
   else {
     lev.doc = local.doc;
     if (servidor) servidor.pavimentos.forEach((sp) => sp.ambientes.forEach((sa) => {            // o que o Arq tem e aqui falta
@@ -316,7 +319,7 @@ function levCarregar(proj) {
     }));
   }
   lev.local.rascApagados = (local && local.rascApagados) || [];
-  levRascDoServidor(servidor);
+  levRascDoServidor(servidor, enviadoEm);
   lev.doc.removidos = lev.doc.removidos || [];
   if (!lev.doc.pavimentos.length && !lev.doc.removidos.length) { /* projeto sem estrutura: a pessoa cria */ }
 }
@@ -402,13 +405,14 @@ function levTelaPavimento(el) {
 function levTelaAmbiente(el) {
   const f = levAchar(lev.amb); if (!f) { lev.tela = "inicio"; return levDesenhar(); }
   const a = f.amb, falta = levPendentes(a), g = levGeo(a), rasc = !!lev.local.rasc[a.id];
+  const pronto = a.modo !== "foto" && (rasc ? lev.local.rasc[a.id].finalizado === true : ["fec", "cot"].includes(levEstadoAmb(a).k));   // já finalizado: o botão é "Alterar ambiente"
   const converte = a.modo === "foto" && (a.foto.cotas || []).filter((c) => c.tipo === "parede" && c.medida).length >= 3;
   el.innerHTML = `${levTopo(a.nome, "pav", `<span class="lev-chip ${levCor(falta.length)}">${falta.length ? "faltam " + falta.length : "ok"}</span>`)}
     <div class="lev-corpo"><div class="seg lev-seg"><button class="${a.modo === "desenho" ? "on" : ""}" data-lev="modo" data-modo="desenho">Desenhar no iPad</button><button class="${a.modo === "foto" ? "on" : ""}" data-lev="modo" data-modo="foto">Foto do croqui</button></div>
       <div class="mini">${a.modo === "foto" ? "Tire ou escolha a foto do croqui feito à mão e trace cada cota sobre ela." : "Toque nos cantos das paredes; o Dudoo cria a lista de cotas para você preencher."}</div>
       ${a.modo === "foto" ? "" : ((rasc ? lev.local.rasc[a.id] : a).cantos || []).length >= 2 ? '<canvas id="lev-previa" class="lev-previa" data-lev="editar" aria-label="Prévia do croqui: toque para abrir o desenho"></canvas>' : '<div class="lev-previa lev-previa-vazia" data-lev="editar">O desenho aparece aqui</div>'}
       ${rasc ? `<div class="mini">${levRascEstado(lev.local.rasc[a.id])}</div>` : ""}
-      <button class="btn" data-lev="editar">${rasc ? "Continuar de onde parou" : a.modo === "foto" ? "Abrir a foto e as cotas" : g.pontos.length ? "Abrir o desenho" : "Começar o desenho"}</button>
+      <button class="btn" data-lev="editar">${pronto ? "Alterar ambiente" : rasc ? "Continuar de onde parou" : a.modo === "foto" ? "Abrir a foto e as cotas" : g.pontos.length ? "Abrir o desenho" : "Começar o desenho"}</button>
       ${converte ? '<button class="btn o" data-lev="converter">Converter as paredes medidas em desenho</button>' : ""}
       <div class="lev-grade">
         <button class="btn o peq" data-lev="ficha">Ficha de observações${Object.keys(a.ficha || {}).length ? " ✓" : ""}</button>
