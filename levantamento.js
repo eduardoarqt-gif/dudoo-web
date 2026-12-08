@@ -112,6 +112,8 @@ function levIntervalo(vao, comp) {
   return [ini, ini + l];
 }
 // Cota só mostra o que é REAL (07/12/2026): comprimento digitado/confirmado da parede; sem ele, o que sobra da parede é escala do desenho e não vira número.
+// "distancia_aprox": a distância saiu de onde a abertura foi largada no desenho, sem a parede medida. Não conta como medida conferida até o usuário digitar ou confirmar.
+function levVaoAprox(v, sim) { if (sim) v.distancia_aprox = true; else delete v.distancia_aprox; }
 function levParedeMedida(amb, i) {
   const p = (amb.paredes || [])[i]; if (!p) return null;
   if (p.angular && p.angular.metodo === "catetos") return p.angular.a && p.angular.b ? levVetores(amb)[i].c : null;
@@ -119,6 +121,7 @@ function levParedeMedida(amb, i) {
 }
 // distâncias canto inicial -> vão (antes) e vão -> canto final (depois); null = não se sabe
 function levCotasDoVao(vao, medida) {
+  if (vao.distancia_aprox) return { antes: null, depois: null };
   if (medida) { const [ini, fim] = levIntervalo(vao, medida); return { antes: ini, depois: medida - fim }; }
   if (/^(true|s)/i.test(String(vao.centralizado)) || vao.distancia == null) return { antes: null, depois: null };
   return vao.ref === "fim" ? { antes: null, depois: vao.distancia } : { antes: vao.distancia, depois: null };
@@ -171,7 +174,7 @@ function levPendentes(amb) {
   if (!amb.pe_direito) f.push({ id: "pe_direito", rotulo: "Pé-direito" });
   amb.vaos.forEach((v) => {
     if (!v.confirmado) f.push({ id: `vao:${v.id}:medidas`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${LEV_PAR}${v.parede + 1}: medidas` });
-    if (v.distancia == null && !/^(true|s)/i.test(String(v.centralizado))) f.push({ id: `vao:${v.id}:distancia`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${LEV_PAR}${v.parede + 1}: distância` });
+    if ((v.distancia == null || v.distancia_aprox) && !/^(true|s)/i.test(String(v.centralizado))) f.push({ id: `vao:${v.id}:distancia`, rotulo: `${LEV_VAOS[v.tipo]} da parede ${LEV_PAR}${v.parede + 1}: distância${v.distancia_aprox ? " (aproximada pelo desenho)" : ""}` });
   });
   (amb.escadas || []).forEach((e) => {
     if (!e.largura) f.push({ id: `escada:${e.id}:largura`, rotulo: "Escada: largura do lance" });

@@ -130,7 +130,7 @@ function levAplicarCota(a, id, v) {
   else if (t === "ponto") { for (const p of a.paredes) { const q = (p.pontos || []).find((k) => k.id === x); if (q) { q[y === "x" ? "x" : "altura"] = v; break; } } }
   else if (t === "foto") a.foto.cotas.find((q) => q.id === x).medida = v;
   else if (t === "escada") { const e = a.escadas.find((q) => q.id === x); if (y === "largura") e.largura = v; else if (y === "altura") e.altura_total = v; }
-  else if (t === "vao") { const o = a.vaos.find((q) => q.id === x); if (y === "distancia") { o.distancia = v; o.centralizado = false; } }
+  else if (t === "vao") { const o = a.vaos.find((q) => q.id === x); if (y === "distancia") { o.distancia = v; o.centralizado = false; levVaoAprox(o, false); } }
   if (a.estimadas) delete a.estimadas[id];
   if (a.calculadas) delete a.calculadas[id];
 }
@@ -250,7 +250,7 @@ function levVaoCentroLigar(a, v) {
       rot.textContent = "Distância de cada lado (centralizado)"; roda.style.display = "none"; if (ctl) ctl.style.display = "none"; campo.style.display = "none"; travado.style.display = "";
     } else if (travada) {                                              // voltou para "Não": a roda parte de onde a abertura estava
       const s = lado(), valor = s != null && s >= 0 ? s : levNumZ(antes);
-      rot.textContent = rotAntes; travado.style.display = "none"; roda.style.display = ""; if (ctl) ctl.style.display = "";
+      rot.textContent = rot.dataset.base || rotAntes; travado.style.display = "none"; roda.style.display = ""; if (ctl) ctl.style.display = "";
       levRodaDefinir("d", valor ?? 0); if (valor == null) campo.value = "";
     }
     travada = sim;
@@ -260,33 +260,47 @@ function levVaoCentroLigar(a, v) {
   ["lf-l", "lf-mc"].forEach((id) => { const el = document.getElementById(id); if (el) el.addEventListener("input", () => { if (ligado()) pintar(); }); });
   pintar();
 }
+// nome do canto de referência pela parede vizinha ("canto com a W5"): o usuário vê na planta de onde a distância é contada
+function levVaoCantoNome(a, i, ref) {
+  const n = a.cantos.length, fim = ref === "fim";
+  if (!a.fechado && (fim ? i >= n - 2 : i === 0)) return fim ? "da ponta final" : "da ponta inicial";
+  return `com a ${LEV_PAR}${(fim ? (i + 1) % n : (i - 1 + n) % n) + 1}`;
+}
 function levVaoEditar(a, id) {
   const v = a.vaos.find((x) => x.id === id); if (!v) return;
   const porta = v.tipo === "porta" || v.tipo === "porta_janela", janela = v.tipo === "janela" || v.tipo === "porta_janela";
+  const semPeitoril = v.tipo === "porta", ref = v.ref === "fim" ? "fim" : "inicio";      // porta não tem peitoril
+  const rotD = (r) => `Distância do canto ${levVaoCantoNome(a, v.parede, r)} até a ${porta ? "porta (cm), até a borda do vão (onde começa a guarnição)" : "abertura (cm)"}`;
   levForm(`Abertura · ${LEV_VAOS[v.tipo]} · parede ${LEV_PAR}${v.parede + 1}`, [
     { html: `<label class="rot">Centralizado na parede?</label><div class="lev-seg" id="lf-cen">${[["sim", "Sim"], ["nao", "Não"]].map(([k, n]) => `<button type="button" data-cen="${k}" class="${(k === "sim") === levEhCentrado(v) ? "on" : ""}">${n}</button>`).join("")}</div>` },
-    ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js), no alto da ficha
-    { k: "l", rot: porta ? "Largura da folha (cm) · o Dudoo ajusta batente e vão" : "Largura (cm)", v: porta ? levVaoFolha(v).l : v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: porta ? "Altura da folha (cm)" : "Altura (cm)", v: porta ? levVaoFolha(v).h : v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } }, { k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
-    { k: "d", rot: porta ? "Distância do canto até a porta (cm), até a borda do vão (onde começa a guarnição)" : "Distância do canto até a abertura (cm)", v: v.distancia, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
-    { k: "ref", rot: "A distância é medida a partir de", v: v.ref, op: [["inicio", "canto de início da parede"], ["fim", "canto do fim da parede"]] },
-    ...(janela || porta ? [{ html: levEsqGradeHtml(v) },                  // o TIPO pela miniatura do símbolo (levantamentoesquadrias.js)
+    ...(janela || porta ? [{ html: '<div class="lev-inverter"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter sentido (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter lado</button></div>' },      // lado e sentido no alto (07/12/2026)
       { k: "dob", rot: "Lado: dobradiça (ou para onde corre/dobra) perto do canto", v: v.dobradica, op: [["inicio", "de início"], ["fim", "do fim"]] }, { k: "ab", rot: "Sentido: para que lado da parede", v: v.abertura, op: [["dentro", "dentro do ambiente"], ["fora", "fora"]] }] : []),
-    ...(porta ? [{ k: "fe", rot: "Espessura da folha (cm)", v: v.folha_esp ?? LEV_PORTA_PADRAO.folha_esp, num: true }, { k: "mc", rot: "Batente: espessura dentro do vão (cm)", v: v.marco ?? LEV_PORTA_PADRAO.marco, num: true }, { k: "gu", rot: "Guarnição: largura sobre a parede (cm)", v: v.guarnicao ?? LEV_PORTA_PADRAO.guarnicao, num: true }] : []),
+    ...(typeof esqBlocoFicha === "function" ? [{ html: esqBlocoFicha(v) }] : []),          // esquadria personalizada (esquadria.js)
+    { k: "l", rot: porta ? "Largura da folha (cm) · o Dudoo ajusta batente e vão" : "Largura (cm)", v: porta ? levVaoFolha(v).l : v.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 90 } }, { k: "h", rot: porta ? "Altura da folha (cm)" : "Altura (cm)", v: porta ? levVaoFolha(v).h : v.altura, roda: { min: 10, max: 320, passo: 1, padrao: 210 } },
+    ...(semPeitoril ? [] : [{ k: "p", rot: "Peitoril: do piso até a base (cm)", v: v.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } }]),
+    { k: "d", rot: rotD(ref), v: v.distancia, roda: { min: 0, max: 3000, passo: 1, passos: [1, 5, 10], padrao: 0 } },
+    { k: "ref", rot: "A distância é medida a partir do canto", v: ref, op: [["inicio", levVaoCantoNome(a, v.parede, "inicio")], ["fim", levVaoCantoNome(a, v.parede, "fim")]] },
+    ...(v.distancia_aprox ? [{ html: '<label class="rot lev-aprox"><input type="checkbox" id="lf-conf-d"> Distância APROXIMADA, tirada do desenho (parede sem medida). Marque se conferiu na trena, ou ajuste o número.</label>' }] : []),
+    ...(janela || porta ? [{ html: levEsqGradeHtml(v) }] : []),            // o TIPO pela miniatura do símbolo (levantamentoesquadrias.js)
+    ...(porta ? [{ k: "fe", rot: "Espessura da folha (cm)", v: v.folha_esp ?? LEV_PORTA_PADRAO.folha_esp, roda: { min: 1, max: 12, passo: 0.5, passos: [0.5, 1], padrao: 3.5, recolhida: true } }, { k: "mc", rot: "Batente: espessura dentro do vão (cm)", v: v.marco ?? LEV_PORTA_PADRAO.marco, roda: { min: 1, max: 20, passo: 0.5, passos: [0.5, 1], padrao: 3.5, recolhida: true } }, { k: "gu", rot: "Guarnição: largura sobre a parede (cm)", v: v.guarnicao ?? LEV_PORTA_PADRAO.guarnicao, roda: { min: 0, max: 30, passo: 0.5, passos: [0.5, 1], padrao: 7, recolhida: true } }] : []),
     { k: "ob", rot: "Nota curta", v: v.obs || "" },
-    ...(janela || porta ? [{ html: '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn o peq" id="lf-inv-ab">Inverter sentido (dentro/fora)</button><button type="button" class="btn o peq" id="lf-inv-dob">Inverter lado</button></div>' }] : []),
     { html: levBotaoExcluir("Excluir esta abertura") },
   ], "Salvar", (r) => {
-    const campoD = document.getElementById("lf-d"), campoP = document.getElementById("lf-p"), dist = campoD ? levNumZ(campoD.value) : r.d, peit = campoP ? levNumZ(campoP.value) : r.p;
+    const campoD = document.getElementById("lf-d"), campoP = document.getElementById("lf-p"), dist = campoD ? levNumZ(campoD.value) : r.d, peit = semPeitoril ? 0 : campoP ? levNumZ(campoP.value) : r.p;
     const mcNovo = porta ? (r.mc > 0 ? r.mc : LEV_PORTA_PADRAO.marco) : 0; if (porta) v.marco = mcNovo;      // porta: o digitado é a folha; o vão na parede sai dela
     const vd = r.l || r.h ? levVaoDeFolha(Object.assign({}, v, { tipo: v.tipo }), r.l || levVaoFolha(v).l, r.h || levVaoFolha(v).h) : null;
+    const conf = document.getElementById("lf-conf-d");
+    if (v.distancia_aprox && ((conf && conf.checked) || (dist != null && (dist !== v.distancia || r.ref !== ref)))) levVaoAprox(v, false);
     Object.assign(v, { largura: vd && r.l ? vd.largura : v.largura, altura: vd && r.h ? vd.altura : v.altura, peitoril: peit ?? v.peitoril, distancia: dist != null ? Math.max(0, dist) : dist, ref: r.ref, confirmado: true, obs: r.ob });
     if (janela || porta) { v.dobradica = r.dob; v.abertura = r.ab; levEsqGradeAplicar(v); }
     if (porta) { [["folha_esp", r.fe], ["marco", r.mc], ["guarnicao", r.gu]].forEach(([k, x]) => { if (x > 0) v[k] = x; else delete v[k]; }); }
-    v.centralizado = !!document.querySelector('#lf-cen .on[data-cen="sim"]'); if (v.centralizado) v.distancia = null;
+    v.centralizado = !!document.querySelector('#lf-cen .on[data-cen="sim"]'); if (v.centralizado) { v.distancia = null; levVaoAprox(v, false); }
     levTocar(); if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
   if (typeof esqLigarFicha === "function") esqLigarFicha(a, v);
   levVaoCentroLigar(a, v);
+  const selRef = document.getElementById("lf-ref"), rd = document.getElementById("lf-roda-d");
+  if (selRef && rd) selRef.addEventListener("change", () => { const rot = rd.previousElementSibling; rot.dataset.base = rotD(selRef.value); if (!document.querySelector('#lf-cen .on[data-cen="sim"]')) rot.textContent = rot.dataset.base; });
   const repintar = levEsqGradeLigar(v, "lf-dob", "lf-ab");
   const troca = (idSel, a1, a2) => { const s = document.getElementById(idSel); if (s) s.value = s.value === a1 ? a2 : a1; if (repintar) repintar(); };
   levLigarExcluir(`Excluir esta abertura (${(LEV_VAOS[v.tipo] || "abertura").toLowerCase()})?`, () => levExcluirItem(a, "vaos", id));
@@ -551,13 +565,13 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
   ctx.fillText(levParedeMedida(a, i) ? levFmt(comp) : "?", X(comp / 2), Y(pd) + 22 * dpr); ctx.save(); ctx.translate(X(0) - 12 * dpr, Y(pd / 2)); ctx.rotate(-Math.PI / 2); ctx.fillText(`PD ${(a.estimadas || {}).pe_direito ? "~" : ""}${levFmt(pd)}`, 0, 0); ctx.restore();
   (a.zonas_pd || []).filter((z) => z.altura).forEach((z) => { const y = pd - z.altura; ctx.setLineDash([6 * dpr, 4 * dpr]); ctx.strokeStyle = "#8a6d3b"; ctx.beginPath(); ctx.moveTo(X(0), Y(y)); ctx.lineTo(X(comp), Y(y)); ctx.stroke(); ctx.setLineDash([]); ctx.fillText(`PD ${levFmt(z.altura)} ${z.rotulo || ""}`, X(comp / 2), Y(y) - 4 * dpr); });
   a.vaos.filter((v) => v.parede === i).forEach((v) => {
-    const [ini, fim] = levIntervalo(v, comp), base = pd - v.peitoril, topo = base - v.altura;
+    const [ini, fim] = levIntervalo(v, comp), peit = v.tipo === "porta" ? 0 : v.peitoril, base = pd - peit, topo = base - v.altura;
     ctx.fillStyle = "rgba(120,170,210,.25)"; ctx.fillRect(X(ini), Y(topo), (fim - ini) * s, (base - topo) * s); ctx.strokeStyle = "#2f6f9f"; ctx.strokeRect(X(ini), Y(topo), (fim - ini) * s, (base - topo) * s);
     if (v.tipo !== "vao_livre" && (v.folhas === "correr" || levEsqEConfig(v))) {               // de correr: divisão das folhas, sem arco
       const folhas = levEsqEConfig(v) ? levEsqFolhas(v.folhas, v.n_folhas) : Array.from({ length: Math.max(2, v.n_folhas || 2) }, (_, k, t) => [k / Math.max(2, v.n_folhas || 2)]);
       folhas.slice(1).forEach(([de]) => { const x = X(ini + (fim - ini) * de); ctx.beginPath(); ctx.moveTo(x, Y(topo)); ctx.lineTo(x, Y(base)); ctx.stroke(); });
     }
-    ctx.fillStyle = "#1f4f73"; ctx.fillText(`${LEV_VAOS[v.tipo]} ${levFmt(levVaoFolha(v).l)}x${levFmt(levVaoFolha(v).h)}${v.peitoril ? " pt " + levFmt(v.peitoril) : ""}`, X((ini + fim) / 2), Y((topo + base) / 2));
+    ctx.fillStyle = "#1f4f73"; ctx.fillText(`${LEV_VAOS[v.tipo]} ${levFmt(levVaoFolha(v).l)}x${levFmt(levVaoFolha(v).h)}${peit ? " pt " + levFmt(peit) : ""}`, X((ini + fim) / 2), Y((topo + base) / 2));
   });
   (a.paredes[i].pontos || []).forEach((t) => {
     const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = pd - (t.altura ?? t.gy ?? 100), px = X(cx), py = Y(cy);

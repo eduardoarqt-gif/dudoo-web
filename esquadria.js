@@ -175,7 +175,7 @@ const ESQ_CSS = `
 
 function esqAbrir(a, v, medidas, aoFechar) {
   if (!document.getElementById("esq-css")) { const st = document.createElement("style"); st.id = "esq-css"; st.textContent = ESQ_CSS; document.head.appendChild(st); }
-  const l = (medidas && medidas.l) || v.largura || 100, h = (medidas && medidas.h) || v.altura || 100, p = medidas && medidas.p != null ? medidas.p : v.peitoril || 0;
+  const l = (medidas && medidas.l) || v.largura || 100, h = (medidas && medidas.h) || v.altura || 100, p = v.tipo === "porta" ? 0 : medidas && medidas.p != null ? medidas.p : v.peitoril || 0;
   esq.v = v; esq.aoFechar = aoFechar || null; esq.tool = "sel"; esq.sel = ""; esq.hist = []; esq.fut = []; esq.vz = 1; esq.px = 0; esq.py = 0; esq.ptrs.clear(); esq.arrasto = null; esq.pinch = null; esq.titulo = `${(typeof LEV_VAOS !== "undefined" && LEV_VAOS[v.tipo]) || "Abertura"} · parede ${v.parede + 1}`;
   esq.d = v.desenho && v.desenho.paineis && v.desenho.paineis.length ? esqNormalizar(esqClone(v.desenho)) : esqPadrao(v, l, h, p);
   if (v.desenho && (esq.d.largura !== l || esq.d.altura !== h) && l > 0 && h > 0) esqRedimensionar(esq.d, l, h);       // a ficha manda nas medidas do vão
@@ -206,7 +206,7 @@ function esqFerramentas() {
   const f = document.getElementById("esq-ferr"); if (!f) return;
   const b = (t, rot) => `<button class="btn ${esq.tool === t ? "" : "o"} peq" data-esq="ferr" data-t="${t}">${rot}</button>`;
   f.innerHTML = b("sel", "Selecionar / mover linha") + b("dv", "Dividir ┃ (vertical)") + b("dh", "Dividir ━ (horizontal)") + b("nota", "Nota de medida")
-    + '<button class="btn o peq" data-esq="medidas">Medidas e peitoril</button><button class="btn o peq" data-esq="formato">Formato</button><button class="btn o peq" data-esq="modelos">Modelos</button>';
+    + `<button class="btn o peq" data-esq="medidas">${esq.v && esq.v.tipo === "porta" ? "Medidas" : "Medidas e peitoril"}</button>` + '<button class="btn o peq" data-esq="formato">Formato</button><button class="btn o peq" data-esq="modelos">Modelos</button>';
   const dsf = document.querySelector('#esq [data-esq="desfaz"]'), rf = document.querySelector('#esq [data-esq="refaz"]'); if (dsf) dsf.disabled = !esq.hist.length; if (rf) rf.disabled = !esq.fut.length;
 }
 function esqBaixo() {
@@ -239,9 +239,9 @@ function esqFormMedidas() {
   const d = esq.d;
   levForm("Medidas da abertura", [
     { k: "l", rot: "Largura (cm)", v: d.largura, roda: { min: 10, max: 600, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "h", rot: "Altura (cm)", v: d.altura, roda: { min: 10, max: 320, passo: 1, passos: [1, 5, 10], padrao: 100 } },
-    { k: "p", rot: "Peitoril: do piso até a base (cm)", v: d.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } },
+    ...(esq.v && esq.v.tipo === "porta" ? [] : [{ k: "p", rot: "Peitoril: do piso até a base (cm)", v: d.peitoril, roda: { min: 0, max: 250, passo: 1, passos: [1, 5], padrao: 0 } }]),
   ], "Aplicar", (r) => {
-    const antes = esqSnap(); if (r.l && r.h && (r.l !== d.largura || r.h !== d.altura)) esqRedimensionar(d, r.l, r.h); d.peitoril = r.p == null ? 0 : r.p; esqMudou(antes);
+    const antes = esqSnap(); if (r.l && r.h && (r.l !== d.largura || r.h !== d.altura)) esqRedimensionar(d, r.l, r.h); d.peitoril = esq.v && esq.v.tipo === "porta" ? 0 : r.p == null ? 0 : r.p; esqMudou(antes);
   });
 }
 function esqFormFormato() {
@@ -362,7 +362,7 @@ function esqFormNota(n, existe) {
 // ------------------------------------------------------------------ ficha do vão: bloco "Desenhar esquadria" (HTML) e ligação dos botões
 function esqBlocoFicha(v) {
   const mini = esqMiniatura(v, 110);
-  return `<div class="esq-ficha">${mini}<div class="mini">${mini ? esqSv(esqResumo(v)) : "Esquadria personalizada: divida em folhas, escolha o tipo de cada painel, peitoril e formato."}</div><button type="button" class="btn o peq" id="esq-abrir">${mini ? "Editar esquadria" : "Desenhar esquadria"}</button></div>`;
+  return `<div class="esq-ficha">${mini}<div class="mini">${mini ? esqSv(esqResumo(v)) : `Esquadria personalizada: divida em folhas, escolha o tipo de cada painel${v.tipo === "porta" ? "" : ", peitoril"} e formato.`}</div><button type="button" class="btn o peq" id="esq-abrir">${mini ? "Editar esquadria" : "Desenhar esquadria"}</button></div>`;
 }
 function esqLigarFicha(a, v) {
   const b = document.getElementById("esq-abrir"); if (!b) return;

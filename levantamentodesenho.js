@@ -55,7 +55,7 @@ const LEV_AJUDA = {
   comodo: { t: "Cômodo: nome e área de cada divisão do ambiente.", p: ["Desenhe o contorno todo e feche. Depois risque as divisórias de parede a parede (retas, em L ou em U).", "Com esta ferramenta, toque dentro de um cômodo e digite o nome: a área aparece sozinha (A=1,54 m²).", "Mudou uma divisória ou medida? A área se atualiza na hora."] },
   proj: { t: "Projeção: linha tracejada (desnível no piso, beiral, laje, qualquer elemento).", p: ["Risque a linha: ela aparece certinha ao levantar a caneta (Ortogonal encaixa nos eixos). Em Linha única vira uma reta; em Contínua um L ou um quadrado sai num traço só (voltar ao começo fecha a figura; Concluir encerra).", "Toque na linha para selecionar; arraste o corpo para movê-la e as bolinhas para esticar. As cotas até as paredes aparecem enquanto arrasta.", "Toque de novo na linha selecionada para dar nome ou excluir."] },
   nivel: { t: "Nível: marca a cota de altura de um ponto da planta.", p: ["Toque no ponto da planta e escolha acima ou abaixo do piso e o valor em cm.", "Arraste o marcador para reposicionar (as cotas até as paredes aparecem).", "Toque no marcador para editar ou excluir."] },
-  apagar: { t: "Apagar (lixeira): tira o item tocado.", p: ["Toque no que quer apagar: porta, janela ou vão (no vão ou no selo P1/J1), detalhe, escada, objeto, nível, projeção, zona ou risco.", "Parede: toque no nome dela (W1) ou num trecho cheio, fora das aberturas.", "O Dudoo confirma com o nome. Errou? O botão desfazer, na direita, volta."] },
+  apagar: { t: "Apagar (lixeira): borracha.", p: ["Passe a caneta (ou o mouse) por cima: o que ela toca fica vermelho e sai ao soltar; um desfazer devolve tudo. O dedo só move o papel.", "Ou toque em um item só: porta, janela ou vão (no vão ou no selo P1/J1), detalhe, escada, objeto, nível, projeção, zona ou risco.", "Parede: toque no nome dela (W1) ou num trecho cheio, fora das aberturas.", "O Dudoo confirma com o nome. Errou? O botão desfazer, na direita, volta."] },
   livre: { t: "Ortogonal / Ângulo livre: como as novas paredes encaixam.", p: ["Ortogonal mantém as paredes em 0 ou 90 graus (divisórias também em 45).", "Ângulo livre deixa a parede ir exatamente onde você soltar.", "Toque de novo no botão para alternar."] },
   cotas: { t: "Cotas: lista do que falta medir.", p: ["Toque numa linha para destacar a parede na planta.", "Use Digitar para informar a medida da trena.", "Quando tudo estiver medido o botão mostra ✓."] },
   espessura: { t: "Espessura: grossura das paredes deste ambiente.", p: ["Role a roda até o valor (toque no número para digitar).", "Voltar ao padrão da obra remove o ajuste só deste ambiente.", "Toque em Salvar."] },
@@ -406,6 +406,7 @@ function levDesDown(e) {
   const w = levDesMundo(e.clientX, e.clientY), raio = 20 / ed.esc, a = ed.amb, pts = levDesPontosGeo();
   const desenha = (ed.tool === "canto" || ed.tool === "divisoria" || ed.tool === "estrutura" || ed.tool === "zona") && caneta;          // caneta em Cantos/Divisória/Estrutura: nunca move o papel
   ed.arrasto = { tipo: desenha ? "toque" : "pan", ox: ed.ox, oy: ed.oy, cx: e.clientX, cy: e.clientY, mexeu: false };
+  if (ed.tool === "apagar" && e.pointerType !== "touch") { ed.arrasto = levBorrachaNova(e); return; }      // borracha: passando por cima apaga; o toque curto segue como antes
   const traco = (extra) => Object.assign({ w0: w, antes: levDesSnap(), mexeu: false, res: null, am: [] }, extra);
   if (ed.tool === "canto" && !a.fechado && !ed.retMode) {                              // começou numa ponta livre: continua dela, mesmo com etiqueta ou alça por cima (toque curto segue valendo como toque)
     const ponta = levTracoPonta(a.cantos, w, ed.esc, ed.ponta);
@@ -456,6 +457,7 @@ function levDesMove(e) {
   if (ed.ptrs.size === 2 && ed.pinch) { levDesPinca("move", [...ed.ptrs.values()]); return; }
   const g = ed.arrasto; if (!g) return;
   if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > (p.tol || 6)) g.mexeu = true;       // dedo e caneta tremem mais que o mouse: toque curto com folga é toque, não arrasto
+  if (g.tipo === "borracha") { levBorrachaAndar(g, e); return; }
   if (g.tipo === "parede" || g.tipo === "linha") { levDesTracoAndar(g, e); return; }          // antes do limiar: o começo do traço não se perde
   if (!g.mexeu) return;
   if (g.tipo === "toque") return;
@@ -494,6 +496,10 @@ function levDesUp(e) {
   if (g.tipo === "selparede" || g.tipo === "selcantos" || g.tipo === "ambmover" || g.tipo === "caixa") {
     if (!g.mexeu) { if (e.type !== "pointercancel") levDesToque(e.clientX, e.clientY); return; }
     if (g.tipo === "caixa") levSelSoltarCaixa(g); else if (g.tipo === "ambmover") levSelSoltarAmb(g); else levSelSoltarArrasto(g);
+    return;
+  }
+  if (g.tipo === "borracha") {
+    if (e.type === "pointercancel") { levDesTintaApagar(); levDesPintar(); } else if (g.mexeu) levBorrachaSoltar(g); else levDesToque(e.clientX, e.clientY);
     return;
   }
   const fim = g.am && g.mexeu ? levTracoFinal(g.am, { x: e.clientX, y: e.clientY, t: e.timeStamp }) : null, solta = fim ? { clientX: fim.x, clientY: fim.y } : e;
@@ -537,7 +543,9 @@ function levDesCotaPontas(i, ini, fim, vao) {                         // cotas d
   const s = levDesParedeSeg(i), vt = levDesVet(ed.amb)[i], p0 = [s[0][0] + vt.ux * ini, s[0][1] + vt.uy * ini], p1 = [s[0][0] + vt.ux * fim, s[0][1] + vt.uy * fim], real = levParedeMedida(ed.amb, i);
   const canto = { a: s[0], b: p0, txt: levFmt(Math.round(ini)) };
   if (real) return [canto, { a: p1, b: s[1], txt: levFmt(Math.round(real - fim)) }];
-  return vao ? [canto, { a: p0, b: p1, txt: levFmt(levVaoFolha(vao).l) }] : [canto];
+  if (!vao) return [canto];
+  const perto = vt.c - fim < ini ? { a: p1, b: s[1], txt: levFmt(Math.round(vt.c - fim)) } : canto;      // sem medida: só a distância do canto mais perto (é a que a ficha mostra) e a largura
+  return [perto, { a: p0, b: p1, txt: levFmt(levVaoFolha(vao).l) }];
 }
 function levDesCotasNaoPino(w) {                                       // pino solto: distância perpendicular até as duas paredes mais próximas
   const a = ed.amb, r = [];
@@ -556,7 +564,9 @@ function levDesArrastarItem(g, w) {
     const fimMax = Math.max(0, pj.c - v.largura), gu = levVaoMarco(v) > 0 ? (v.guarnicao || LEV_PORTA_PADRAO.guarnicao) : 0;
     if (gu && Math.abs(ini - gu) <= 3.5) ini = gu; else if (gu && Math.abs(fimMax - ini - gu) <= 3.5) ini = fimMax - gu;      // porta "encostada": a guarnição toca a parede ao lado (distância = guarnição, sem sobrar 1 ou 2 cm)
     else if (ini < 3) ini = 0; else if (fimMax - ini < 3) ini = fimMax;                       // encaixe leve nos cantos da parede (distância 0 é válida)
-    v.parede = pj.i; v.distancia = ini; v.ref = "inicio"; v.centralizado = false;
+    // a distância é a cota temporária na tela: contada do canto MAIS PERTO (o rótulo da ficha diz qual é)
+    const depois = fimMax - ini, doFim = depois < ini;
+    v.parede = pj.i; v.ref = doFim ? "fim" : "inicio"; v.distancia = doFim ? Math.round(depois) : ini; v.centralizado = false; levVaoAprox(v, !levParedeMedida(a, pj.i));
     if (g.novo && !a.fechado) v.abertura = (w[0] - pj.s[0][0]) * -(pj.s[1][1] - pj.s[0][1]) + (w[1] - pj.s[0][1]) * (pj.s[1][0] - pj.s[0][0]) > 0 ? "dentro" : "fora";      // contorno aberto: lado do toque na parede onde ele está
     ed.cotasArr = levDesCotaPontas(pj.i, ini, ini + v.largura, v);
   } else if (g.tipo === "pino") {
@@ -591,7 +601,7 @@ function levDesPinoEm(w) {
 function levDesNovoVao(w, parede) {                                    // cria a abertura JÁ desenhada na parede (largura/altura padrão); devolve o item
   const a = ed.amb;
     const pad = levPadroes()[ed.vaoTipo], antes = levDesSnap();
-    const v = { id: "v" + levId(), tipo: ed.vaoTipo, parede: parede, ...levVaoDeFolha({ tipo: ed.vaoTipo }, pad[0], pad[1]), peitoril: pad[2], confirmado: false, distancia: null, centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "dentro",
+    const v = { id: "v" + levId(), tipo: ed.vaoTipo, parede: parede, ...levVaoDeFolha({ tipo: ed.vaoTipo }, pad[0], pad[1]), peitoril: ed.vaoTipo === "porta" ? 0 : pad[2], confirmado: false, distancia: null, centralizado: false, ref: "inicio", dobradica: "inicio", abertura: "dentro",
       folhas: ed.vaoTipo === "janela" || ed.vaoTipo === "porta_janela" ? "correr" : ed.vaoTipo === "vao_livre" ? "fixa" : "abrir", n_folhas: ed.vaoTipo === "janela" || ed.vaoTipo === "porta_janela" ? 2 : 1, obs: "" };
     if (!a.fechado) { const s = levDesParedeSeg(parede), dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1]; v.abertura = (w[0] - s[0][0]) * -dy + (w[1] - s[0][1]) * dx > 0 ? "dentro" : "fora"; }      // lado do toque = sentido da abertura
   a.vaos.push(v); levDesArrastarItem({ tipo: "vao", id: v.id, novo: true }, w);       // centra no toque e liga as cotas temporárias
@@ -1387,8 +1397,8 @@ function levZonaEditar(z) {
 }
 function levPadroesEditar() {
   const pd = levPadroes();
-  levForm("Medidas padrão das aberturas (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ k: k + "l", rot: `${n}${k === "porta" || k === "porta_janela" ? " (medida da folha)" : ""}: largura`, v: pd[k][0], num: true }, { k: k + "h", rot: `${n}${k === "porta" || k === "porta_janela" ? " (medida da folha)" : ""}: altura`, v: pd[k][1], num: true }, { k: k + "p", rot: `${n}: peitoril`, v: pd[k][2], num: true }]), "Salvar", (r) => {
-    const novo = {}; Object.keys(LEV_VAOS).forEach((k) => { novo[k] = [r[k + "l"] || pd[k][0], r[k + "h"] || pd[k][1], r[k + "p"] ?? pd[k][2]]; }); gravar(LEV_PADROES_CHAVE, novo);
+  levForm("Medidas padrão das aberturas (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ k: k + "l", rot: `${n}${k === "porta" || k === "porta_janela" ? " (medida da folha)" : ""}: largura`, v: pd[k][0], num: true }, { k: k + "h", rot: `${n}${k === "porta" || k === "porta_janela" ? " (medida da folha)" : ""}: altura`, v: pd[k][1], num: true }, ...(k === "porta" ? [] : [{ k: k + "p", rot: `${n}: peitoril`, v: pd[k][2], num: true }])]), "Salvar", (r) => {
+    const novo = {}; Object.keys(LEV_VAOS).forEach((k) => { novo[k] = [r[k + "l"] || pd[k][0], r[k + "h"] || pd[k][1], k === "porta" ? 0 : r[k + "p"] ?? pd[k][2]]; }); gravar(LEV_PADROES_CHAVE, novo);
   });
 }
 window.addEventListener("resize", () => { if (document.getElementById("levd")) levDesPintar(); });
