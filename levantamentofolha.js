@@ -82,8 +82,20 @@ function levFolhaRebasear() {
   const o = levFolhaOrigem(ed.amb), d = [o[0] - ed.base0[0], o[1] - ed.base0[1]]; ed.base0 = o;
   if (!d[0] && !d[1]) return;
   const p = levFolhaParaPav(d); levFolhaPos(p[0], p[1]);
+  levFolhaMoverSoltos(ed.amb, -d[0], -d[1]);
   ed.ox += d[0] * ed.esc; ed.oy += d[1] * ed.esc;
   levFolhaVizinhos();
+}
+// Tudo que tem coordenada PRÓPRIA (não preso a parede) anda junto quando a origem muda, para continuar no mesmo lugar em relação às paredes (`mover_soltos` do Arq).
+function levFolhaMoverSoltos(a, dx, dy) {
+  const r1 = (v) => Math.round(v * 10) / 10, andar = (q) => { if (q && q.x != null && q.y != null) { q.x = r1(q.x + dx); q.y = r1(q.y + dy); } };
+  (a.divisorias || []).forEach((d) => [d.a, d.b].forEach((an) => { if (an.p == null) andar(an); }));
+  ["estrutura", "objetos", "niveis", "comodos"].forEach((campo) => (a[campo] || []).forEach(andar));
+  (a.pinos || []).forEach((q) => { if (q.parede == null) andar(q); });
+  (a.projecoes || []).forEach((q) => { andar(q.a); andar(q.b); });
+  (a.escadas || []).forEach((q) => andar(q.pos));
+  andar(a.fundo);
+  (a.zonas_pd || []).forEach((z) => { z.poligono = (z.poligono || []).map(([x, y]) => [r1(x + dx), r1(y + dy)]); });
 }
 // Fechou ao lado de um vizinho: encosta a parede em comum (mesma regra da planta do pavimento).
 function levFolhaEncaixar() {

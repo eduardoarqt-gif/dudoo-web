@@ -44,7 +44,10 @@ function levSelDividir(i) {
     naParede.forEach(({ v, ini }) => { const outra = ini + v.largura / 2 > metade; v.parede = outra ? i + 1 : i; v.distancia = Math.max(0, Math.round((outra ? ini - metade : ini) * 10) / 10); v.ref = "inicio"; v.centralizado = false; });
     ancoras.forEach((x) => { if (x.t > 0.5) { x.p = i + 1; x.t = Math.round((x.t - 0.5) * 2e4) / 1e4; } else x.t = Math.round(x.t * 2e4) / 1e4; });
     a.cantos.splice(i + 1, 0, levSelArred([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]));
-    a.paredes.splice(i + 1, 0, levNovaParede());
+    (a.pinos || []).forEach((t) => { if (t.parede === i && (t.x || 0) > metade) { t.parede = i + 1; t.x -= metade; } });      // detalhe e pontos vão para a metade em que estavam
+    const antiga = a.paredes[i] || levNovaParede(), pontos = antiga.pontos || [];
+    a.paredes.splice(i + 1, 0, Object.assign(levNovaParede(), { pontos: pontos.filter((t) => (t.x || 0) > metade).map((t) => Object.assign({}, t, { x: t.x - metade })) }));
+    antiga.pontos = pontos.filter((t) => (t.x || 0) <= metade);
     const velha = a.paredes[i]; if (velha.medida || velha.angular) a.paredes[i] = Object.assign(levNovaParede(), { obs: velha.obs || "", pontos: velha.pontos || [] });      // a medida era da parede inteira
   });
 }

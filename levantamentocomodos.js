@@ -184,6 +184,12 @@ function levComItensSoltos(face, p0, filho) {
   const estrutura = (a.estrutura || []).filter((q) => dentro(q.x, q.y)).map((q) => { const n = mv(q), r = rel(q.x, q.y); n.x = r[0]; n.y = r[1]; return n; });
   if (esc.length) filho.escadas = esc; if (pinos.length) filho.pinos = (filho.pinos || []).concat(pinos); if (niveis.length) filho.niveis = niveis; if (objetos.length) filho.objetos = objetos; if (estrutura.length) filho.estrutura = estrutura;
 }
+// Só é MEDIDA a aresta que é uma parede medida inteira; pedaço cortado por divisória sai "?" (o eixo da divisória não é o que a trena pega).
+function levComMedidaDaAresta(p, q) {
+  const a = ed.amb, perto = (x, y) => Math.hypot(x[0] - y[0], x[1] - y[1]) <= 1;
+  for (let i = 0; i < a.cantos.length; i++) { const s = levDesParedeSeg(i), m = (a.paredes[i] || {}).medida; if (s && m && ((perto(s[0], p) && perto(s[1], q)) || (perto(s[0], q) && perto(s[1], p)))) return m; }
+  return null;
+}
 function levComodosSeparar() {
   const a = ed.amb, pav = levComPavimento();
   if (!a.fechado) { avisar("Feche o contorno e trace as divisórias antes."); return; }
@@ -205,7 +211,7 @@ function levComodosSeparar() {
   alvos.forEach((t) => {
     const p0 = t.f[0], filho = t.alvo || (() => { const n = levNovoAmb(t.nome); pav.ambientes.push(n); return n; })();
     const n = t.f.length;
-    Object.assign(filho, { cantos: t.f.map((p) => [Math.round((p[0] - p0[0]) * 10) / 10, Math.round((p[1] - p0[1]) * 10) / 10]), paredes: t.f.map((p, i) => Object.assign(levNovaParede(), { medida: Math.round(Math.hypot(t.f[(i + 1) % n][0] - p[0], t.f[(i + 1) % n][1] - p[1])) })),
+    Object.assign(filho, { cantos: t.f.map((p) => [Math.round((p[0] - p0[0]) * 10) / 10, Math.round((p[1] - p0[1]) * 10) / 10]), paredes: t.f.map((p, i) => Object.assign(levNovaParede(), { medida: levComMedidaDaAresta(p, t.f[(i + 1) % n]) })),
       vaos: t.f.flatMap((_p, j) => levComVaosDaAresta(t.f, j, fontes)), divisorias: [], finalizado: true, modo: "desenho", pos: { x: Math.round((base.x + p0[0]) * 10) / 10, y: Math.round((base.y + p0[1]) * 10) / 10, giro: 0 }, origem_comodo: ed.orig.id });
     t.f.forEach((_p, j) => { const pts = levComPontosDaAresta(t.f, j); if (pts.length && filho.paredes[j]) filho.paredes[j].pontos = pts; });
     levComItensSoltos(t.f, p0, filho);
@@ -248,7 +254,7 @@ function levDivVaoMover(g, w) {                                          // arra
   v.distancia = ini; v.ref = "inicio"; v.centralizado = false; levVaoAprox(v, !d.medida);
   const p0 = [s[0][0] + ux * ini, s[0][1] + uy * ini], p1 = [s[0][0] + ux * (ini + v.largura), s[0][1] + uy * (ini + v.largura)];
   const meio = { a: p0, b: p1, txt: levFmt(v.largura) };
-  ed.cotasArr = [{ a: s[0], b: p0, txt: levFmt(ini) }, meio].concat(d.medida ? [{ a: p1, b: s[1], txt: levFmt(d.medida - ini - v.largura) }] : []);      // sem medida digitada o resto não é real
+  ed.cotasArr = [{ a: s[0], b: p0, txt: levFmt(ini) }, meio].concat(d.medida && Math.abs(d.medida - c) <= 2 ? [{ a: p1, b: s[1], txt: levFmt(d.medida - ini - v.largura) }] : []);      // medida digitada diferente do desenho: não inventa o resto      // sem medida digitada o resto não é real
   levDesPintar();
 }
 function levDivVaoToque(w, raio, distParede) {                           // true se o toque foi tratado (criou ou editou um vão de divisória)

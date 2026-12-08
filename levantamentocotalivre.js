@@ -58,7 +58,7 @@ function levLivreCotas(campo, id) {
       if (perto && perto.gap >= -LEV_LIVRE.folga && (!melhor || perto.gap < melhor.gap)) melhor = perto;      // sobreposto ao elemento não conta
     });
     if (!melhor || melhor.gap < LEV_LIVRE.minimo) return;
-    const real = levLivreReal(d), gap = Math.round(melhor.gap), s = lado(melhor.ponto);
+    const real = levLivreReal(d), gap = Math.round(melhor.gap * 10) / 10, s = lado(melhor.ponto);
     const de = [d[0] * face + n[0] * s, d[1] * face + n[1] * s];
     saida.push({ a: de, b: [de[0] + d[0] * melhor.gap, de[1] + d[1] * melhor.gap], gap: melhor.gap, txt: (real ? "" : "≈ ") + levFmt(gap), aprox: !real, nome: melhor.nome, d, livre: { campo, id, k } });
   });
@@ -106,7 +106,7 @@ function levLivreAbrir(alvo) {                                           // toco
     <div class="levd-cota-aviso">${c.aprox ? "≈ aproximada pelo desenho. De face a face." : "De face a face."}</div>`;
   raiz.appendChild(box);
   const f = levCotaCampo(box, {
-    atual: Math.round(c.gap), zero: true, fechar: levCotaFechar,
+    atual: Math.round(c.gap * 10) / 10, zero: true, fechar: levCotaFechar,
     gravar: (cm) => {
       levCotaFechar();
       if (cm == null || ed.amb !== a) return;

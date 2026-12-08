@@ -903,11 +903,11 @@ function levDesTracoAndar(g, e) {                                      // um eve
 // ------------------------------------------------------------------ DIVISÓRIAS: paredes internas desenhadas com o contorno FECHADO (ferramenta Cantos)
 // Modelo: a.divisorias = [{ id, a, b, medida, espessura }]. Cada ponta é uma âncora: { p, t } = ponto da parede p do contorno (t de 0 a 1; canto j = parede j com t 0; acompanha o contorno
 // se as medidas mudarem) ou { x, y } livre dentro do ambiente. A medida real é digitada à parte (lista "Falta medir"); a espessura vazia herda a do ambiente. Não mexe em levGeo/área.
-function levDivAoFechar(a) {                                          // chamar ANTES de a.fechado = true (levGeo põe o 1º canto em 0,0)
-  const c0 = a.cantos[0]; if (!c0) return;
-  (a.divisorias || []).forEach((d) => [d.a, d.b].forEach((an) => { if (an.p == null) { an.x = Math.round((an.x - c0[0]) * 10) / 10; an.y = Math.round((an.y - c0[1]) * 10) / 10; } }));
-  (a.estrutura || []).concat(a.objetos || []).forEach((o) => { o.x = Math.round((o.x - c0[0]) * 10) / 10; o.y = Math.round((o.y - c0[1]) * 10) / 10; });      // pilar, viga e objeto acompanham o contorno
+function levDivAoFechar(a) {                                          // chamar ANTES de a.fechado = true. Os itens soltos andam com a origem em levFolhaRebasear
+  // aberto, "dentro" é um lado fixo do traço; fechado depende do sentido do contorno: no sentido contrário troca o nome para a porta não virar sozinha
+  if (a.cantos.length >= 3 && levOrientCroqui(a.cantos) < 0) levDesTrocarLado(a);
 }
+function levDesTrocarLado(a) { (a.vaos || []).forEach((v) => { v.abertura = v.abertura === "dentro" ? "fora" : "dentro"; }); }
 function levDivPonto(anc) {
   if (anc.p != null) { const s = levDesParedeSeg(anc.p); return s ? [s[0][0] + (s[1][0] - s[0][0]) * anc.t, s[0][1] + (s[1][1] - s[0][1]) * anc.t] : null; }
   return [anc.x, anc.y];
@@ -1121,12 +1121,17 @@ function levDesRemapear(a, mapa, meio, i) {                       // depois de r
   const est = {}; Object.keys(a.estimadas || {}).forEach((chave) => { const m = /^parede:(\d+)(:.*)?$/.exec(chave); if (!m) { est[chave] = a.estimadas[chave]; return; } const k = mapa(+m[1]); if (k >= 0) est["parede:" + k + (m[2] || "")] = a.estimadas[chave]; });
   if (meio) { delete est["parede:" + (i - 1)]; delete est["parede:" + i]; }
   a.estimadas = est;
+  if (a.calculadas) {                                                   // a marca "calculada" acompanha a parede certa
+    const calc = {}; Object.keys(a.calculadas).forEach((chave) => { const m = /^parede:(\d+)(:.*)?$/.exec(chave); if (!m) { calc[chave] = a.calculadas[chave]; return; } const k = mapa(+m[1]); if (k >= 0) calc["parede:" + k + (m[2] || "")] = a.calculadas[chave]; });
+    a.calculadas = calc;
+  }
 }
 function levDesRemoverParede(i) {
   const a = ed.amb, antes = levDesSnap(), n = a.cantos.length; let mapa, meio = false, limpou = false;
   if (a.fechado) {
     const c = levDesPontosGeo().map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]), pr = a.paredes;
-    a.cantos = c.slice(i + 1).concat(c.slice(0, i + 1));
+    if (levGeo(a).orient < 0) levDesTrocarLado(a);
+    ed.base0 = [0, 0]; a.cantos = c.slice(i + 1).concat(c.slice(0, i + 1));
     a.paredes = []; for (let j = 0; j < n - 1; j++) a.paredes.push(pr[(i + 1 + j) % n]); a.paredes.push(levNovaParede());
     a.fechado = false; mapa = (p) => (p === i ? -1 : (p - (i + 1) + n) % n);
   } else if (i === n - 2) { a.cantos.pop(); a.paredes.splice(i, 1); mapa = (p) => (p === i ? -1 : p); }
@@ -1193,11 +1198,12 @@ function levDesApagarCanto(k) {
   if (!a.fechado) { if (k === 0 && n > 1) { ed.selCanto = -1; levDesRemoverParede(0); return; } if (k === n - 1 && n > 1) { ed.selCanto = -1; levDesRemoverParede(n - 2); return; } }
   if (a.fechado && n <= 3) { avisar("Um contorno fechado precisa de pelo menos 3 cantos: apague uma parede para abrir o contorno."); return; }
   const w1 = a.fechado ? (k + n - 1) % n : k - 1, w2 = k, perde = a.vaos.filter((v) => v.parede === w1 || v.parede === w2).length;
-  if (n > 1 && !confirm(`Apagar o canto ${k + 1}? As duas paredes dele viram uma só (medida apagada)${perde ? ` e ${perde} abertura(s) dessas paredes saem` : ""}.`)) return;
+  const somem = [w1, w2].reduce((t, w) => t + (((a.paredes[w] || {}).pontos || []).length), 0) + (a.pinos || []).filter((q) => q.parede === w1 || q.parede === w2).length;
+  if (n > 1 && !confirm(`Apagar o canto ${k + 1}? As duas paredes dele viram uma só (medida apagada)${perde ? ` e ${perde} abertura(s) dessas paredes saem` : ""}.${somem ? ` ATENÇÃO: ${somem} ponto(s)/detalhe(s) dessas paredes também são apagados.` : ""}`)) return;
   const antes = levDesSnap();
   if (n === 1) { a.cantos = []; a.paredes = []; }
   else {
-    if (a.fechado) a.cantos = levDesPontosGeo().map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]);
+    if (a.fechado) { a.cantos = levDesPontosGeo().map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]); ed.base0 = [0, 0]; }
     a.cantos.splice(k, 1); a.paredes.splice(w2, 1);
     const idx = w1 > w2 ? w1 - 1 : w1, p = a.paredes[idx]; if (p) { p.medida = null; p.angular = null; p.angulo = null; p.pontos = []; }
     levDesRemapear(a, (q) => (q === w1 || q === w2 ? -1 : q > w2 ? q - 1 : q), false, 0);
@@ -1231,11 +1237,11 @@ function levDesUnirFazer(k, info) {                                  // muda ed.
     const [ini] = levIntervalo(v, v.parede === w1 ? c1 : c2), abs = Math.round((v.parede === w1 ? ini : c1 + ini) * 10) / 10;
     v.parede = w1; v.distancia = abs; v.ref = "inicio"; v.centralizado = false;
   });
-  (a.pinos || []).forEach((q) => { if (q.parede === w2) q.parede = w1; });
+  (a.pinos || []).forEach((q) => { if (q.parede === w2) { q.parede = w1; if (q.x != null) q.x += c1; } });
   (a.divisorias || []).forEach((d) => [d.a, d.b].forEach((an) => { if (an.p === w1) an.t = Math.round(an.t * c1 / tot * 1e4) / 1e4; else if (an.p === w2) { an.p = w1; an.t = Math.round((c1 + an.t * c2) / tot * 1e4) / 1e4; } }));
   p1.pontos = (p1.pontos || []).concat((p2.pontos || []).map((q) => Object.assign({}, q, { x: q.x == null ? q.x : q.x + c1 })));
   p1.medida = p1.medida && p2.medida ? Math.round((p1.medida + p2.medida) * 10) / 10 : null;
-  if (a.fechado) a.cantos = levDesPontosGeo().map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]);
+  if (a.fechado) { a.cantos = levDesPontosGeo().map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]); ed.base0 = [0, 0]; }
   a.cantos.splice(k, 1); a.paredes.splice(w2, 1);
   const est = a.estimadas || {}; delete est["parede:" + w1]; delete est["parede:" + w2];
   const m = (q) => (q === w2 ? w1 : q), apos = (q) => { const r = m(q); return r > w2 ? r - 1 : r; };

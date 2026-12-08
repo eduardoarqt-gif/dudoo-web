@@ -569,7 +569,7 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.strokeStyle = "#333"; ctx.lineWidth = 2 * dpr; ctx.strokeRect(X(0), Y(0), comp * s, pd * s);
   ctx.font = `${12 * dpr}px Jost, sans-serif`; ctx.fillStyle = "#222"; ctx.textAlign = "center";
-  ctx.fillText(levParedeMedida(a, i) ? levFmt(comp) : "?", X(comp / 2), Y(pd) + 22 * dpr); ctx.save(); ctx.translate(X(0) - 12 * dpr, Y(pd / 2)); ctx.rotate(-Math.PI / 2); ctx.fillText(`PD ${(a.estimadas || {}).pe_direito ? "~" : ""}${levFmt(pd)}`, 0, 0); ctx.restore();
+  ctx.fillText(levParedeMedida(a, i) ? levFmt(comp) : "?", X(comp / 2), Y(pd) + 22 * dpr); ctx.save(); ctx.translate(X(0) - 12 * dpr, Y(pd / 2)); ctx.rotate(-Math.PI / 2); ctx.fillText(a.pe_direito ? `PD ${(a.estimadas || {}).pe_direito ? "~" : ""}${levFmt(pd)}` : "PD ?", 0, 0); ctx.restore();
   (a.zonas_pd || []).filter((z) => z.altura).forEach((z) => { const y = pd - z.altura; ctx.setLineDash([6 * dpr, 4 * dpr]); ctx.strokeStyle = "#8a6d3b"; ctx.beginPath(); ctx.moveTo(X(0), Y(y)); ctx.lineTo(X(comp), Y(y)); ctx.stroke(); ctx.setLineDash([]); ctx.fillText(`PD ${levFmt(z.altura)} ${z.rotulo || ""}`, X(comp / 2), Y(y) - 4 * dpr); });
   a.vaos.filter((v) => v.parede === i).forEach((v) => {
     const [ini, fim] = levIntervalo(v, comp), peit = v.tipo === "porta" ? 0 : v.peitoril, base = pd - peit, topo = base - v.altura;
@@ -578,7 +578,7 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
       const folhas = levEsqEConfig(v) ? levEsqFolhas(v.folhas, v.n_folhas) : Array.from({ length: Math.max(2, v.n_folhas || 2) }, (_, k, t) => [k / Math.max(2, v.n_folhas || 2)]);
       folhas.slice(1).forEach(([de]) => { const x = X(ini + (fim - ini) * de); ctx.beginPath(); ctx.moveTo(x, Y(topo)); ctx.lineTo(x, Y(base)); ctx.stroke(); });
     }
-    ctx.fillStyle = "#1f4f73"; ctx.fillText(`${LEV_VAOS[v.tipo]} ${levFmt(levVaoFolha(v).l)}x${levFmt(levVaoFolha(v).h)}${peit ? " pt " + levFmt(peit) : ""}`, X((ini + fim) / 2), Y((topo + base) / 2));
+    ctx.fillStyle = "#1f4f73"; ctx.fillText(`${LEV_VAOS[v.tipo]} ${levVaoMarco(v) > 0 ? "folha " : ""}${levFmt(levVaoFolha(v).l)}x${levFmt(levVaoFolha(v).h)}${peit ? " pt " + levFmt(peit) : ""}`, X((ini + fim) / 2), Y((topo + base) / 2));
   });
   (a.paredes[i].pontos || []).forEach((t) => {
     const pend = t.x == null || t.altura == null, cx = t.x != null ? t.x : t.gx ?? comp / 2, cy = pd - (t.altura ?? t.gy ?? 100), px = X(cx), py = Y(cy);

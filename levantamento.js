@@ -28,6 +28,7 @@ const levNum = (v) => { const n = parseFloat(String(v ?? "").replace(",", "."));
 const levFmt = (v) => (v == null ? "" : String(Math.round(v * 10) / 10).replace(".", ","));
 const levClone = (o) => JSON.parse(JSON.stringify(o));
 const levAgora = () => new Date().toISOString();
+const levInst = (s) => (s ? Date.parse(s) || 0 : 0);                 // o computador manda hora local sem fuso e o app UTC: compara o instante, não o texto
 
 function levNovoDoc() { return { versao: 1, atualizado_em: "", espessura_parede: LEV_ESPESSURA, pavimentos: [], removidos: [] }; }
 function levNovoAmb(nome) {
@@ -291,17 +292,17 @@ function levRascEstado(r) {                                              // situ
 function levRascApagar(id) { if (lev.local.rasc[id] === undefined) return; delete lev.local.rasc[id]; (lev.local.rascApagados = lev.local.rascApagados || []).push(id); }
 // A foto do Dudoo pode estar ATRASADA (o computador ainda não leu o que este aparelho enviou): ela nunca desfaz o que foi enviado daqui (08/12/2026: ambiente finalizado voltava ao desenho antigo).
 function levRascDoServidor(servidor, enviadoEm) {
-  const atrasada = !!enviadoEm && (!servidor || (servidor.atualizado_em || "") < enviadoEm);
+  const atrasada = !!enviadoEm && (!servidor || levInst(servidor.atualizado_em) < levInst(enviadoEm));
   const sr = (servidor && servidor.rascunhos) || {}, apagados = lev.local.rascApagados || [];
   Object.keys(sr).forEach((id) => {
-    const r = sr[id], loc = lev.local.rasc[id]; if (!r || apagados.includes(id) || (!loc && atrasada && (r._em || "") <= enviadoEm)) return;
+    const r = sr[id], loc = lev.local.rasc[id]; if (!r || apagados.includes(id) || (!loc && atrasada && levInst(r._em) <= levInst(enviadoEm))) return;
     const adotar = () => { lev.local.rasc[id] = Object.assign(levClone(r), { _env: r._em, _sent: r._em }); };
     if (!loc) adotar();
-    else if ((r._em || "") > (loc._em || "")) { if ((loc._em || "") > (loc._env || "") && !confirm("Este ambiente tem um rascunho de desenho mais novo em outro aparelho, mas você também mexeu aqui sem enviar.\n\nOK = usar o do outro aparelho.\nCancelar = manter o daqui.")) return; adotar(); }
+    else if (levInst(r._em) > levInst(loc._em)) { if (levInst(loc._em) > levInst(loc._env) && !confirm("Este ambiente tem um rascunho de desenho mais novo em outro aparelho, mas você também mexeu aqui sem enviar.\n\nOK = usar o do outro aparelho.\nCancelar = manter o daqui.")) return; adotar(); }
   });
   Object.keys(lev.local.rasc).forEach((id) => {                                              // finalizado/descartado em outro aparelho: some daqui também (só se este já tinha sido enviado e o computador já processou)
     const loc = lev.local.rasc[id]; if (sr[id] || !loc || !loc._env || loc._env !== loc._em || !loc._sent || !servidor || !servidor.atualizado_em) return;
-    if (servidor.atualizado_em >= loc._em) delete lev.local.rasc[id];
+    if (levInst(servidor.atualizado_em) >= levInst(loc._em)) delete lev.local.rasc[id];
   });
 }
 function levGravar() { levCarimbarRasc(); gravar(levChave(), { doc: lev.doc, sujo: !!lev.local.sujo, rasc: lev.local.rasc || {}, rascApagados: lev.local.rascApagados || [], cron: lev.local.cron || null, fotosPend: lev.local.fotosPend || [] }); }
@@ -325,7 +326,7 @@ function levCarregar(proj) {
   lev.local = { sujo: !!(local && local.sujo), rasc: (local && local.rasc) || {}, cron: (local && local.cron) || null, fotosPend: (local && local.fotosPend) || [] };
   const enviadoEm = (local && local.doc && local.doc.atualizado_em) || "";
   if (!local || !local.doc) lev.doc = servidor ? levClone(servidor) : levNovoDoc();
-  else if (!local.sujo && servidor && (servidor.atualizado_em || "") >= enviadoEm) lev.doc = levClone(servidor);   // nada por enviar e o Arq já leu o daqui: vale o do Arq
+  else if (!local.sujo && servidor && levInst(servidor.atualizado_em) >= levInst(enviadoEm)) lev.doc = levClone(servidor);   // nada por enviar e o Arq já leu o daqui: vale o do Arq
   else {
     lev.doc = local.doc;
     if (servidor) servidor.pavimentos.forEach((sp) => sp.ambientes.forEach((sa) => {            // o que o Arq tem e aqui falta
