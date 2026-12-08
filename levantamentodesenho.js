@@ -32,6 +32,7 @@ function levDesMontar() {
     <div class="levd-painel" id="levd-painel"></div>`;
   const cv = document.getElementById("levd-cv");
   cv.addEventListener("pointerdown", levDesDown); cv.addEventListener("pointermove", levDesMove); cv.addEventListener("pointerup", levDesUp); cv.addEventListener("pointercancel", levDesUp);
+  levLupaLigar(cv); cv.addEventListener("touchend", levCotaToqueFim, { passive: false });
   cv.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });          // iPad: sem isto o Escrever à Mão (Scribble) e os gestos do Safari seguram os eventos da caneta
   cv.addEventListener("wheel", (e) => { e.preventDefault(); levDesZoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY); }, { passive: false });
   levDesFerramentas(); levDesPintar(); levDesPainel();
@@ -41,8 +42,8 @@ function levDesMontar() {
 // Textos num único objeto (edite aqui). Cada ferramenta: o que faz + passos numerados conforme o comportamento real do código. O × recolhe e a escolha fica lembrada POR ferramenta; o "?" reabre.
 const LEV_AJUDA = {
   canto: { t: "Cantos: desenha as paredes do ambiente.", p: ["Toque num ponto, ou arraste a caneta: um traço sem levantar faz várias paredes, que aparecem certinhas ao levantar (em Ortogonal ficam em 0 ou 90 graus; \"Ângulo livre\" solta). Comece perto da ponta para continuar dela; o papel anda com o dedo.", "Continue por qualquer das duas pontas: toque na ponta inicial (ponto vermelho) ou na final para escolher de qual sai o próximo traço (anel verde); o botão Fechar contorno, ou soltar perto da outra ponta, fecha.", "Toque num canto para selecionar: arraste a alça laranja para esticar ou use Medida, Remover nó ou Apagar canto."] },
-  canto_fechado: { t: "Cantos: contorno fechado.", p: ["Toque num canto para selecionar; arraste a alça laranja para esticar a parede.", "Arraste a partir de um canto ou de um ponto de parede para traçar uma divisória (ou use o botão Divisória, que começa em qualquer ponto).", "Toque numa parede para destacá-la ou numa medida (ex.: 1 · 400) para digitar."] },
-  divisoria: { t: "Divisória: parede interna, com o contorno aberto ou fechado.", p: ["Arraste de onde a parede começa até onde termina: ela gruda em canto, parede ou ponta de outra divisória, ou fica solta em qualquer ponto.", "Em Ortogonal fica em 0, 45 ou 90 graus; \"Ângulo livre\" solta. Com a caneta o arrasto sempre desenha; o papel anda com o dedo.", "Toque na divisória para digitar a medida, a espessura ou excluir."] },
+  canto_fechado: { t: "Cantos: contorno fechado.", p: ["Toque num canto para selecionar; arraste a alça laranja para esticar a parede.", "Arraste a partir de um canto ou de um ponto de parede para traçar uma divisória (ou use o botão Divisória, que começa em qualquer ponto).", "Toque numa parede para destacá-la ou numa medida (ex.: 1 · 400) para digitar ali mesmo (cm, ou com m/mm); Enter grava, serve para trena Bluetooth."] },
+  divisoria: { t: "Divisória: parede interna, com o contorno aberto ou fechado.", p: ["Arraste de onde a parede começa até onde termina: ela gruda em canto, parede ou ponta de outra divisória, ou fica solta em qualquer ponto.", "Em Ortogonal fica em 0, 45 ou 90 graus; \"Ângulo livre\" solta. Com a caneta o arrasto sempre desenha; o papel anda com o dedo.", "Toque na etiqueta (DV1) para digitar a medida ali mesmo; toque na divisória para espessura ou excluir."] },
   mover: { t: "Mover: reposiciona e edita os itens do desenho.", p: ["Arraste um canto, escada, detalhe ou zona para a nova posição.", "Arraste uma abertura ao longo da parede (solte em outra parede para trocar); aparecem as distâncias até os cantos.", "Toque, sem arrastar, para editar o item ou destacar a parede."] },
   vao: { t: "Aberturas: porta, janela, porta-janela ou vão livre.", p: ["Escolha o tipo na linha de baixo (Medidas padrão ajusta os tamanhos iniciais).", "Toque na parede: a abertura aparece na hora; sem soltar, arraste para ajustar a posição (as cotas até os cantos aparecem) e solte para abrir as medidas. No contorno aberto o lado do toque define para onde a porta abre.", "Tocar numa abertura já criada edita; arrastar a move."] },
   zona: { t: "Zona PD: área com pé-direito diferente (forro rebaixado, viga...).", p: ["Toque nos pontos do contorno da zona.", "Toque em Fechar zona (precisa de 3 pontos ou mais).", "Escreva o rótulo e digite o pé-direito da zona."] },
@@ -394,6 +395,7 @@ function levDesDown(e) {
   const agora = Date.now(), caneta = e.pointerType === "pen";
   ed.ptrs.forEach((v, k) => { if (agora - v.t > 3000 && !(v.tipo === "pen" && e.pointerType === "touch")) ed.ptrs.delete(k); });          // toque que ficou "preso" (levantou sem avisar) não pode virar pinça para sempre
   if (e.pointerType === "touch" && ([...ed.ptrs.values()].some((v) => v.tipo === "pen") || agora - (ed.canetaFim || 0) < LEV_TRACO.palma)) return;      // mão apoiada enquanto a caneta desenha
+  if (levCotaToqueFora(e)) return;
   if (caneta) {                                                                        // a mão pode encostar ANTES da ponta: a caneta manda, os toques saem
     ed.usaCaneta = true;
     if ([...ed.ptrs.values()].some((v) => v.tipo === "touch")) { const g0 = ed.arrasto; if (g0 && g0.novo) ed.amb.vaos = ed.amb.vaos.filter((q) => q.id !== g0.id); ed.ptrs.forEach((v, k) => { if (v.tipo === "touch") ed.ptrs.delete(k); }); ed.pinch = null; ed.arrasto = null; }
@@ -597,10 +599,10 @@ function levDesToque(cx, cy) {
   if (ed.tool === "estrutura") { levEstToque(w); return; }
   if (ed.tool === "fundo") { levFundoToque(w); return; }
   if (rot && rot.vao) { const vv = a.vaos.find((q) => q.id === rot.vao); if (vv && vv.confirmado) levVaoEditar(a, vv.id); else levVaoConfirmar(rot.vao); return; }
-  if (rot && rot.div) { levDivisoriaEditar(rot.div); return; }
-  if (rot && rot.sug) { levSugPerguntar(rot.i); return; }                 // tocar na sugestão esmaecida ("4 · 312?") pergunta: confirmar ou editar (04/12/2026)
+  if (rot && rot.div) { levCotaAbrir({ div: rot.div }, rot); return; }      // etiqueta = medir direto na cota (levantamentocota.js); o corpo da divisória abre a ficha
+  if (rot && rot.sug) { levCotaAbrir({ i: rot.i }, rot); return; }          // sugestão esmaecida: o campo já vem com ela e OK confirma
   if ((ed.tool === "canto" && a.fechado) || ed.tool === "mover" || ed.tool === "divisoria") { const dv = levDivEm(w, raio * 0.7); if (dv) { levDivisoriaEditar(dv.id); return; } }
-  if (rot && rot.i != null) { levDesCota(rot.i); return; }                               // tocar na etiqueta da parede abre direto a medida, em qualquer ferramenta
+  if (rot && rot.i != null) { levCotaAbrir({ i: rot.i }, rot); return; }                 // tocar na etiqueta da parede abre direto a medida, em qualquer ferramenta
   if (ed.tool === "vao" || ed.tool === "mover" || (ed.tool === "canto" && a.fechado)) { const hit = levDesVaoEm(w, raio); if (hit) { levVaoEditar(a, hit.id); return; } }      // tocar num vão já desenhado (parede, arco ou folha) sempre edita
   if (ed.tool === "canto") {
     const kc = pts.findIndex((c) => Math.hypot(c[0] - w[0], c[1] - w[1]) < raio);
@@ -673,12 +675,6 @@ function levVaoConfirmar(id) {
   const a = ed.amb, v = a.vaos.find((q) => q.id === id); if (!v) return; const fo = levVaoFolha(v), porta = levVaoMarco(v) > 0;
   abrirFolha(`${LEV_VAOS[v.tipo]}: ${levFmt(fo.l)} × ${levFmt(fo.h)} cm?`, `<div class="mini">${porta ? "Largura e altura da folha. O batente e o vão na parede o Dudoo ajusta. A distância é do canto até a face do batente, por dentro." : "Medida sugerida."} Confirme se bate com a trena ou edite.</div><button type="button" class="btn o" id="lf-vao-editar" style="margin-top:12px;width:100%">Editar medida</button>`, "Confirmar", () => { const antes = levDesSnap(); v.confirmado = true; levDesMudou(antes); });
   const b = document.getElementById("lf-vao-editar"); if (b) b.addEventListener("click", () => { fecharFolha(); levVaoEditar(a, id); });
-}
-function levSugPerguntar(i) {
-  const s = levSugestoes(ed.amb)[i]; if (!s) { levDesCota(i); return; }
-  const aviso = s.destoa ? `<div class="mini" style="color:#B3261E;margin-top:6px">Difere ${Math.round(Math.abs(s.valor - s.croqui) / s.croqui * 100)}% do desenho: confira as outras medidas antes de confirmar.</div>` : "";
-  abrirFolha(`Parede ${LEV_PAR}${i + 1}: ${levFmt(s.valor)} cm?`, `<div class="mini">Medida calculada pelo fechamento do contorno. Confirme se bate com a trena ou edite.</div>${aviso}<button type="button" class="btn o" id="lf-sug-editar" style="margin-top:12px;width:100%">Editar medida</button>`, `Confirmar ${levFmt(s.valor)} cm`, () => { levSugAceitar(["parede:" + i]); });
-  const b = document.getElementById("lf-sug-editar"); if (b) b.addEventListener("click", () => { fecharFolha(); levDesCota(i, s.valor); });
 }
 function levDesCota(i, inicial) {
   const a = ed.amb, ang = a.paredes[i].angular, id = ang && ang.metodo === "catetos" ? null : "parede:" + i;
