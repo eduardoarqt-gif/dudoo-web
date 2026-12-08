@@ -400,7 +400,7 @@ function levDesenhar() {
 function levTelaPavimento(el) {
   const pav = lev.doc.pavimentos.find((p) => p.id === lev.pav); if (!pav) { lev.tela = "inicio"; return levDesenhar(); }
   el.innerHTML = `${levTopo(pav.nome, "inicio", levChipPav(pav))}
-    <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar; dois dedos ampliam e movem a área.</div>
+    <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar; dois toques abrem o desenho dele; dois dedos ampliam e movem a área.</div>
       <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
       <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button><button class="btn o peq" data-lev="pavdesfaz">Desfazer movimento</button><button class="btn o peq" data-lev="quadro">Quadro de esquadrias</button><button class="btn o peq" data-lev="norte">Norte</button><button class="btn o peq" data-lev="areas">Quadro de áreas</button></div>
       ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
@@ -661,6 +661,7 @@ function levPavDown(e) {
   if (levPav.ptrs.size > 2) return;
   const p = levPavPonto(e), achou = levPavAcharAmb(p);
   levPav.sel = achou ? achou.id : "";
+  levPav.tocado = levPav.sel;
   levPav.arrasto = achou && !levCanetaDedoPapel(e) ? { tipo: "amb", id: achou.id, p0: p, x0: achou.pos.x, y0: achou.pos.y, c0: pc, mexeu: false, antes: levPavSnap() } : { tipo: "pan", c0: pc, ox0: levPav.ox, oy0: levPav.oy, mexeu: false };
   levPavDesenhar();
 }
@@ -692,6 +693,19 @@ function levPavUp(e) {
     levEncaixar(levPav.pav, amb); levMarcarSujo();
   }
   levPavDesenhar();
+  if (!a.mexeu && e.type === "pointerup") levPavToqueDuplo(levPav.tocado);
+}
+// Dois toques no mesmo ambiente abrem o desenho dele em edição (08/12/2026), o mesmo que entrar nele e tocar em Editar.
+function levPavToqueDuplo(id) {
+  const antes = levPav.toque || {}, agora = Date.now();
+  levPav.toque = { id, t: agora };
+  if (!id || antes.id !== id || agora - antes.t > 450) return;
+  levPav.toque = null;
+  setTimeout(() => {                                                    // depois do toque acabar, para ele não cair num botão da tela nova
+    const f = levAchar(id); if (!f) return;
+    lev.tela = "amb"; lev.amb = id; levDesenhar();
+    if (f.amb.modo === "foto") levFotoAbrir(f.amb); else levDesAbrir(f.amb);
+  }, 60);
 }
 // Caixa (cm) de um ambiente numa posição/giro dados, sem mexer nos dados.
 function levCaixaCom(a, pos) {
