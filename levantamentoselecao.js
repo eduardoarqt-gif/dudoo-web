@@ -113,6 +113,42 @@ function levSelDownCantos(w, raio) {
   const k = levSelCantoEm(w, raio); if (!(ed.selCantos || []).includes(k)) return null;
   return { tipo: "selcantos", w0: w, antes: levDesSnap(), mexeu: false };
 }
+// ------------------------------------------------------------------ DENTE: parede curta que sai da linha e volta (08/12/2026, Eduardo: "o dente é pra dentro, e saiu como se fosse pra fora")
+// A parede i é o fundo de um dente quando as duas laterais são perpendiculares a ela, em sentidos opostos, e antes e depois delas a linha segue no mesmo sentido. `n` = normal da parede; d1/d2 = fundo medido nas laterais.
+function levSelDente(c, i, fechado) {
+  const n = c.length; if (n < 6 || (!fechado && (i < 2 || i > n - 4))) return null;
+  const v = (k) => { const a = c[(k + n) % n], b = c[(k + 1 + n) % n]; return [b[0] - a[0], b[1] - a[1]]; };
+  const prod = (a, b) => (a[0] * b[0] + a[1] * b[1]) / (Math.hypot(...a) * Math.hypot(...b) || 1);
+  const m = v(i), e0 = v(i - 1), e1 = v(i + 1);
+  if (Math.abs(prod(e0, m)) > 0.35 || Math.abs(prod(e1, m)) > 0.35 || prod(e0, e1) > -0.8 || prod(v(i - 2), m) < 0.8 || prod(v(i + 2), m) < 0.8) return null;
+  const l = Math.hypot(...m) || 1, nor = [-m[1] / l, m[0] / l], ate = (a, b) => (c[a][0] - c[b][0]) * nor[0] + (c[a][1] - c[b][1]) * nor[1];
+  const d1 = ate(i, (i - 1 + n) % n), d2 = ate((i + 1) % n, (i + 2) % n);
+  return d1 * d2 > 0 ? { n: nor, d1, d2, d: (d1 + d2) / 2 } : null;
+}
+// para dentro = o dente tira área do ambiente; para fora = acrescenta. `d` com sinal na normal n.
+function levSelDenteLado(c, i, dn, d) {
+  const p = c[i], q = c[(i + 1) % c.length], meio = [(p[0] + q[0]) / 2 - dn.n[0] * d / 2, (p[1] + q[1]) / 2 - dn.n[1] * d / 2];
+  return levDentro(meio, c) ? "para fora" : "para dentro";
+}
+function levSelInverterDente(i) {                                         // espelha o fundo do dente na linha da parede: nenhum comprimento muda, nenhuma medida se perde
+  return levSelAplicar((a) => {
+    const dn = levSelDente(a.cantos, i, a.fechado); if (!dn) return false;
+    const j = (i + 1) % a.cantos.length, anda = (p, d) => levSelArred([p[0] - dn.n[0] * 2 * d, p[1] - dn.n[1] * 2 * d]);
+    a.cantos[i] = anda(a.cantos[i], dn.d1); a.cantos[j] = anda(a.cantos[j], dn.d2);
+  });
+}
+// a parede que o arrasto pega pelo corpo: longe das pontas (os cantos de um dente curto não podem roubar a parede, nem as laterais curtinhas)
+function levSelCorpoEm(w, raio) {
+  let m = -1, d0 = raio;
+  ed.amb.cantos.forEach((_, i) => {
+    const s = levDesParedeSeg(i); if (!s) return;
+    const dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l = Math.hypot(dx, dy); if (l * ed.esc < 24) return;
+    const t = ((w[0] - s[0][0]) * dx + (w[1] - s[0][1]) * dy) / (l * l); if (t < 0.18 || t > 0.82) return;
+    const d = levDesDistSeg(w, s[0], s[1]); if (d < d0) { d0 = d; m = i; }
+  });
+  return m;
+}
+const levSelArrastoParede = (i, w) => ({ tipo: "selparede", i, w0: w, antes: levDesSnap(), mexeu: false });
 function levSelDeslocar(g, w) {                                          // enquanto arrasta: parte sempre do desenho de antes
   const a = ed.amb;
   if (!g.cantos) { const b = Object.assign(JSON.parse(g.antes), { anotacoes: a.anotacoes }); ed.amb = b; g.len = levSelComprimentos(); g.cantos = (b.fechado ? levDesPontosGeo() : b.cantos).map(levSelArred); g.medidas = b.paredes.map((p) => ({ medida: p.medida, angular: p.angular, angulo: p.angulo })); ed.base0 = b.fechado ? [0, 0] : ed.base0; ed.amb.paredes.forEach((p) => { p.medida = null; p.angular = null; }); }
@@ -120,7 +156,16 @@ function levSelDeslocar(g, w) {                                          // enqu
   let quais = ed.selCantos || [];
   if (g.tipo === "selparede") {
     const p = g.cantos[g.i], q = g.cantos[(g.i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l, t = d[0] * nx + d[1] * ny;
-    d[0] = nx * t; d[1] = ny * t; quais = [g.i, (g.i + 1) % n];
+    let anda = t; const dn = levSelDente(g.cantos, g.i, b.fechado);
+    if (dn) {                                                            // dente: gruda onde estava e no espelho (mesmo fundo, do outro lado); nunca some na linha
+      const ima = 12 / ed.esc;
+      if (Math.abs(anda) < ima) anda = 0; else if (Math.abs(anda + 2 * dn.d) < ima) anda = -2 * dn.d;
+      if (Math.abs(dn.d + anda) < 2) anda = (dn.d + anda < 0 ? -2 : 2) - dn.d;
+      const fundo = dn.d + anda, m = [(p[0] + q[0]) / 2 + nx * anda, (p[1] + q[1]) / 2 + ny * anda];
+      ed.cotasArr = [{ a: [m[0] - nx * fundo, m[1] - ny * fundo], b: m, txt: levFmt(Math.round(Math.abs(fundo) * 10) / 10) + " " + levSelDenteLado(g.cantos, g.i, dn, fundo) }];
+    }
+    d[0] = nx * anda; d[1] = ny * anda; quais = [g.i, (g.i + 1) % n];
+    ed.selParede = g.i;
   }
   b.cantos = g.cantos.map((c, k) => (quais.includes(k) ? levSelArred([c[0] + d[0], c[1] + d[1]]) : c.slice()));
   levDesPintar();
@@ -193,8 +238,9 @@ function levSelPainel(el) {                                              // pare
   if (ed.tool !== "mover" || ed.croqui || !a || (!(i >= 0 && i < a.paredes.length && levDesParedeSeg(i)) && varios.length < 2)) return false;
   const b = (acao, rot) => `<button class="btn o peq" data-levd="${acao}">${rot}</button>`;
   el.style.display = "flex";
+  const pts = i >= 0 ? levDesPontosGeo() : null, dn = pts ? levSelDente(pts, i, a.fechado) : null;
   el.innerHTML = i >= 0
-    ? `<b>Parede ${levSelNomeParede(i)}</b>${b("sel-h", "Horizontal")}${b("sel-v", "Vertical")}${b("sel-div", "Dividir")}${b("sel-ficha", "Ficha")}${b("sel-apagar", "Apagar")}${b("sel-fim", "✕")}<span class="mini" style="flex-basis:100%">Arraste a parede para deslocar.</span>`
+    ? `<b>Parede ${levSelNomeParede(i)}</b>${dn ? b("sel-dente", "Dente " + (levSelDenteLado(pts, i, dn, dn.d) === "para fora" ? "para dentro" : "para fora")) : ""}${b("sel-h", "Horizontal")}${b("sel-v", "Vertical")}${b("sel-div", "Dividir")}${b("sel-ficha", "Ficha")}${b("sel-apagar", "Apagar")}${b("sel-fim", "✕")}<span class="mini" style="flex-basis:100%">Arraste a parede (ou o nome dela) para deslocar.</span>`
     : `<b>${varios.length} cantos</b>${varios.length === 2 ? b("sel-juntar", "Juntar") : ""}${b("sel-fim", "✕")}<span class="mini" style="flex-basis:100%">Arraste um deles para mover todos.</span>`;
   return true;
 }
@@ -202,6 +248,7 @@ function levSelAcao(acao) {
   const i = ed.selParede, varios = ed.selCantos || [];
   if (acao === "sel-h" || acao === "sel-v") levSelHorizontal(i, acao === "sel-v");
   else if (acao === "sel-div") levSelDividir(i);
+  else if (acao === "sel-dente") levSelInverterDente(i);
   else if (acao === "sel-ficha") levDesCota(i);
   else if (acao === "sel-apagar") { levSelLimpar(); levDesApagarParede(i); }
   else if (acao === "sel-juntar" && varios.length === 2) levSelJuntar(varios[0], varios[1]);
