@@ -1,12 +1,68 @@
 // Planta do cliente como fundo do desenho (05/12/2026): imagem (foto/captura da planta) calibrada por 2 pontos e esmaecida atrás do desenho para decalcar.
-// A imagem fica no aparelho (IndexedDB, mesma base das fotos); o que sobe ao Dudoo é só a calibração (`amb.fundo`: x,y do centro em cm, esc cm/pixel, rot, larg, alt, visivel).
+// A imagem fica no aparelho (IndexedDB, mesma base das fotos); no desenho vai a calibração (`amb.fundo`: x,y do centro em cm, esc cm/pixel, rot, larg, alt, visivel) e `img`, a identidade da imagem.
+// Desde 07/12/2026 uma cópia reduzida vai ao Dudoo pelo canal das fotos (`fundo_imagem`), só quando a imagem muda, e o aparelho que não a tem baixa só ao abrir o ambiente (`pedir_fundo` com `img`).
 // PDF: o iPad não desenha PDF sem biblioteca; mande a página do PDF como imagem (captura de tela ou "Salvar como imagem").
 const levFundoChave = () => "fundo:" + lev.proj.id + ":" + ed.orig.id;
+const levFundoNovaId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const LEV_FUNDO_PESO = 270000;                                            // a cópia que viaja: no máximo ~200 KB (texto base64)
+function levFundoReduzir(url) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => {
+      let saida = "";
+      for (const [lado, q] of [[1600, 0.72], [1400, 0.65], [1200, 0.58], [1000, 0.5], [800, 0.45]]) {
+        const m = Math.min(1, lado / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * m); cv.height = Math.round(im.height * m);
+        cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); saida = cv.toDataURL("image/jpeg", q); cv.width = 0; cv.height = 0;
+        if (saida.length <= LEV_FUNDO_PESO) break;
+      }
+      res(saida);
+    };
+    im.onerror = rej; im.src = url;
+  });
+}
+function levFundoMarcarEnvio(chave, ambiente, img) {
+  if (!lev.local) return;
+  lev.local.fundosPend = (lev.local.fundosPend || []).filter((x) => x.chave !== chave).concat([{ chave, ambiente, img }]); levGravar(); levFundosSoltar();
+}
+let levFundosSoltando = false;
+async function levFundosSoltar() {                                        // igual às fotos: só entra na fila de comandos quando há internet, para não encher o armazenamento
+  if (levFundosSoltando || !lev.proj || !lev.local || !navigator.onLine) return;
+  levFundosSoltando = true;
+  try {
+    for (const m of (lev.local.fundosPend || []).slice()) {
+      const url = await levFotoLer(m.chave), marca = await levFotoLer(m.chave + ":img");
+      if (url && marca === m.img) { comando("fundo_imagem", { projeto: lev.proj.codigo, ambiente: m.ambiente, img: m.img, imagem: await levFundoReduzir(url) }, null); await levFotoGuardar(m.chave + ":env", m.img); }
+      lev.local.fundosPend = (lev.local.fundosPend || []).filter((x) => !(x.chave === m.chave && x.img === m.img)); levGravar();
+    }
+  } catch (e) { /* tenta de novo na próxima abertura */ } finally { levFundosSoltando = false; }
+}
+function levFundoEsperar() {                                             // o computador responde na foto seguinte: confere algumas vezes enquanto o editor está aberto
+  clearInterval(lev.fundoRelogio); let n = 0;
+  lev.fundoRelogio = setInterval(async () => { if (++n > 30 || !document.getElementById("levd")) { clearInterval(lev.fundoRelogio); return; } try { await carregar(true); } catch (e) { /* tenta de novo */ } }, 8000);
+}
+function levFundoBaixar() {                                              // só do ambiente aberto, uma vez por abertura
+  const f = ed.amb.fundo, ach = levAchar(ed.orig.id), marca = ed.orig.id + "|" + (f && f.img);
+  if (!f || !f.img || !ach || ed.fundoPedido === marca || !navigator.onLine) return;
+  ed.fundoPedido = marca;
+  comando("pedir_fundo", { projeto: lev.proj.codigo, pavimento: ach.pav.nome, ambiente: ed.orig.id, img: f.img });
+  avisar("Baixando a planta de fundo deste ambiente (o Dudoo do computador precisa estar aberto)."); levFundoEsperar();
+}
 function levFundoCarregar() {                                            // lê a imagem (e as paredes em vetor, se vieram) guardadas, uma vez por abertura do editor
-  const a = ed.amb; if (!a || !a.fundo || ed.fundoImg || ed.fundoCarregando) return;
+  const a = ed.amb; if (!a || !a.fundo || !lev.proj) return;
+  const chave = levFundoChave();
+  if (ed.fundoImg && a.fundo.img && ed.fundoDe && ed.fundoDe !== chave + "|" + a.fundo.img) { ed.fundoImg = null; ed.fundoVet = null; }      // trocou a imagem (desfazer, outro aparelho)
+  if (ed.fundoImg || ed.fundoCarregando || ler(levFundoChavePend(), {})[lev.proj.id + ":" + ed.orig.id]) return;
   ed.fundoCarregando = true;
-  levFotoLer(levFundoChave() + ":vetor").then((txt) => { try { ed.fundoVet = txt ? JSON.parse(txt) : null; } catch (e) { ed.fundoVet = null; } });
-  levFotoLer(levFundoChave()).then((url) => { ed.fundoCarregando = false; if (!url) return; const im = new Image(); im.onload = () => { ed.fundoImg = im; levDesPintar(); }; im.src = url; });
+  Promise.all(["", ":img", ":vetor", ":env"].map((s) => levFotoLer(chave + s))).then(([url, marca, vet, env]) => {
+    ed.fundoCarregando = false;
+    const f = ed.amb && ed.amb.fundo; if (!f || levFundoChave() !== chave) return;
+    if (!url || (f.img && marca !== f.img)) { levFundoBaixar(); return; }
+    const id = f.img || marca || levFundoNovaId();
+    if (!f.img) { f.img = id; levDesGuardar(); levDesSincronizarRascunho(); }                // planta guardada antes de 07/12/2026: ganha identidade e vai ao Dudoo
+    (marca === id ? Promise.resolve() : levFotoGuardar(chave + ":img", id)).then(() => { if (env !== id) levFundoMarcarEnvio(chave, ed.orig.id, id); });
+    try { ed.fundoVet = vet ? JSON.parse(vet) : null; } catch (e) { ed.fundoVet = null; }
+    const im = new Image(); im.onload = () => { ed.fundoImg = im; ed.fundoDe = chave + "|" + id; levDesPintar(); }; im.src = url;
+  });
 }
 function levFundoPintar(ctx) {
   const f = ed.amb.fundo; if (!f) return; levFundoCarregar();
@@ -31,11 +87,14 @@ function levFundoEscolher() {
       const m = Math.min(1, 2200 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * m); cv.height = Math.round(im.height * m);
       cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
       const dataUrl = cv.toDataURL("image/jpeg", 0.82), r = document.getElementById("levd-cv").getBoundingClientRect(), centro = levDesMundo(r.left + r.width / 2, r.top + r.height / 2);
-      levFotoGuardar(levFundoChave(), dataUrl).then(() => {
+      const chave = levFundoChave(), id = levFundoNovaId(), ambiente = ed.orig.id;
+      ed.fundoCarregando = true;
+      Promise.all([levFotoGuardar(chave, dataUrl), levFotoGuardar(chave + ":img", id), levFotoGuardar(chave + ":vetor", "")]).then(() => {
         const antes = levDesSnap(), vis = 0.8 * r.width / ed.esc;           // começa ocupando ~80% da largura da tela
+        ed.fundoCarregando = false; ed.fundoVet = null; ed.fundoDe = chave + "|" + id;
         ed.fundoImg = new Image(); ed.fundoImg.onload = () => levDesPintar(); ed.fundoImg.src = dataUrl;
-        ed.amb.fundo = { x: Math.round(centro[0]), y: Math.round(centro[1]), esc: vis / cv.width, rot: 0, larg: cv.width, alt: cv.height, visivel: true, nome: arq.name.slice(0, 60) };
-        levDesMudou(antes); avisar("Agora toque em Calibrar e marque dois pontos de uma medida conhecida da planta.");
+        ed.amb.fundo = { x: Math.round(centro[0]), y: Math.round(centro[1]), esc: vis / cv.width, rot: 0, larg: cv.width, alt: cv.height, img: id, visivel: true, nome: arq.name.slice(0, 60) };
+        levDesMudou(antes); levFundoMarcarEnvio(chave, ambiente, id); avisar("Agora toque em Calibrar e marque dois pontos de uma medida conhecida da planta.");
       });
     };
     im.onerror = () => { URL.revokeObjectURL(url); avisar("Não consegui abrir essa imagem."); };
@@ -80,7 +139,7 @@ function levFundoAcao(acao) {
   else if (acao === "fundoremover") { if (!confirm("Tirar a planta de fundo deste desenho?")) return; const antes = levDesSnap(); delete a.fundo; ed.fundoImg = null; ed.fundoVet = null; ed.fundoCal = null; levFotoApagarLocalFundo(); levDesMudou(antes); }
 }
 function levFundoRemoverChave() { return levFundoChave(); }
-async function levFotoApagarLocalFundo() { try { const db = await levFotosDb(); const os = db.transaction("f", "readwrite").objectStore("f"); os.delete(levFundoRemoverChave()); os.delete(levFundoRemoverChave() + ":vetor"); } catch (e) { /* sem IndexedDB: nada a limpar */ } }
+async function levFotoApagarLocalFundo() { try { const db = await levFotosDb(); const os = db.transaction("f", "readwrite").objectStore("f"); ["", ":vetor", ":img", ":env"].forEach((s) => os.delete(levFundoRemoverChave() + s)); } catch (e) { /* sem IndexedDB: nada a limpar */ } }
 function levFundoBotoes() {
   const b = (acao, rot, dica) => `<button class="btn o peq" data-levd="${acao}" title="${dica}">${rot}</button>`;
   return b("fundooficial", "Planta oficial", "Pede ao Dudoo a planta oficial do projeto, recortada neste ambiente e já na escala real (o Dudoo do computador precisa estar aberto)")
@@ -98,14 +157,21 @@ function levFundoPedirOficial() {
   if (!navigator.onLine) { avisar("Sem internet agora: peça a planta quando estiver online."); return; }
   comando("pedir_fundo", { projeto: lev.proj.codigo, pavimento: f.pav.nome, ambiente: ed.orig.id, amb_id: ed.orig.amb_id || "" });
   avisar("Pedi a planta ao Dudoo (o computador precisa estar aberto). Ela aparece aqui sozinha em instantes.");
-  clearInterval(lev.fundoRelogio); let n = 0;
-  lev.fundoRelogio = setInterval(async () => { if (++n > 30 || !document.getElementById("levd")) { clearInterval(lev.fundoRelogio); return; } try { await carregar(true); } catch (e) { /* tenta de novo */ } }, 8000);
+  levFundoEsperar();
 }
 // Chamado a cada foto nova do Dudoo: guarda a imagem recebida e a calibração; se o ambiente está aberto, já aplica.
 async function levFundoReceber(d) {
   for (const p of (d && d.fundos_pedidos) || []) {
     if (!p || !p.imagem) continue;
     const proj = ((estado.dados && estado.dados.projetos) || []).find((x) => x.codigo === p.projeto); if (!proj) continue;
+    if (p.img) {                                                          // a cópia pedida por este (ou outro) aparelho: a calibração já está no desenho
+      const chave = "fundo:" + proj.id + ":" + p.ambiente;
+      for (const [s, v] of [["", p.imagem], [":img", p.img], [":env", p.img], [":vetor", ""]]) await levFotoGuardar(chave + s, v);
+      comando("fundo_recebido", { projeto: p.projeto, pavimento: p.pavimento, ambiente: p.ambiente });
+      if (document.getElementById("levd") && ed.orig && ed.orig.id === p.ambiente) { clearInterval(lev.fundoRelogio); ed.fundoImg = null; levDesPintar(); }
+      continue;
+    }
+    await levFotoGuardar("fundo:" + proj.id + ":" + p.ambiente + ":img", "");
     await levFotoGuardar("fundo:" + proj.id + ":" + p.ambiente, p.imagem);
     await levFotoGuardar("fundo:" + proj.id + ":" + p.ambiente + ":vetor", p.vetor && p.vetor.length ? JSON.stringify(p.vetor) : "");
     const pend = ler(levFundoChavePend(), {}); pend[proj.id + ":" + p.ambiente] = { larg: p.largura, alt: p.altura, esc: p.cm_por_px, contorno: p.contorno || null, inteira: !!p.inteira }; gravar(levFundoChavePend(), pend);
@@ -117,15 +183,18 @@ function levFundoAplicarPendente() {
   if (!ed.orig || !ed.amb || !lev.proj || !document.getElementById("levd")) return;
   const pend = ler(levFundoChavePend(), {}), chave = lev.proj.id + ":" + ed.orig.id, r = pend[chave]; if (!r) return;
   delete pend[chave]; gravar(levFundoChavePend(), pend);
+  ed.fundoCarregando = true;
   levFotoLer("fundo:" + chave).then((url) => {
-    if (!url) return;
+    if (!url) { ed.fundoCarregando = false; return; }
     const im = new Image(); im.onload = () => {
       const antes = levDesSnap(), c = r.contorno && r.contorno.length ? r.contorno : null;
       const cx = c ? c.reduce((s, p) => s + p[0], 0) / c.length : r.larg / 2, cy = c ? c.reduce((s, p) => s + p[1], 0) / c.length : r.alt / 2;
       let tx = 0, ty = 0; const g = ed.amb.cantos.length >= 3 ? levDesPontosGeo() : null;
       if (g) { tx = g.reduce((s, p) => s + p[0], 0) / g.length; ty = g.reduce((s, p) => s + p[1], 0) / g.length; }              // com o contorno já desenhado: o centro da planta cai no centro do ambiente
-      ed.fundoImg = im; ed.fundoModo = ""; levFotoLer("fundo:" + chave + ":vetor").then((txt) => { try { ed.fundoVet = txt ? JSON.parse(txt) : null; } catch (e) { ed.fundoVet = null; } levDesPintar(); levDesFerramentas(); });
-      ed.amb.fundo = { x: Math.round(tx - (cx - r.larg / 2) * r.esc), y: Math.round(ty - (cy - r.alt / 2) * r.esc), esc: r.esc, rot: 0, larg: r.larg, alt: r.alt, visivel: true, nome: r.inteira ? "Planta oficial (inteira)" : "Planta oficial", contorno: c };
+      const id = levFundoNovaId(), guarda = "fundo:" + chave;
+      ed.fundoImg = im; ed.fundoDe = guarda + "|" + id; ed.fundoCarregando = false; ed.fundoModo = ""; levFotoLer("fundo:" + chave + ":vetor").then((txt) => { try { ed.fundoVet = txt ? JSON.parse(txt) : null; } catch (e) { ed.fundoVet = null; } levDesPintar(); levDesFerramentas(); });
+      ed.amb.fundo = { x: Math.round(tx - (cx - r.larg / 2) * r.esc), y: Math.round(ty - (cy - r.alt / 2) * r.esc), esc: r.esc, rot: 0, larg: r.larg, alt: r.alt, visivel: true, nome: r.inteira ? "Planta oficial (inteira)" : "Planta oficial", contorno: c, img: id };
+      const ambiente = ed.orig.id; levFotoGuardar(guarda + ":img", id).then(() => levFundoMarcarEnvio(guarda, ambiente, id));
       ed.tool = "fundo"; levDesMudou(antes); levDesFerramentas(); levDesEnquadrar();
       avisar(r.inteira ? "Planta oficial recebida, já na escala. Arraste para encaixar neste ambiente." : "Planta oficial recebida, já na escala real. Use \"Desenhar pelo contorno\" ou decalque as paredes; se o giro não bater, use Girar.");
     };

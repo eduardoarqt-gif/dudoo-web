@@ -837,6 +837,7 @@ async function levFilaFoto(meta, dataUrl) {
 }
 async function levFotosSoltar() {
   if (!lev.proj || !lev.local || !navigator.onLine) return;
+  if (typeof levFundosSoltar === "function") levFundosSoltar();                       // plantas de fundo que ainda não saíram do aparelho
   const lista = (lev.local.fotosPend || []).slice();
   for (const m of lista) {
     const img = await levFotoLer("pend:" + m.id); if (!img) { lev.local.fotosPend = lev.local.fotosPend.filter((x) => x.id !== m.id); continue; }

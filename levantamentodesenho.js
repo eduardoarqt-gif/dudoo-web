@@ -11,7 +11,7 @@ const levPadroes = () => Object.assign({}, LEV_PADROES, ler(LEV_PADROES_CHAVE, {
 
 function levDesAbrir(a) {
   const rasc = lev.local.rasc[a.id];
-  ed.retMode = false; ed.fundoImg = null; ed.fundoVet = null; ed.fundoModo = ""; ed.fundoCal = null; ed.fundoCarregando = false;
+  ed.retMode = false; ed.fundoImg = null; ed.fundoVet = null; ed.fundoModo = ""; ed.fundoCal = null; ed.fundoCarregando = false; ed.fundoPedido = ""; ed.fundoDe = "";
   ed.usaCaneta = false; ed.canetaFim = 0; ed.cena = null;
   ed.orig = a; ed.amb = levClone(rasc || a); ed.hist = []; ed.fut = []; ed.tool = "canto"; ed.ajuda = "canto"; ed.zonaPts = []; ed.sel = ""; ed.painel = false; ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear(); ed.docSinc = false; ed.selCanto = -1; ed.cantoLivre = false; ed.projCadeia = null; ed.ponta = "fim"; levSelLimpar();
   ed.amb.cantos = ed.amb.cantos || []; ed.amb.paredes = ed.amb.paredes || []; ed.amb.anotacoes = ed.amb.anotacoes || [];

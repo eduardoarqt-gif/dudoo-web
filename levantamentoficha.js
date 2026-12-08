@@ -674,7 +674,8 @@ function levPontoEditar(a, i, t) {
   ], "Salvar", (r) => {
     t.x = r.x; t.altura = r.a; t.sigla = r.s;
     if (t.sigla === "QD") { if ("ql" in r) { t.larg = r.ql; t.alt_q = r.qa; t.prof = r.qp; } } else { delete t.larg; delete t.alt_q; delete t.prof; }
-    if (t.sigla === "TB" || t.sigla === "TM" || t.sigla === "TL") t.sigla = t.altura == null ? "TM" : t.altura <= 35 ? "TB" : t.altura <= 150 ? "TM" : "TL";       // tomada é um botão só: baixa/média/alta sai da altura medida t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null;
+    if (t.sigla === "TB" || t.sigla === "TM" || t.sigla === "TL") t.sigla = t.altura == null ? "TM" : t.altura <= 35 ? "TB" : t.altura <= 150 ? "TM" : "TL";       // tomada é um botão só: baixa/média/alta sai da altura medida
+    t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null;
     levMarcarSujo(); levVistaDesenhar();
   });
   levLigarExcluir("Excluir este ponto?", () => { a.paredes[i].pontos = a.paredes[i].pontos.filter((q) => q.id !== t.id); levMarcarSujo(); levVistaDesenhar(); });

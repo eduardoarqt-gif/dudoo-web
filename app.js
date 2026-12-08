@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '164';
+const VERSAO_WEB = '165';
 const VERSAO_WEB_DATA = '07/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -143,9 +143,9 @@ async function enviarFila() {
 
 // CONFERÊNCIA DUPLA (03/12/2026): "enviado ao Wix" não é "chegou no Dudoo". Foto com medida e levantamento ficam guardados no aparelho até o Dudoo do
 // computador devolver o id do comando na foto (snapshot.comandos.ok); se devolver como erro, aparece o motivo e dá para reenviar. Nada some sozinho.
-const ENVIOS_CONFERIDOS = ["medida_foto", "levantamento_obra"];
+const ENVIOS_CONFERIDOS = ["medida_foto", "levantamento_obra", "fundo_imagem"];
 const PRAZO_ENVIO_CONFERIDO = 30 * 86400000;
-const NOME_ENVIO = { medida_foto: "Foto com medida", levantamento_obra: "Levantamento de obra" };
+const NOME_ENVIO = { medida_foto: "Foto com medida", levantamento_obra: "Levantamento de obra", fundo_imagem: "Planta de fundo" };
 function prazoDoEnvio(i) {
   if (i.status === "confirmado") return 86400000;
   return ENVIOS_CONFERIDOS.includes(i.tipo) ? PRAZO_ENVIO_CONFERIDO : 86400000;   // não confirmado: 30 dias; os demais comandos seguem 24 h

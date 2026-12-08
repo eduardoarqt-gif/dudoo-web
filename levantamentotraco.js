@@ -15,6 +15,8 @@ const LEV_TRACO = {
   degrau: 24,           // px: parede do meio menor que isso não existe...
   toco: 30,             // px: ...e a do começo/fim (ganchinho, toco) também não
   minimo: 24,           // px: arrasto menor que isso não é parede
+  nitido: 11,           // px: dente/recuo com QUINAS nítidas (feito de propósito) fica, mesmo menor que `degrau`; é medida de mão na tela, não proporção da forma
+  rabisco: 34,          // px: raio do laço/rabisco que a mão faz no começo ou no fim do traço
   diagonal: 80,         // px: em Ortogonal, só um trecho reto desse tamanho para cima...
   diagonalGraus: 12,    // ...e a no máximo isso de 45° vale como diagonal de propósito
   alinhar: 14,          // px: alinha com os outros cantos
@@ -210,19 +212,79 @@ function levTracoTrechosComDiagonal(r) {
   orto(ini, r.length - 1);
   return out;
 }
+// Dentes e recuos pequenos (07/12/2026, Eduardo: "não conseguiu detectar o dente"): a leitura geral alisa tremor e canto redondo e junto apagava o degrau curto. Aqui eles são procurados à parte,
+// pelo que distingue um degrau de propósito do tremor: antes e depois o traço corre reto em DOIS níveis diferentes e a passagem entre eles é em pé (quina), não uma onda.
+function levTracoDegraus(r) {
+  const n = r.length, D = [[1, 0], [0, 1], [-1, 0], [0, -1]], achados = [];
+  for (let d = 0; d < 4; d++) {
+    const [ux, uy] = D[d], s = r.map((p) => p[0] * ux + p[1] * uy), h = r.map((p) => -p[0] * uy + p[1] * ux), vistos = [];
+    const janela = (a, b) => {                                         // nível e firmeza de um pedaço que anda no sentido d
+      if (a < 0 || b >= n || s[b] - s[a] < (b - a) * 3 * 0.65) return null;
+      const m = levTracoMediana(h.slice(a, b + 1)), desvios = h.slice(a, b + 1).map((v) => Math.abs(v - m)).sort((x, y) => y - x);
+      return { m, sobe: desvios[1] };                                  // um ponto fora não conta
+    };
+    for (let i = 8; i < n - 8; i++) {
+      for (const meio of [2, 3, 4, 5]) {                               // a passagem pode ser um pouco arredondada
+        const a = janela(i - meio - 6, i - meio), b = janela(i + meio, i + meio + 6);
+        if (!a || !b) continue;
+        const salto = b.m - a.m, alt = Math.abs(salto), firme = Math.max(4.5, alt * 0.28);
+        if (alt < LEV_TRACO.nitido || alt > LEV_TRACO.degrau * 3 || a.sobe > firme || b.sobe > firme) continue;
+        const frac = (k) => (h[k] - a.m) / salto;
+        let p = i + meio; while (p > i - meio - 6 && frac(p) > 0.25) p--;
+        let q = p; while (q < i + meio + 6 && frac(q) < 0.75) q++;
+        if (Math.abs(s[q] - s[p]) > Math.max(5, alt * 0.4)) continue;       // inclinado demais: é onda de mão tremida ou chanfro
+        vistos.push({ i0: Math.max(0, p - 2), i1: Math.min(n - 1, q + 2), alt, de: d, d: (d + (salto > 0 ? 1 : 3)) % 4 });
+      }
+    }
+    vistos.sort((x, y) => y.alt - x.alt).forEach((v) => { if (!achados.some((o) => v.i0 <= o.i1 + 3 && v.i1 >= o.i0 - 3)) achados.push(v); });
+  }
+  return achados.sort((a, b) => a.i0 - b.i0);
+}
+// põe os degraus achados dentro da leitura geral: o trecho que os "engoliu" é repartido; o que a leitura já tinha visto ganha a marca de nítido
+function levTracoComDegraus(trechos, degraus) {
+  let out = trechos.map((t) => Object.assign({}, t));
+  degraus.forEach((g) => {
+    const meio = (g.i0 + g.i1) / 2, ja = out.find((t) => t.d === g.d && t.i0 <= meio + 3 && t.i1 >= meio - 3 && t.i1 - t.i0 <= (g.i1 - g.i0) + 14);
+    if (ja) { ja.nitido = true; return; }
+    const k = out.findIndex((t) => t.d === g.de && t.i0 <= g.i0 - 4 && t.i1 >= g.i1 + 4);
+    if (k < 0) return;
+    const t = out[k];
+    out.splice(k, 1, { d: t.d, i0: t.i0, i1: g.i0 }, { d: g.d, i0: g.i0, i1: g.i1, nitido: true }, { d: t.d, i0: g.i1, i1: t.i1 });
+  });
+  return out;
+}
+// laço ou rabisco na PONTA do traço (a mão acertando o fechamento): perto da ponta o traço CRUZA a si mesmo sem sair do lugar. Gancho de levantar a caneta não cruza; no meio nada é tirado.
+function levTracoSemRabisco(r) {
+  const R = LEV_TRACO.rabisco;
+  const cruzam = (a, b, c, d) => { const lado = (p, q, s) => (q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]); return lado(a, b, c) * lado(a, b, d) <= 0 && lado(c, d, a) * lado(c, d, b) < 0; };
+  const corte = (seq) => {                                              // quantos pontos do começo de `seq` são rabisco
+    const lim = Math.min(seq.length - 1, 120); let ate = 0;
+    for (let i = 0; i < lim; i++) {
+      for (let j = i + 10; j < lim; j++) {
+        if (!cruzam(seq[i], seq[i + 1], seq[j], seq[j + 1])) continue;
+        const x = seq[j]; if (seq.slice(0, j + 1).every((p) => Math.hypot(p[0] - x[0], p[1] - x[1]) <= R * 1.6)) ate = Math.max(ate, j);
+      }
+    }
+    return ate;
+  };
+  const fim = corte(r.slice().reverse()), ini = corte(r);
+  const out = r.slice(ini, r.length - fim);
+  return out.length > 8 ? out : r;
+}
 /* pts = rastro em px [[x,y]]; op = { livre, ancora: ponta de onde o traço parte (ou null), alvo: a outra ponta (ou null), cantos: [[x,y]] para alinhar }.
    Devolve null (traço curto) ou { v: vértices (o 1º é a âncora), ang: graus de cada parede, fecha }. Fechado sem âncora: v não repete o 1º vértice. */
 function levTracoParedes(pts, op) {
   const { livre = false, ancora = null, alvo = null, cantos = [] } = op || {};
   if (pts.length < 2) return null;
-  const r = levTracoReamostrar(pts, 3), n = r.length, ini = r[0], fim = r[n - 1], total = levTracoComp(r), corda = Math.hypot(fim[0] - ini[0], fim[1] - ini[1]);
+  const cru = levTracoReamostrar(pts, 3), r = levTracoSemRabisco(cru), n = r.length, ini = r[0], fim = r[n - 1], total = levTracoComp(r), corda = Math.hypot(fim[0] - ini[0], fim[1] - ini[1]), solto = cru[cru.length - 1];
   if (total < LEV_TRACO.minimo) return null;
+  const degraus = livre ? [] : levTracoDegraus(r);
   let trechos;
-  if (corda >= LEV_TRACO.minimo && total <= corda * 1.15 && r.every((p) => levTracoDesvio(p, ini, fim) <= Math.max(14, corda * 0.05))) {          // reta (mesmo inclinada ou tremida): uma parede só
+  if (!degraus.length && corda >= LEV_TRACO.minimo && total <= corda * 1.15 && r.every((p) => levTracoDesvio(p, ini, fim) <= Math.max(14, corda * 0.05))) {          // reta (mesmo inclinada ou tremida): uma parede só
     const a = Math.atan2(fim[1] - ini[1], fim[0] - ini[0]) * 180 / Math.PI;
     trechos = [{ i0: 0, i1: n - 1, d: ((Math.round(a / 90) % 4) + 4) % 4, diag: levTracoDiag(ini, fim) }];
-  } else trechos = livre ? levTracoRdp(r, 0, n - 1, LEV_TRACO.rdp, []) : levTracoTrechosComDiagonal(r);
-  const retas = trechos.map((t) => levTracoReta(r, t, livre));
+  } else trechos = livre ? levTracoRdp(r, 0, n - 1, LEV_TRACO.rdp, []) : levTracoComDegraus(levTracoTrechosComDiagonal(r), degraus);
+  const retas = trechos.map((t) => Object.assign(levTracoReta(r, t, livre), { nitido: !!t.nitido }));
   const prender = () => { if (ancora && retas.length) { retas[0].p = ancora.slice(); retas[0].presa = true; } };
   let v;
   for (let guarda = 0; guarda < 400; guarda++) {
@@ -234,14 +296,14 @@ function levTracoParedes(pts, op) {
     v.push(levTracoProj(retas[retas.length - 1], fim));
     if (retas.length === 1) break;
     let pior = -1, falta = 0;
-    retas.forEach((l, k) => { const comp = (v[k + 1][0] - v[k][0]) * l.ux + (v[k + 1][1] - v[k][1]) * l.uy, min = k === 0 || k === retas.length - 1 ? LEV_TRACO.toco : LEV_TRACO.degrau; if (min - comp > falta) { falta = min - comp; pior = k; } });
+    retas.forEach((l, k) => { const comp = (v[k + 1][0] - v[k][0]) * l.ux + (v[k + 1][1] - v[k][1]) * l.uy, entre = k > 0 && k < retas.length - 1 && retas[k - 1].nitido && retas[k + 1].nitido, min = k === 0 || k === retas.length - 1 ? LEV_TRACO.toco : l.nitido || entre ? LEV_TRACO.nitido : LEV_TRACO.degrau; if (min - comp > falta) { falta = min - comp; pior = k; } });
     if (pior < 0) break;
     retas.splice(pior, 1);
     if (pior === 0 && !ancora) retas[0].presa = false;
   }
   // fechar: terminou perto da outra ponta (ou do próprio começo, num contorno novo)
   const meta = alvo || (!ancora && retas.length >= 3 && total > 120 ? v[0] : null);
-  let fecha = !!meta && Math.hypot(fim[0] - meta[0], fim[1] - meta[1]) <= LEV_TRACO.ponta;
+  let fecha = !!meta && [fim, solto].some((p) => Math.hypot(p[0] - meta[0], p[1] - meta[1]) <= LEV_TRACO.ponta);
   if (fecha && !alvo) {                                               // contorno novo: o canto que fecha é o cruzamento da última com a primeira parede
     let c = levTracoCruza(retas[retas.length - 1], retas[0]);
     if (!c && retas.length >= 4) { retas.pop(); v.pop(); c = levTracoCruza(retas[retas.length - 1], retas[0]); }
@@ -253,7 +315,8 @@ function levTracoParedes(pts, op) {
     for (let k = ancora ? 1 : 0; k < retas.length; k++) {
       if (inclinada(retas[k])) continue;
       const e = Math.abs(retas[k].ux) > 0.5 ? 1 : 0;                   // coordenada que a reta mantém fixa
-      const alvoK = ref.concat(v.slice(0, Math.max(0, k - 1))).find((c) => Math.abs(c[e] - retas[k].p[e]) < LEV_TRACO.alinhar);
+      const achata = (c) => [-1, 1].some((s) => retas[k + s] && retas[k + s].nitido && retas[k + 2 * s] && Math.abs(c[e] - retas[k + 2 * s].p[e]) < LEV_TRACO.nitido);     // alinhar nunca apaga o dente
+      const alvoK = ref.concat(v.slice(0, Math.max(0, k - 1))).find((c) => Math.abs(c[e] - retas[k].p[e]) < LEV_TRACO.alinhar && !achata(c));
       if (alvoK) retas[k].p[e] = alvoK[e];
     }
     for (let k = 1; k < retas.length; k++) v[k] = levTracoCruza(retas[k - 1], retas[k]) || v[k];
