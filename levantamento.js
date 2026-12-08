@@ -430,7 +430,7 @@ function levTelaAmbiente(el) {
       ${falta.map((c) => { const sg = c.id.startsWith("parede:") && !c.id.split(":")[2] ? levSugestoes(a)[+c.id.split(":")[1]] : null; return `<div class="card lev-item lev-falta-borda" data-lev="digitar" data-cota="${esc(c.id)}"><div class="p" style="margin:0">${esc(c.rotulo)} <span class="mini">· tocar para digitar</span>${sg ? ` <button class="btn o peq lev-sug" data-lev="sugaceitar" data-cota="${esc(c.id)}">Aceitar ${levFmt(sg.valor)}?</button>` : ""}</div></div>`; }).join("")}
       ${Object.keys(a.estimadas || {}).map((k) => `<div class="card lev-item lev-est-borda"><div class="p" style="margin:0">~ ${esc(levNomeCota(a, k))}: estimada pela foto (margem ~${levFmt(a.estimadas[k].margem_pct)}%). Confira com a trena.</div></div>`).join("")}
       <div class="lev-acoes" style="margin-top:14px"><button class="btn o peq" data-lev="amb-nome">Renomear</button><button class="btn o peq" data-lev="amb-exclui">Excluir ambiente</button></div></div>`;
-  levPreviaAmbiente(rasc && lev.local.rasc[a.id] ? levClone(lev.local.rasc[a.id]) : a);
+  levPreviaAmbiente(rasc && lev.local.rasc[a.id] ? levClone(lev.local.rasc[a.id]) : a, null, { extra: true, cotas: true, pad: 64 });
 }
 
 // ------------------------------------------------------------------ página do pavimento: ambientes no lugar, arrastar e encaixar
@@ -544,7 +544,8 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
       ctx.fillStyle = "#6B4FA0"; ctx.beginPath(); ctx.arc(X(p), Y(p), 10, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "600 10px Jost, sans-serif"; ctx.textAlign = "center"; ctx.fillText("D" + q.numero, X(p), Y(p) + 3.5);
     });
   }
-  if (o.extra || o.destaque != null) {
+  if (o.cotas) levMiniCotas(ctx, a, m, s, ox, oy, o, seg, esp);
+  else if (o.extra || o.destaque != null) {
     ctx.font = "700 17px Jost, sans-serif"; ctx.textAlign = "center";
     for (let i = 0; i < n; i++) {
       if (!o.extra && i !== o.destaque) continue;                                        // número da parede (o mesmo da lista "Falta medir"), um pouco para fora do contorno
@@ -563,6 +564,27 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
   }
   ctx.restore();
 }
+// Número + medida de cada parede (tela do ambiente, 08/12/2026). Paredes compridas primeiro; a etiqueta que cairia sobre outra (quinas pequenas) procura lugar livre e ganha um fio até a parede.
+function levMiniCotas(ctx, a, m, s, ox, oy, o, seg, esp) {
+  const k = o.k || 1, ph = 20 * k, n = m.length, postas = [], cx = m.reduce((t, p) => t + p[0], 0) / n, cy = m.reduce((t, p) => t + p[1], 0) / n;
+  ctx.save(); ctx.font = `600 ${12.5 * k}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const comp = (i) => { const g = seg(i); return g ? Math.hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]) : 0; };
+  [...Array(n).keys()].filter((i) => seg(i)).sort((i, j) => comp(j) - comp(i)).forEach((i) => {
+    const sg = seg(i), dx = sg[1][0] - sg[0][0], dy = sg[1][1] - sg[0][1], L = Math.hypot(dx, dy) || 1, mx = (sg[0][0] + sg[1][0]) / 2, my = (sg[0][1] + sg[1][1]) / 2;
+    let nx = dy / L, ny = -dx / L; if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+    const med = ((a.paredes || [])[i] || {}).medida, tx = LEV_PAR + (i + 1) + (med ? " · " + levFmt(med) : ""), pw = ctx.measureText(tx).width + 12 * k;
+    const wx = mx * s + ox, wy = my * s + oy, afast = esp / 2 + 3 * k + Math.abs(nx) * pw / 2 + Math.abs(ny) * ph / 2;
+    const lugar = (d, lado) => ({ x: Math.max(pw / 2 + 2, Math.min(ctx.canvas.width - pw / 2 - 2, wx + nx * d - ny * lado)), y: Math.max(ph / 2 + 2, Math.min(ctx.canvas.height - ph / 2 - 2, wy + ny * d + nx * lado)), w: pw });
+    const livre = (c) => postas.every((q) => Math.abs(q.x - c.x) >= (q.w + c.w) / 2 + 2 || Math.abs(q.y - c.y) >= ph + 2);
+    let c = null;
+    for (const d of [1, -1, 1.9, 2.8, -1.9, 3.7]) { for (const lado of [0, ph * 1.2, -ph * 1.2]) { const t = lugar(d * afast, lado); if (livre(t)) { c = t; break; } } if (c) break; }
+    c = c || lugar(afast, 0); postas.push(c);
+    if (Math.hypot(c.x - wx, c.y - wy) > afast * 1.4) { ctx.strokeStyle = "#999"; ctx.lineWidth = k; ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(c.x, c.y); ctx.stroke(); }
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = "#555"; ctx.lineWidth = k; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(c.x - pw / 2, c.y - ph / 2, pw, ph, ph / 2) : ctx.rect(c.x - pw / 2, c.y - ph / 2, pw, ph); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#222"; ctx.fillText(tx, c.x, c.y + k);
+  });
+  ctx.restore();
+}
 // Prévia do croqui em andamento na tela do ambiente: um ambiente só, enquadrado e centralizado; tocar abre o desenho. Sem desenho ainda: não aparece.
 function levPreviaAmbiente(a, cv, o) {
   cv = cv || document.getElementById("lev-previa"); if (!cv) return; o = o || { extra: true };
@@ -574,7 +596,7 @@ function levPreviaAmbiente(a, cv, o) {
   const ox = (cv.width - (x1 - x0) * s) / 2 - x0 * s, oy = (cv.height - (y1 - y0) * s) / 2 - y0 * s, ctx = cv.getContext("2d");
   ctx.clearRect(0, 0, cv.width, cv.height); ctx.save(); ctx.scale(1, 1);
   cv._levGeo = { m, s, ox, oy, fechado };                                                   // para tocar na parede da miniatura (Vista da parede)
-  levMiniAmbiente(ctx, a, m, s, ox, oy, Object.assign({ fechado, fonte: 16 * dpr }, o));
+  levMiniAmbiente(ctx, a, m, s, ox, oy, Object.assign({ fechado, fonte: 16 * dpr, k: dpr }, o));
   ctx.restore();
 }
 function levPavPonto(e) { const r = levPav.cv.getBoundingClientRect(), k = levPav.cv.width / r.width; return [((e.clientX - r.left) * k - levPav.ox) / levPav.escala, ((e.clientY - r.top) * k - levPav.oy) / levPav.escala]; }
