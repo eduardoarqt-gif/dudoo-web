@@ -87,7 +87,7 @@ function levEstPintar() {
   if (est.alvo) linha(est.alvo[0], est.alvo[1], "#FF5A1F");
 }
 function levEstDown(e) {
-  if (!est.img) return; e.currentTarget.setPointerCapture(e.pointerId); const p = levEstPonto(e);
+  if (!est.img || levCanetaIgnorar(e)) return; e.currentTarget.setPointerCapture(e.pointerId); const p = levEstPonto(e);
   if (est.modo === "retangulo" && est.cantos.length < 4) { est.cantos.push(p); if (est.cantos.length === 4) est.passo = "alvo"; levEstPintar(); levEstPainel(); return; }
   if (est.modo === "proporcao" && est.passo === "ref") est.arr = { alvo: "ref", a: p }; else if (est.passo === "alvo") est.arr = { alvo: "alvo", a: p }; else est.arr = null;
   if (est.arr) est.arr.b = p;
@@ -151,7 +151,7 @@ function levFotoPintar(destino, escala) {
 }
 function levFotoPonto(e) { const cv = document.getElementById("levf-cv"), r = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; }
 function levFotoDown(e) {
-  if (!lf.img) return; e.currentTarget.setPointerCapture(e.pointerId); const p = levFotoPonto(e);
+  if (!lf.img || levCanetaIgnorar(e)) return; e.currentTarget.setPointerCapture(e.pointerId); const p = levFotoPonto(e);
   const perto = lf.cotas.findIndex((c) => Math.hypot(c.x1 - p[0], c.y1 - p[1]) < 0.04 || Math.hypot(c.x2 - p[0], c.y2 - p[1]) < 0.04 || Math.hypot((c.x1 + c.x2) / 2 - p[0], (c.y1 + c.y2) / 2 - p[1]) < 0.03);
   if (perto >= 0) { lf.sel = perto; const c = lf.cotas[perto]; lf.arr = { novo: false, i: perto, ponta: Math.hypot(c.x1 - p[0], c.y1 - p[1]) < 0.04 ? 1 : Math.hypot(c.x2 - p[0], c.y2 - p[1]) < 0.04 ? 2 : 0, p0: p, c0: { ...c } }; }
   else { const c = { id: "c" + levId(), tipo: lf.tipo, rotulo: LEV_TIPOS_COTA[lf.tipo] + " " + (lf.cotas.filter((q) => q.tipo === lf.tipo).length + 1), medida: null, x1: p[0], y1: p[1], x2: p[0], y2: p[1] }; lf.cotas.push(c); lf.sel = lf.cotas.length - 1; lf.arr = { novo: true, i: lf.sel, ponta: 2, p0: p, c0: { ...c } }; }

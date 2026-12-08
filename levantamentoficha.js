@@ -420,7 +420,7 @@ function levDetDesenhoAbrir(inicial, aoPronto) {
     gesto: () => {},
   });
   function pintar() { const dpr = window.devicePixelRatio || 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, window.innerWidth, window.innerHeight); ctx.save(); ctx.translate(ox, oy); ctx.scale(z, z); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, LEV_DET_W, LEV_DET_H); ctx.strokeStyle = "#cfc9bc"; ctx.lineWidth = 1 / z; ctx.strokeRect(0, 0, LEV_DET_W, LEV_DET_H); dd.pintar(ctx); ctx.restore(); }
-  cv.addEventListener("pointerdown", (e) => dd.ponteiroBaixo(e)); cv.addEventListener("pointermove", (e) => dd.ponteiroMove(e)); cv.addEventListener("pointerup", (e) => dd.ponteiroCima(e)); cv.addEventListener("pointercancel", (e) => dd.ponteiroCima(e));
+  cv.addEventListener("pointerdown", (e) => { if (!levCanetaIgnorar(e)) dd.ponteiroBaixo(e); }); cv.addEventListener("pointermove", (e) => dd.ponteiroMove(e)); cv.addEventListener("pointerup", (e) => dd.ponteiroCima(e)); cv.addEventListener("pointercancel", (e) => dd.ponteiroCima(e));
   const redim = () => { ajustar(); pintar(); }; window.addEventListener("resize", redim);
   const fechar = () => { window.removeEventListener("resize", redim); try { dd.desmontarBarra(); } catch (x) { /* barra já fora */ } el.remove(); };
   el.querySelector('[data-det="ok"]').addEventListener("click", () => { const r = itens; fechar(); aoPronto(r); });
@@ -607,13 +607,15 @@ function levVistaLigar(cv, a, i, comp, pd) {
   const alvo = (t) => [t.x != null ? t.x : t.gx ?? comp / 2, t.altura != null ? t.altura : t.gy != null ? t.gy : 100];
   const centro = () => { const [p, q] = [...ptrs.values()], r = cv.getBoundingClientRect(), k = cv.width / r.width; return { d: Math.hypot(p.x - q.x, p.y - q.y) || 1, mx: ((p.x + q.x) / 2 - r.left) * k, my: ((p.y + q.y) / 2 - r.top) * k }; };
   cv.onpointerdown = (e) => {
-    if (levVista.livre && levVista.dd) { levVista.dd.ponteiroBaixo(e); return; }
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (levCanetaMao(e)) return;
+    if (levVista.livre && levVista.dd) { if (!levCanetaDedoPapel(e)) levVista.dd.ponteiroBaixo(e); return; }
+    if (e.pointerType === "pen") { [...ptrs].forEach(([k, v]) => { if (v.dedo) ptrs.delete(k); }); pinca = null; }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, dedo: e.pointerType === "touch" });
     if (ptrs.size === 2) {                                              // dois dedos: pinça move e amplia a vista (mesma conta do desenho do ambiente); cancela o que um dedo começou
       if (g) { if (g.novo && !g.moveu) { a.paredes[i].pontos = a.paredes[i].pontos.filter((q) => q !== g.t); levMarcarSujo(); } g = null; levVistaRepintar(null); }
       const c = centro(); pinca = { d: c.d, z: levVista.z, mx: c.mx, my: c.my }; return;
     }
-    if (ptrs.size > 2 || pinca) return;
+    if (ptrs.size > 2 || pinca || levCanetaDedoPapel(e)) return;          // com caneta, o dedo só amplia (2 dedos): não cria nem arrasta ponto
     const [x, y] = pos(e), dpr = window.devicePixelRatio || 1, raio = 24 * dpr / levVista.escala;
     let t = (a.paredes[i].pontos || []).find((q) => { const [qx, qa] = alvo(q); return Math.hypot(qx - x, (pd - qa) - y) < raio; }), novo = false;
     if (!t) {
@@ -629,7 +631,7 @@ function levVistaLigar(cv, a, i, comp, pd) {
   };
   cv.onpointermove = (e) => {
     if (levVista.livre && levVista.dd) { levVista.dd.ponteiroMove(e); return; }
-    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.has(e.pointerId)) Object.assign(ptrs.get(e.pointerId), { x: e.clientX, y: e.clientY });
     if (pinca && ptrs.size === 2) {
       const c = centro(), base = levVista.base, nz = Math.max(1, Math.min(6, pinca.z * c.d / pinca.d)), ns = base.escala * nz, s = levVista.escala;
       const ox0 = levVista.ox + (c.mx - pinca.mx), oy0 = levVista.oy + (c.my - pinca.my); pinca.mx = c.mx; pinca.my = c.my;

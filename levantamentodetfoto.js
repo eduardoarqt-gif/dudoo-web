@@ -87,6 +87,7 @@ function levDetAcerto(q) {
   return null;
 }
 function levDetDown(e) {
+  if (levCanetaIgnorar(e)) return;
   if (!levDF.img || levDF.arr) return;                                  // um ponteiro por vez (palma apoiada não cria medida)
   if (document.getElementById("levf-cota")) { levDetCampoFechar(); return; }
   e.preventDefault();

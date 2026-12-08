@@ -43,14 +43,18 @@ function levFolhaPintar(ctx) {
     ctx.beginPath(); v.pts.forEach((p, k) => { const [x, y] = levDesTela(p[0], p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); if (v.fechado) { ctx.closePath(); ctx.fillStyle = "rgba(156,138,110,.07)"; ctx.fill(); }
     ctx.lineWidth = esp; ctx.strokeStyle = "rgba(85,85,85,.38)"; ctx.stroke();
     const c = v.pts.reduce((t, p) => [t[0] + p[0] / v.pts.length, t[1] + p[1] / v.pts.length], [0, 0]), [cx, cy] = levDesTela(c[0], c[1]);
-    ctx.fillStyle = "#6f6b62"; ctx.font = "600 13px Jost, sans-serif"; ctx.fillText(v.nome, cx, cy);
+    ctx.font = "600 13px Jost, sans-serif"; const nome = v.nome + " ›", larg = Math.max(64, ctx.measureText(nome).width + 24);
+    v.caixa = { x: cx, y: cy, w: larg };                              // o NOME é o único alvo para passar a editar o vizinho
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(cx - larg / 2, cy - 15, larg, 30, 15); else ctx.rect(cx - larg / 2, cy - 15, larg, 30);
+    ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = "#6f6b62"; ctx.stroke();
+    ctx.fillStyle = "#3d3a34"; ctx.textBaseline = "middle"; ctx.fillText(nome, cx, cy + 1);
   });
   ctx.restore();
 }
 const levFolhaCantos = () => levFolha.viz.flatMap((v) => v.pts);
-function levFolhaVizinhoEm(w) {
-  const raio = 18 / ed.esc;
-  return levFolha.viz.find((v) => (v.fechado && levDentro(w, v.pts)) || v.pts.some((p, k) => (k + 1 < v.pts.length || v.fechado) && levDesDistSeg(w, p, v.pts[(k + 1) % v.pts.length]) < raio)) || null;
+function levFolhaVizinhoEm(w) {                                          // só a etiqueta com o nome; área e paredes do vizinho não respondem a toque
+  const [x, y] = levDesTela(w[0], w[1]);
+  return levFolha.viz.find((v) => v.caixa && Math.abs(x - v.caixa.x) <= v.caixa.w / 2 + 4 && Math.abs(y - v.caixa.y) <= 22) || null;
 }
 // Passa a editar outro ambiente da mesma folha sem tirar nada do lugar na tela. O atual fica como rascunho (nada se perde nem é finalizado sozinho).
 function levFolhaTrocar(id, aviso) {
@@ -95,7 +99,7 @@ function levFolhaEncaixar() {
 function levFolhaNomeLivre(pav) {                                        // único no PROJETO inteiro: o Dudoo do computador casa ambiente apagado pelo nome
   const usados = new Set(lev.doc.pavimentos.flatMap((p) => p.ambientes.map((a) => a.nome.toLowerCase()))); let n = pav.ambientes.length + 1; while (usados.has(`ambiente ${n}`)) n++; return `Ambiente ${n}`;
 }
-// Risco que não encosta no contorno atual: continua o vizinho aberto onde ele começa/termina, ou vira um ambiente novo. Devolve true quando resolveu.
+// Risco que não encosta no contorno atual vira um ambiente novo. Riscar nunca passa para um vizinho (08/12/2026: a mão trocava de ambiente). Devolve true quando resolveu.
 function levFolhaRiscoSolto(g, rastro) {
   const pav = levFolhaPav(); if (!pav) return false;
   const rc = document.getElementById("levd-cv").getBoundingClientRect(), tela = (c) => { const [x, y] = levDesTela(c[0], c[1]); return [x + rc.left, y + rc.top]; };
@@ -103,11 +107,10 @@ function levFolhaRiscoSolto(g, rastro) {
   const dentro = (poli) => mundo.filter((w) => levDentro(w, poli)).length > mundo.length * 0.6;
   if (a.fechado && dentro(levDesPontosGeo())) return false;               // risco dentro do próprio ambiente: não é outro cômodo
   for (const v of levFolha.viz) {
-    if (v.fechado) { if (dentro(v.pts)) { levDesTracoRecusado(`Esse risco está dentro de ${v.nome}: toque nele para editar. Nada foi criado.`); return true; } continue; }
+    if (v.fechado) { if (dentro(v.pts)) { levDesTracoRecusado(`Esse risco está dentro de ${v.nome}: toque no nome dele para editar. Nada foi criado.`); return true; } continue; }
     const em = levTracoEmenda(rastro, [{ lado: "ini", p: tela(v.pts[0]) }, { lado: "fim", p: tela(v.pts[v.pts.length - 1]) }], "fim");
     if (!em) continue;
-    levFolhaTrocar(v.id);
-    levDesParedeSoltar({ antes: levDesSnap(), mexeu: true, am: [], rastro: rastro.slice(0, -1), w0: levDesMundo(rastro[0][0], rastro[0][1]) }, { clientX: rastro[rastro.length - 1][0], clientY: rastro[rastro.length - 1][1] });
+    levDesTracoRecusado(`Para continuar ${v.nome}, toque primeiro no nome dele. Nada foi criado.`);
     return true;
   }
   const proprios = levDesPontosGeo().map(tela), t = levTracoParedes(rastro, { livre: ed.livre, cantos: proprios.concat(levFolhaCantos().map(tela)) });

@@ -644,6 +644,11 @@ function levPavAcharAmb(p) {                                           // o sele
   return lista.find((a) => { const m = levMundo(a); return m.length > 2 ? levDentro(p, m) : levPertoDoTraco(p, m, 25 / levPav.escala); });
 }
 function levPavDown(e) {
+  if (levCanetaMao(e)) return;
+  if (e.pointerType === "pen") {                                          // a mão encostou antes: o que ela começou é desfeito
+    const g = levPav.arrasto; if (g && g.tipo === "amb") { const am = levPav.pav.ambientes.find((x) => x.id === g.id); if (am) { am.pos.x = g.x0; am.pos.y = g.y0; } }
+    levPav.ptrs.clear(); levPav.pinca = null; levPav.arrasto = null;
+  }
   try { levPav.cv.setPointerCapture(e.pointerId); } catch (x) { /* ponteiro já solto */ }
   const agora = Date.now(); levPav.ptrs.forEach((v, k) => { if (agora - v.t > 3000) levPav.ptrs.delete(k); });
   const pc = levPavCv(e); levPav.ptrs.set(e.pointerId, { x: pc[0], y: pc[1], t: agora });
@@ -656,7 +661,7 @@ function levPavDown(e) {
   if (levPav.ptrs.size > 2) return;
   const p = levPavPonto(e), achou = levPavAcharAmb(p);
   levPav.sel = achou ? achou.id : "";
-  levPav.arrasto = achou ? { tipo: "amb", id: achou.id, p0: p, x0: achou.pos.x, y0: achou.pos.y, c0: pc, mexeu: false, antes: levPavSnap() } : { tipo: "pan", c0: pc, ox0: levPav.ox, oy0: levPav.oy, mexeu: false };
+  levPav.arrasto = achou && !levCanetaDedoPapel(e) ? { tipo: "amb", id: achou.id, p0: p, x0: achou.pos.x, y0: achou.pos.y, c0: pc, mexeu: false, antes: levPavSnap() } : { tipo: "pan", c0: pc, ox0: levPav.ox, oy0: levPav.oy, mexeu: false };
   levPavDesenhar();
 }
 function levPavMove(e) {

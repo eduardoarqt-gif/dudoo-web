@@ -118,6 +118,6 @@ function levCotaToqueFora(e) {
   return !outra;
 }
 document.addEventListener("pointerdown", (e) => {                       // botões da barra, painel etc.: fecham o campo e seguem valendo
-  const box = levCotaAberta(); if (!box || box.contains(e.target) || (e.target && e.target.id === "levd-cv")) return;
+  const box = levCotaAberta(); if (!box || box.contains(e.target) || (e.target && e.target.id === "levd-cv") || levCanetaMao(e)) return;
   levCotaFechar();
 }, true);
