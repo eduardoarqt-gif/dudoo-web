@@ -29,6 +29,8 @@ function levLupaPintar() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#DEDCD5"; ctx.fillRect(0, 0, px, px);
   const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(cv.width, sx + fonte), y1 = Math.min(cv.height, sy + fonte);      // recorte fora do canvas não é desenhado (Safari antigo zera tudo)
   if (x1 > x0 && y1 > y0) ctx.drawImage(cv, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * escala, (y0 - sy) * escala, (x1 - x0) * escala, (y1 - y0) * escala);
+  const tinta = document.getElementById("levd-tinta");                 // o traço em andamento fica num canvas à parte
+  if (x1 > x0 && y1 > y0 && tinta && tinta.dataset.tinta) ctx.drawImage(tinta, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * escala, (y0 - sy) * escala, (x1 - x0) * escala, (y1 - y0) * escala);
   const m = px / 2, braco = 16 * dpr, vao = 4 * dpr;
   [["#FFFFFF", 3 * dpr], ["#D2481C", 1.2 * dpr]].forEach(([cor, esp]) => {
     ctx.strokeStyle = cor; ctx.lineWidth = esp; ctx.beginPath();
