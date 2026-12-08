@@ -209,11 +209,30 @@ function levSugestoes(amb) {
   const por = (i, v) => { const val = Math.round(v), esp = u[i][2] * esc; if (!(val >= 5)) return false; r[i] = { valor: val, croqui: Math.round(esp), destoa: Math.abs(val - esp) / esp > 0.25 }; return true; };
   if (liv.length === 1) { const j = liv[0], s = rx * u[j][0] + ry * u[j][1], perp = Math.abs(rx * u[j][1] - ry * u[j][0]); if (perp <= Math.max(8, 0.08 * Math.abs(s))) por(j, s); }
   else if (liv.length === 2) {
-    const [j, k] = liv, det = u[j][0] * u[k][1] - u[k][0] * u[j][1]; if (Math.abs(det) < 0.2) return r;
+    const [j, k] = liv, det = u[j][0] * u[k][1] - u[k][0] * u[j][1];
     const cj = (rx * u[k][1] - u[k][0] * ry) / det, ck = (u[j][0] * ry - u[j][1] * rx) / det;
-    if (cj >= 5 && ck >= 5) { por(j, cj); por(k, ck); }
+    if (Math.abs(det) >= 0.2 && cj >= 5 && ck >= 5) { por(j, cj); por(k, ck); }
   }
+  levSugTrechos(amb, u, (i, v) => { if (!r[i]) por(i, v); });
   return r;
+}
+// Sugestão TRECHO A TRECHO (08/12/2026, Eduardo): com a medida inteira de um lado e os outros pedaços do lado oposto, o pedaço que falta sai por diferença, mesmo faltando paredes em outro canto.
+// Em cada eixo, cantos na mesma linha do croqui valem como a mesma posição; as paredes medidas ligam as posições; parede sem medida entre duas posições já ligadas é calculada. Medidas que se contradizem não sugerem nada.
+function levSugTrechos(amb, u, por) {
+  const c = amb.cantos, n = c.length;
+  [0, 1].forEach((e) => {
+    const vals = c.map((p) => p[e]), tol = Math.max(3, (Math.max(...vals) - Math.min(...vals)) * 0.015), no = []; let g = -1, ant = null;
+    c.map((p, i) => i).sort((a, b) => c[a][e] - c[b][e]).forEach((i) => { if (ant == null || c[i][e] - ant > tol) g++; ant = c[i][e]; no[i] = g; });
+    const eixo = (i) => Math.abs(u[i][e]) >= 0.99, lig = [];
+    for (let i = 0; i < n; i++) { const m = (amb.paredes[i] || {}).medida; if (m && eixo(i)) { const j = (i + 1) % n, v = m * Math.sign(u[i][e]); (lig[no[i]] = lig[no[i]] || []).push([no[j], v]); (lig[no[j]] = lig[no[j]] || []).push([no[i], -v]); } }
+    const pos = [], grupo = [], ruim = new Set();
+    lig.forEach((_, ini) => { if (pos[ini] != null) return; pos[ini] = 0; grupo[ini] = ini; const fila = [ini]; while (fila.length) { const a = fila.pop(); lig[a].forEach(([b, v]) => { if (pos[b] == null) { pos[b] = pos[a] + v; grupo[b] = ini; fila.push(b); } else if (Math.abs(pos[b] - pos[a] - v) > 3) ruim.add(ini); }); } });
+    for (let i = 0; i < n; i++) {
+      const a = no[i], b = no[(i + 1) % n];
+      if ((amb.paredes[i] || {}).medida || !eixo(i) || a === b || pos[a] == null || pos[b] == null || grupo[a] !== grupo[b] || ruim.has(grupo[a])) continue;
+      por(i, (pos[b] - pos[a]) * Math.sign(u[i][e]));
+    }
+  });
 }
 function levSugAceitar(ids) {
   const a = levAmb(); if (!a) return;
