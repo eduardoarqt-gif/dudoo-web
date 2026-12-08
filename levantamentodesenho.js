@@ -581,11 +581,11 @@ function levDesProjetar(w) {                                          // parede 
 }
 function levDesCotaPontas(i, ini, fim, vao) {                         // cotas do arrasto sobre a parede i: sem medida digitada, só a distância ao canto de referência e a largura
   const s = levDesParedeSeg(i), vt = levDesVet(ed.amb)[i], p0 = [s[0][0] + vt.ux * ini, s[0][1] + vt.uy * ini], p1 = [s[0][0] + vt.ux * fim, s[0][1] + vt.uy * fim], real = levParedeMedida(ed.amb, i);
-  const canto = { a: s[0], b: p0, txt: levFmt(Math.round(ini)) };
-  if (real) return [canto, { a: p1, b: s[1], txt: levFmt(Math.round(real - fim)) }];
+  const canto = { a: s[0], b: p0, txt: levFmt(ini) }, meio = { a: p0, b: p1, txt: levFmt(fim - ini) };
+  if (real) return vao ? [canto, meio, { a: p1, b: s[1], txt: levFmt(real - fim) }] : [canto, { a: p1, b: s[1], txt: levFmt(real - fim) }];
   if (!vao) return [canto];
-  const perto = vt.c - fim < ini ? { a: p1, b: s[1], txt: levFmt(Math.round(vt.c - fim)) } : canto;      // sem medida: só a distância do canto mais perto (é a que a ficha mostra) e a largura
-  return [perto, { a: p0, b: p1, txt: levFmt(levVaoFolha(vao).l) }];
+  const perto = vt.c - fim < ini ? { a: p1, b: s[1], txt: levFmt(vt.c - fim) } : canto;      // sem medida: só a distância do canto mais perto (é a que a ficha mostra) e a largura
+  return [perto, meio];
 }
 function levDesArrastarItem(g, w) {
   const a = ed.amb;
@@ -718,17 +718,19 @@ function levDesToque(cx, cy) {
     levDesDestacarNaParede(w, raio);
   }
 }
-// Cota da abertura (04/12/2026): CADEIA como as cotas do Dudoo nas telas de projeto (linha fina, tracinhos de 4 px, número acima, sem caixa): canto -> face do batente | luz entre batentes (o número é a FOLHA) | batente -> canto.
+// Cota da abertura (04/12/2026): CADEIA como as cotas do Dudoo nas telas de projeto (linha fina, tracinhos de 4 px, número acima, sem caixa): canto -> borda do vão | vão na parede | borda do vão -> canto.
 // A distância é por dentro: do canto da parede até a face do batente (é o que a trena pega com a porta instalada). Não confirmada: cinza claro e itálico, com "?" (tocar abre Confirmar/Editar). Do lado oposto ao giro.
 function levDesPintarVaosSug(ctx, lista, esp) {
   lista.forEach((q) => {
-    const v = q.v, sug = !v.confirmado, m = levVaoMarco(v), fo = levVaoFolha(v), sinal = v.abertura === "fora" ? -1 : 1;
+    const v = q.v, sug = !v.confirmado, sinal = v.abertura === "fora" ? -1 : 1;
     const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 46 : 0), ox = nx * ext * off, oy = ny * ext * off;
     const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, dx = (q.x1 - q.x0) / dl, dy = (q.y1 - q.y0) / dl, O = [q.x0 - dx * q.ini * ed.esc, q.y0 - dy * q.ini * ed.esc];
     const ts = [0, q.ini, q.fim, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#F0A58C" : "#E2572B";
     const real = levCotasDoVao(v, levParedeMedida(ed.amb, v.parede));           // trecho que não é medida real não vira número
-    const lateral = (x) => x == null ? "?" : x < 1 ? null : levFmt(Math.round(x));           // os dois lados sempre tocáveis: o que não é medida real sai "?"
-    const textos = [lateral(real.antes), levFmt(fo.l), lateral(real.depois)];
+    // REGRA: o número é o comprimento DO TRECHO desenhado e a soma dá a parede (o do meio é o VÃO, não a folha: a folha está na ficha e no quadro). Arredonda as posições, não os pedaços.
+    const r1 = (x) => Math.round(x * 10) / 10, medida = levParedeMedida(ed.amb, v.parede), p0 = r1(q.ini), p1 = r1(q.fim);
+    const lateral = (x) => x == null ? "?" : x < 0.05 ? null : levFmt(x);                      // os dois lados sempre tocáveis: o que não é medida real sai "?"
+    const textos = [lateral(real.antes), levFmt(r1(p1 - p0)), lateral(real.depois == null ? null : medida ? r1(medida) - p1 : real.depois)];
     ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor;
     for (let k = 0; k < 3; k++) {
       if (textos[k] == null) continue;

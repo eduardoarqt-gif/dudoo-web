@@ -247,7 +247,8 @@ function levDivVaoMover(g, w) {                                          // arra
   if (gu && Math.abs(ini - gu) <= 3.5) ini = gu; else if (gu && Math.abs(fimMax - ini - gu) <= 3.5) ini = fimMax - gu; else if (ini < 3) ini = 0; else if (fimMax - ini < 3) ini = fimMax;
   v.distancia = ini; v.ref = "inicio"; v.centralizado = false; levVaoAprox(v, !d.medida);
   const p0 = [s[0][0] + ux * ini, s[0][1] + uy * ini], p1 = [s[0][0] + ux * (ini + v.largura), s[0][1] + uy * (ini + v.largura)];
-  ed.cotasArr = [{ a: s[0], b: p0, txt: levFmt(Math.round(ini)) }, d.medida ? { a: p1, b: s[1], txt: levFmt(Math.round(d.medida - ini - v.largura)) } : { a: p0, b: p1, txt: levFmt(levVaoFolha(v).l) }];      // sem medida digitada o resto não é real
+  const meio = { a: p0, b: p1, txt: levFmt(v.largura) };
+  ed.cotasArr = [{ a: s[0], b: p0, txt: levFmt(ini) }, meio].concat(d.medida ? [{ a: p1, b: s[1], txt: levFmt(d.medida - ini - v.largura) }] : []);      // sem medida digitada o resto não é real
   levDesPintar();
 }
 function levDivVaoToque(w, raio, distParede) {                           // true se o toque foi tratado (criou ou editou um vão de divisória)

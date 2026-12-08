@@ -104,7 +104,7 @@ function levCotaVao(id, lado, rot) {
     <div class="levd-cota-aviso">Do canto até o vão, por dentro.</div>`;
   raiz.appendChild(box);
   const f = levCotaCampo(box, {
-    atual: real == null ? null : Math.round(real), zero: true, fechar: levCotaFechar,
+    atual: real == null ? null : Math.round(real * 10) / 10, zero: true, fechar: levCotaFechar,
     gravar: (cm) => {
       levCotaFechar();
       if (cm == null || ed.amb !== a) return;

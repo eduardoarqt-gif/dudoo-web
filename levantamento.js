@@ -85,13 +85,19 @@ function levVetores(amb) {
 function levAjustarLivres(amb, saida) {
   const n = saida.length; if (n < 3) return saida;
   const livres = []; for (let i = 0; i < n; i++) { const pa = amb.paredes[i]; if (!(pa && (pa.medida || pa.angulo || pa.angular))) livres.push(i); }
-  if (livres.length < 2) return saida;
+  if (!livres.length) return saida;
   let ex = 0, ey = 0; saida.forEach((v) => { ex += v.ux * v.c; ey += v.uy * v.c; });
   if (Math.hypot(ex, ey) <= LEV_TOLERANCIA) return saida;
   let a = 0, b = 0, c = 0; livres.forEach((i) => { const v = saida[i]; a += v.ux * v.ux; b += v.ux * v.uy; c += v.uy * v.uy; });
-  const det = a * c - b * b; if (a * c <= 0 || det / (a * c) < 0.05) return saida;               // só paralelas: não dá para fechar por elas
-  const lx = (c * -ex - b * -ey) / det, ly = (a * -ey - b * -ex) / det, novo = saida.map((v) => ({ ...v }));
-  for (const i of livres) { const v = novo[i]; v.c = v.c + v.ux * lx + v.uy * ly; if (!(v.c >= 5)) return saida; }   // parede sumiria ou inverteria: não mexe
+  const det = a * c - b * b, novo = saida.map((v) => ({ ...v })); let muda;
+  if (livres.length >= 2 && a * c > 0 && det / (a * c) >= 0.05) {
+    const lx = (c * -ex - b * -ey) / det, ly = (a * -ey - b * -ex) / det;
+    muda = (v) => v.ux * lx + v.uy * ly;
+  } else {                                                             // uma só (ou só paralelas): fecha o que der na direção delas
+    const u0 = saida[livres[0]], sobra = ex * u0.ux + ey * u0.uy;
+    muda = (v) => -sobra * (v.ux * u0.ux + v.uy * u0.uy >= 0 ? 1 : -1) / livres.length;
+  }
+  for (const i of livres) { const v = novo[i]; v.c = v.c + muda(v); if (!(v.c >= 5)) return saida; }   // parede sumiria ou inverteria: não mexe
   return novo;
 }
 function levGeo(amb) {
