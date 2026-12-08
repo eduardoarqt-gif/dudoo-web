@@ -325,10 +325,11 @@ body.qd-aberto #abas{display:none}
 .lf-tipos canvas{width:100%;height:auto}
 @media (max-width:599px){.lf-tipos{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* Levantamento (07/12/2026): lupa sob a ponta e campo de medida direto na cota */
-#levd-lupa{position:absolute;z-index:9;display:none;pointer-events:none;border-radius:14px;border:2px solid #1F1E1B;background:#EFEEEA;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-#levd-cota{position:absolute;z-index:12;width:272px;max-width:calc(100vw - 16px);box-sizing:border-box;background:#fff;color:#1F1E1B;border:1px solid #B9B4A8;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.28);padding:8px;touch-action:manipulation}
+#levd-lupa,#levf-lupa{position:absolute;z-index:9;display:none;pointer-events:none;border-radius:14px;border:2px solid #1F1E1B;background:#EFEEEA;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#levd-cota,#levf-cota{position:absolute;z-index:12;width:272px;max-width:calc(100vw - 16px);box-sizing:border-box;background:#fff;color:#1F1E1B;border:1px solid #B9B4A8;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.28);padding:8px;touch-action:manipulation}
 .levd-cota-l{display:flex;gap:6px;align-items:center}.levd-cota-l+.levd-cota-l{margin-top:6px}.levd-cota-l b{flex:1;font-size:14px}
-#levd-cota .btn.peq{flex:none;margin:0}#levd-cota input{flex:1;min-width:0;width:0;box-sizing:border-box;font:600 22px Jost,sans-serif;padding:6px 10px;border:2px solid #E2572B;border-radius:8px;background:#fff;color:#1F1E1B;-webkit-user-select:text;user-select:text}
+#levd-cota .btn.peq,#levf-cota .btn.peq{flex:none;margin:0}#levd-cota input,#levf-cota input{flex:1;min-width:0;width:0;box-sizing:border-box;font:600 22px Jost,sans-serif;padding:6px 10px;border:2px solid #E2572B;border-radius:8px;background:#fff;color:#1F1E1B;-webkit-user-select:text;user-select:text}
 .levd-cota-aviso{font-size:13px;color:#5B5953;margin-top:6px}.levd-cota-aviso:empty{display:none}.levd-cota-aviso.erro{color:#B3261E}
 #levd-tinta{position:absolute;z-index:1;pointer-events:none}
 #levd button.levd-nome{border:0;background:transparent;font-family:inherit;color:inherit;min-height:32px;cursor:pointer}
+#levf-lupa{display:block}.levf-det .levd-ferr{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;flex:none}.levf-det .levd-ferr .btn{width:auto;margin:0;flex:none}#levf-cota{width:272px}#levf-cota input.levf-nome{font:500 15px Jost,sans-serif;border:1px solid #B9B4A8;width:100%}.levf-det{z-index:60!important;color:#141412}.lev-foto-par{display:inline-flex;flex-direction:column;gap:4px;align-items:center}

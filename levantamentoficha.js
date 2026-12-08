@@ -416,30 +416,28 @@ function levPinoEditar(a, id, onde) {
   let p = a.pinos.find((x) => x.id === id), novo = false;
   if (!p) { p = Object.assign({ id: "n" + levId(), numero: levNumeroPino(a), titulo: "", obs: "", x: 0, y: 0, parede: null, altura: null, fotos: [], novas: [] }, onde || {}); novo = true; }
   p.novas = p.novas || [];
-  const fotos = () => `<div class="lev-fotos">${p.fotos.map((f) => `<button type="button" class="lev-foto" data-lev-foto="${esc(f)}">foto</button>`).join("")}</div>`;
+  const fotos = () => `<div class="lev-fotos">${p.fotos.map((f, k) => `<span class="lev-foto-par"><button type="button" class="lev-foto" data-lev-foto="${esc(f)}">foto ${k + 1}</button><button type="button" class="btn peq" data-det-medir="${esc(f)}">Medidas (${levDetMedidasDe(p, f).length})</button></span>`).join("")}</div>`;
+  let medir = null;                                                       // salvar e já abrir a foto para marcar medidas
   let desenho = levClone(p.desenho || []);
   abrirFolha(`Detalhe D${p.numero}`, `<label class="rot">Título curto</label><input class="campo" id="lf-pt" value="${esc(p.titulo)}" placeholder="rebaixo, nicho, desnível, trinca...">
     <label class="rot">Observação / comentário</label><textarea class="campo" id="lf-po" rows="3">${esc(p.obs)}</textarea>
     <label class="rot">Desenho livre (Apple Pencil ou dedo)</label><canvas id="lf-dprev" width="400" height="280" style="width:100%;max-width:400px;border:1px solid #d8d4ca;border-radius:8px;background:#fff"></canvas>
     <div><button type="button" class="btn o peq" id="lf-ddes">${desenho.length ? "Editar desenho" : "Desenhar"}</button>${desenho.length ? '<button type="button" class="btn o peq" id="lf-dlimpa">Apagar desenho</button>' : ""}</div>${fotos()}
     <label class="rot">Adicionar foto (câmera ou galeria)</label><input type="file" accept="image/*" id="lf-pf" multiple>
+    <div><button type="button" class="btn o peq" id="lf-pmedir">Salvar e marcar medidas na foto</button></div>
     ${novo ? "" : levBotaoExcluir("Excluir este detalhe")}`, "Salvar", () => {
     p.titulo = $("#lf-pt").value.trim(); p.obs = $("#lf-po").value.trim(); if (desenho.length) p.desenho = desenho; else delete p.desenho;
     const arquivos = [...($("#lf-pf").files || [])];
     if (novo) a.pinos.push(p);
     levTocar();
-    arquivos.forEach(async (arq) => {
-      try {
-        const img = await comprimirImagem(arq), fid = "pf" + levId() + Date.now().toString(36).slice(-4);
-        await levFotoGuardar(fid, img); p.fotos.push(fid); p.novas.push(fid); levGravar();
-        const { data, hora } = medDataLocal();
-        await levFilaFoto({ id: fid, ambiente: `${a.nome} - Detalhe D${p.numero}${p.titulo ? " " + p.titulo : ""}`, data, hora, medidas: [], tipo_foto: "pino" }, img);
-        p.novas = p.novas.filter((x) => x !== fid); levMarcarSujo();
-      } catch (e) { avisar("Não consegui guardar uma das fotos."); }
-    });
+    const feitas = Promise.all(arquivos.map((arq) => levDetGuardarFoto(a, p, arq).catch(() => { avisar("Não consegui guardar uma das fotos."); return ""; })));
+    if (medir != null) { const pedida = medir; medir = null; feitas.then((novas) => { const fid = pedida || novas.find(Boolean) || p.fotos[0]; if (fid) levDetFotoAbrir(a, p, fid, () => levPinoEditar(a, p.id)); else avisar("Escolha uma foto primeiro."); }); }
     if (typeof levDesRedesenhar === "function") levDesRedesenhar();
   });
   levFolhaArrumar();
+  const salvarEMedir = (fid) => { medir = fid; document.getElementById("folha-ok").click(); };
+  const bm = document.getElementById("lf-pmedir"); if (bm) bm.addEventListener("click", () => { if (!p.fotos.length && !($("#lf-pf").files || []).length) { avisar("Escolha uma foto primeiro."); return; } salvarEMedir(($("#lf-pf").files || []).length ? "" : p.fotos[0]); });
+  document.querySelectorAll("[data-det-medir]").forEach((x) => x.addEventListener("click", () => salvarEMedir(x.dataset.detMedir)));
   const prev = document.getElementById("lf-dprev"); if (prev) levDetPrevia(prev, desenho);
   const bd = document.getElementById("lf-ddes"); if (bd) bd.addEventListener("click", () => levDetDesenhoAbrir(desenho, (nova) => { desenho = nova; levDetPrevia(document.getElementById("lf-dprev") || prev, desenho); bd.textContent = desenho.length ? "Editar desenho" : "Desenhar"; }));
   const bl = document.getElementById("lf-dlimpa"); if (bl) bl.addEventListener("click", () => { desenho = []; levDetPrevia(prev, desenho); bl.remove(); bd.textContent = "Desenhar"; });
@@ -453,8 +451,8 @@ async function levFotoVer(fid) {
 }
 function levPinosAbrir() {
   const a = levAmb(); if (!a) return;
-  abrirFolha("Detalhes · " + a.nome, `${(a.pinos || []).map((p) => `<div class="card lev-card toque" data-lev="pino-edita" data-id="${p.id}"><b>D${p.numero}</b> ${esc(p.titulo || "sem título")} <span class="mini">${p.fotos.length} foto(s)${(p.desenho || []).length ? " · desenho" : ""}${p.obs ? " · texto" : ""}${p.parede != null ? " · parede " + LEV_PAR + (p.parede + 1) : ""}</span></div>`).join("") || '<div class="mini">Nenhum detalhe.</div>'}
-    <div class="mini">Para criar: botão "Adicionar detalhe" na ficha do ambiente, ou na tela de desenho a ferramenta Detalhe; ou na Vista da parede. Cada detalhe pode ter desenho livre, fotos e texto.</div>`, "Fechar", () => true);
+  abrirFolha("Detalhes · " + a.nome, `${(a.pinos || []).map((p) => `<div class="card lev-card toque" data-lev="pino-edita" data-id="${p.id}"><b>D${p.numero}</b> ${esc(p.titulo || "sem título")} <span class="mini">${p.fotos.length} foto(s)${(p.medidas_foto || []).length ? " · " + p.medidas_foto.length + " medida(s)" : ""}${(p.desenho || []).length ? " · desenho" : ""}${p.obs ? " · texto" : ""}${p.parede != null ? " · parede " + LEV_PAR + (p.parede + 1) : ""}</span></div>`).join("") || '<div class="mini">Nenhum detalhe.</div>'}
+    <div class="mini">Para criar: botão "Adicionar detalhe" na ficha do ambiente, ou na tela de desenho a ferramenta Detalhe; ou na Vista da parede. Cada detalhe pode ter desenho livre, fotos (com medidas marcadas em cima) e texto.</div>`, "Fechar", () => true);
 }
 
 // ------------------------------------------------------------------ vista (elevação) da parede, com pontos existentes

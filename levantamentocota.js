@@ -14,6 +14,45 @@ function levMedidaLer(texto) {
   return { cm };
 }
 
+// Campo de medida (o mesmo na planta e sobre a foto): Enter/Tab confirmam (trena a laser em modo teclado), Esc cancela e decimal sem unidade pergunta se são metros.
+// `box` tem o 1º <input> (medida), um .levd-cota-aviso e botões data-cota-ac="ok|fechar|mais".
+function levCotaCampo(box, op) {
+  const campo = box.querySelector("input"), aviso = box.querySelector(".levd-cota-aviso");
+  let digitou = false, pergunta = null;
+  campo.value = op.atual == null ? "" : levFmt(op.atual);
+  const focar = () => { campo.focus(); if (campo.setSelectionRange) campo.setSelectionRange(0, campo.value.length); };
+  const avisarCampo = (html, erro) => { aviso.innerHTML = html; aviso.classList.toggle("erro", !!erro); };
+  const confirmar = () => {
+    if (pergunta) return;                                              // Enter repetido da trena não responde a pergunta
+    if (!digitou && !op.aceitaSemDigitar) { if (op.semMudar) op.semMudar(); op.fechar(); return; }      // nada mudou na medida
+    const r = levMedidaLer(campo.value);
+    if (r.vazio) { op.gravar(null, digitou); return; }
+    if (r.erro) { avisarCampo("Não entendi a medida. Digite em cm, ou com m, cm ou mm.", true); focar(); return; }
+    if (r.perguntar) {
+      pergunta = r;
+      avisarCampo(`${esc(campo.value.trim())} sem unidade: são metros?<div class="levd-cota-l"><button type="button" class="btn peq" data-cota-ac="metros">Sim, ${levFmt(r.metros)} cm</button><button type="button" class="btn o peq" data-cota-ac="cm">Não, ${levFmt(r.cm)} cm</button></div>`, true);
+      return;
+    }
+    op.gravar(r.cm, digitou);
+  };
+  campo.addEventListener("input", () => { digitou = true; pergunta = null; avisarCampo(""); });
+  box.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); confirmar(); } else if (e.key === "Escape") { e.preventDefault(); op.fechar(); }
+  });
+  box.addEventListener("pointerdown", (e) => { if (e.target.tagName !== "INPUT") e.preventDefault(); });      // tocar nos botões não tira o foco (nem o teclado)
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cota-ac]"); if (!b) return;
+    const ac = b.dataset.cotaAc;
+    if (ac === "ok") confirmar();
+    else if (ac === "fechar") op.fechar();
+    else if (ac === "metros" && pergunta) op.gravar(pergunta.metros, true);
+    else if (ac === "cm" && pergunta) op.gravar(pergunta.cm, true);
+    else if (ac === "mais" && op.mais) op.mais();
+  });
+  return { campo, focar };
+}
+
 function levCotaAberta() { return document.getElementById("levd-cota"); }
 function levCotaFechar() {
   const box = levCotaAberta(); if (!box) return;
@@ -35,52 +74,23 @@ function levCotaAbrir(alvo, rot) {
     <div class="levd-cota-l"><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${esc(titulo)}: medida em cm" placeholder="cm"><button type="button" class="btn peq" data-cota-ac="ok">OK</button></div>
     <div class="levd-cota-aviso">${esc(nota)}</div>`;
   raiz.appendChild(box);
-  const campo = box.querySelector("input"), aviso = box.querySelector(".levd-cota-aviso");
-  let digitou = false, pergunta = null;
-  campo.value = atual == null ? "" : levFmt(atual);
-  const focar = () => { campo.focus(); if (campo.setSelectionRange) campo.setSelectionRange(0, campo.value.length); };
-  const avisarCampo = (html, erro) => { aviso.innerHTML = html; aviso.classList.toggle("erro", !!erro); };
-  const gravar = (cm) => {
-    if (ed.amb !== a) { levCotaFechar(); return; }
-    levCotaFechar();
-    if (sug && !digitou && cm === sug.valor) { levSugAceitar(["parede:" + alvo.i]); return; }      // sugestão confirmada continua marcada como calculada
-    const antes = levDesSnap();
-    if (d) { d.medida = cm; if (cm && a.estimadas) delete a.estimadas["div:" + d.id]; }
-    else if (cm == null) p.medida = null; else levAplicarCota(a, "parede:" + alvo.i, cm);
-    levDesMudou(antes);
-  };
-  const confirmar = () => {
-    if (pergunta) return;                                              // Enter repetido da trena não responde a pergunta
-    if (!digitou && !sug) { levCotaFechar(); return; }                 // nada mudou
-    const r = levMedidaLer(campo.value);
-    if (r.vazio) { gravar(null); return; }
-    if (r.erro) { avisarCampo("Não entendi a medida. Digite em cm, ou com m, cm ou mm.", true); focar(); return; }
-    if (r.perguntar) {
-      pergunta = r;
-      avisarCampo(`${esc(campo.value.trim())} sem unidade: são metros?<div class="levd-cota-l"><button type="button" class="btn peq" data-cota-ac="metros">Sim, ${levFmt(r.metros)} cm</button><button type="button" class="btn o peq" data-cota-ac="cm">Não, ${levFmt(r.cm)} cm</button></div>`, true);
-      return;
-    }
-    gravar(r.cm);
-  };
-  campo.addEventListener("input", () => { digitou = true; pergunta = null; avisarCampo(""); });
-  campo.addEventListener("keydown", (e) => {
-    e.stopPropagation();
-    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); confirmar(); } else if (e.key === "Escape") { e.preventDefault(); levCotaFechar(); }
-  });
-  box.addEventListener("pointerdown", (e) => { if (e.target !== campo) e.preventDefault(); });      // tocar nos botões não tira o foco (nem o teclado)
-  box.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-cota-ac]"); if (!b) return;
-    const ac = b.dataset.cotaAc;
-    if (ac === "ok") confirmar();
-    else if (ac === "fechar") levCotaFechar();
-    else if (ac === "metros" && pergunta) gravar(pergunta.metros);
-    else if (ac === "cm" && pergunta) gravar(pergunta.cm);
-    else if (ac === "mais") { levCotaFechar(); if (d) levDivisoriaEditar(d.id); else levDesCota(alvo.i, sug ? sug.valor : undefined); }
+  const f = levCotaCampo(box, {
+    atual, aceitaSemDigitar: !!sug, fechar: levCotaFechar,
+    gravar: (cm, digitou) => {
+      if (ed.amb !== a) { levCotaFechar(); return; }
+      levCotaFechar();
+      if (sug && !digitou && cm === sug.valor) { levSugAceitar(["parede:" + alvo.i]); return; }      // sugestão confirmada continua marcada como calculada
+      const antes = levDesSnap();
+      if (d) { d.medida = cm; if (cm && a.estimadas) delete a.estimadas["div:" + d.id]; }
+      else if (cm == null) p.medida = null; else levAplicarCota(a, "parede:" + alvo.i, cm);
+      levDesMudou(antes);
+    },
+    mais: () => { levCotaFechar(); if (d) levDivisoriaEditar(d.id); else levDesCota(alvo.i, sug ? sug.valor : undefined); },
   });
   ed.destaque = d ? { k: "d", id: d.id, t0: 0 } : { k: "p", i: alvo.i, t0: 0 }; levDesPintar();
   levCotaPosicionar(box, cv, rot);
   ed.cotaNova = true;                                                  // o touchend do mesmo toque reforça o foco (levCotaToqueFim)
-  focar();
+  f.focar();
 }
 // sobre a planta, perto da etiqueta, mas sempre na metade de cima: o teclado do iPad cobre a de baixo
 function levCotaPosicionar(box, cv, rot) {
