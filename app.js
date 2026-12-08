@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '186';
+const VERSAO_WEB = '187';
 const VERSAO_WEB_DATA = '08/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -42,7 +42,7 @@ async function desconectarAparelho(motivo) {
   desconectando = true;
   try {
     const base = cfg().base || DudooPareamento.BASE_PADRAO;
-    const { envios } = await DudooPareamento.apagarDadosDoAparelho({ storage: localStorage, indexedDB: window.indexedDB, nomesBancos: ["dudoo_web_escolhas", "dudoo_web_plantas", "dudoo_web_pdfs", "dudoo_lev_fotos"] }, CHAVE_FILA);
+    const { envios } = await DudooPareamento.apagarDadosDoAparelho({ storage: localStorage, indexedDB: window.indexedDB, nomesBancos: ["dudoo_web_escolhas", "dudoo_web_plantas", "dudoo_web_pdfs", "dudoo_lev_fotos", "dudoo_web_anexos"] }, CHAVE_FILA);
     gravar(CHAVE_CFG, { base, token: "", chave: "", chaveId: "", pareadoEm: "", revogada: true, motivo: motivo || "" });
     estado.dados = null; estado.fila = []; estado.projeto = null; estado.liberado = false;
     estado.erroConexao = (motivo === "link_antigo" ? DudooPareamento.MENSAGEM_LINK_ANTIGO : DudooPareamento.MENSAGEM_DESCONECTADO) + (envios ? ` ${envios} envio(s) que ainda não tinham saído deste aparelho foram descartados.` : "");
@@ -118,18 +118,44 @@ async function carregar(forcar) {
 function comando(tipo, payload, aplicarLocal) {
   const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, tipo, payload, criado: new Date().toISOString(), status: "pendente" };
   estado.fila.push(item);
-  const guardado = gravar(CHAVE_FILA, estado.fila);
-  if (!guardado && ENVIOS_CONFERIDOS.includes(tipo)) avisar("Atenção: o aparelho está sem espaço para guardar este envio. Não feche o app até ele ser enviado.");
+  const guardado = guardarEnvio(item);
   if (aplicarLocal) aplicarLocal();
   enviarFila();
   desenhar();
   return guardado;
 }
 
-async function enviarFila() {
+// A fila gravada no aparelho vai SEM as imagens já guardadas fora (filaanexos.js).
+const gravarFila = () => gravar(CHAVE_FILA, DudooAnexos.enxuta(estado.fila));
+let ultimaGuarda = Promise.resolve(true);
+const filaGuardada = () => ultimaGuarda;                                       // true quando o último envio criado está salvo no aparelho (com a imagem)
+const avisarSemEspaco = (tipo) => { if (ENVIOS_CONFERIDOS.includes(tipo)) avisar("Atenção: o aparelho está sem espaço para guardar este envio. Não feche o app até ele ser enviado."); };
+function guardarEnvio(item) {
+  const guardado = gravarFila();
+  if (!DudooAnexos.pesados(item.payload).length) { if (!guardado) avisarSemEspaco(item.tipo); ultimaGuarda = Promise.resolve(guardado); return guardado; }
+  ultimaGuarda = DudooAnexos.tirar(item).then((fora) => {
+    if (fora && item.status !== "pendente") DudooAnexos.soltar(item);
+    const ok = gravarFila();
+    if (!ok) avisarSemEspaco(item.tipo);
+    return ok;
+  });
+  return true;
+}
+estado.fila.forEach((i) => { if (DudooAnexos.pesados(i.payload).length) DudooAnexos.tirar(i).then((fora) => { if (fora) gravarFila(); }); });       // fila de antes: leva as imagens para fora
+
+let filaEnviando = null, filaDeNovo = false;
+function enviarFila() {                                                        // uma rodada por vez: quem chega no meio pede mais uma
+  if (filaEnviando) { filaDeNovo = true; return filaEnviando; }
+  filaEnviando = (async () => { do { filaDeNovo = false; await enviarFilaUmaVez(); } while (filaDeNovo); })().finally(() => { filaEnviando = null; });
+  return filaEnviando;
+}
+async function enviarFilaUmaVez() {
   const c = cfg();
   if (estado.demo || !DudooPareamento.temCredencial(c)) return;                      // demonstração: fica só marcado como pendente
   for (const item of estado.fila.filter((i) => i.status === "pendente")) {
+    const imagens = await DudooAnexos.repor(item);
+    if (imagens === "sumiu") { item.status = "erro"; item.erro = "a imagem não está mais no aparelho: tire a foto de novo"; continue; }
+    if (imagens === "falhou") continue;
     try {
       const r = await chamarApi("dudoo_web_comando", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -137,10 +163,13 @@ async function enviarFila() {
       });
       if (!r.ok) throw new Error(r.status);
       item.status = "enviado";
-    } catch (e) { break; }
+      if (!ENVIOS_CONFERIDOS.includes(item.tipo)) await DudooAnexos.apagar(item); else DudooAnexos.soltar(item);      // os conferidos guardam a imagem até o computador confirmar
+    } catch (e) { DudooAnexos.soltar(item); break; }
   }
-  estado.fila = estado.fila.filter((i) => i.status === "pendente" || (Date.now() - Date.parse(i.criado)) < prazoDoEnvio(i));
-  gravar(CHAVE_FILA, estado.fila);
+  const fica = (i) => i.status === "pendente" || (Date.now() - Date.parse(i.criado)) < prazoDoEnvio(i);
+  estado.fila.filter((i) => !fica(i)).forEach((i) => DudooAnexos.apagar(i));
+  estado.fila = estado.fila.filter(fica);
+  gravarFila();
   desenhar();
   if (typeof levRedeMostrar === "function" && typeof lev !== "undefined" && lev.local) levRedeMostrar();
 }
@@ -163,10 +192,10 @@ function conferirEnvios(foto) {
   let mudou = false;
   for (const i of estado.fila) {
     if (!ENVIOS_CONFERIDOS.includes(i.tipo) || (i.status !== "enviado" && i.status !== "erro")) continue;
-    if (ok.has(i.id)) { i.status = "confirmado"; delete i.erro; if (i.payload) { delete i.payload.imagem; delete i.payload.levantamento; delete i.payload.rascunhos; } mudou = true; }       // já chegou: libera o espaço da foto
+    if (ok.has(i.id)) { i.status = "confirmado"; delete i.erro; DudooAnexos.apagar(i); if (i.payload) { delete i.payload.imagem; delete i.payload.levantamento; delete i.payload.rascunhos; } mudou = true; }       // já chegou: libera o espaço da foto
     else if (erros.has(i.id)) { i.status = "erro"; i.erro = erros.get(i.id); mudou = true; }
   }
-  if (mudou) gravar(CHAVE_FILA, estado.fila);
+  if (mudou) gravarFila();
 }
 const enviosAguardando = () => estado.fila.filter((i) => ENVIOS_CONFERIDOS.includes(i.tipo) && (i.status === "pendente" || i.status === "enviado" || i.status === "erro"));
 function blocoEnvios() {
@@ -177,13 +206,17 @@ function blocoEnvios() {
     <div class="p" style="margin:0 0 6px">${rotulo[i.status]}${i.erro ? " — " + esc(i.erro) : ""} · ${new Date(i.criado).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</div>
     ${i.status === "pendente" ? "" : `<button class="btn o peq" data-acao="reenviar-envio" data-id="${esc(i.id)}">Reenviar</button>`}</div>`).join("");
 }
-function reenviarEnvio(id) {
+async function reenviarEnvio(id) {
   const i = estado.fila.find((x) => x.id === id);
-  if (!i) return;
+  if (!i || i.status === "substituido") return;
+  const imagens = await DudooAnexos.repor(i);
+  if (imagens !== "ok") { avisar(imagens === "sumiu" ? "A imagem não está mais no aparelho: tire a foto de novo." : "Não consegui ler a imagem agora. Tente de novo."); return; }
   i.status = "substituido"; i.criado = new Date(0).toISOString();                 // o antigo sai da fila; o novo leva o mesmo local_id (o Dudoo não duplica)
-  const novo = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, tipo: i.tipo, payload: i.payload, criado: new Date().toISOString(), status: "pendente" };
+  const novo = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, tipo: i.tipo, payload: { ...i.payload }, criado: new Date().toISOString(), status: "pendente" };
   estado.fila.push(novo);
-  gravar(CHAVE_FILA, estado.fila);
+  guardarEnvio(novo);
+  await filaGuardada();                                                          // só apaga a cópia antiga depois de a nova estar salva
+  DudooAnexos.apagar(i);
   enviarFila();
   avisar("Reenviando.");
 }

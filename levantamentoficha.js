@@ -400,7 +400,8 @@ function levDegrausAbrir(i) {
 // ------------------------------------------------------------------ pinos de detalhe (com fotos)
 const LEV_FOTOS_DB = "dudoo_lev_fotos";
 function levFotosDb() { return new Promise((res, rej) => { const q = indexedDB.open(LEV_FOTOS_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore("f"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
-async function levFotoGuardar(id, dataUrl) { const db = await levFotosDb(); return new Promise((res) => { const t = db.transaction("f", "readwrite"); t.objectStore("f").put(dataUrl, id); t.oncomplete = () => res(); }); }
+async function levFotoGuardar(id, dataUrl) { const db = await levFotosDb(); return new Promise((res, rej) => { const t = db.transaction("f", "readwrite"); t.objectStore("f").put(dataUrl, id); t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error || new Error("sem espaço")); }); }
+async function levFotoDescartarPendente(id) { try { const db = await levFotosDb(); db.transaction("f", "readwrite").objectStore("f").delete("pend:" + id); } catch (e) { /* fica um resto no aparelho */ } }
 async function levFotoLer(id) { const db = await levFotosDb(); return new Promise((res) => { const q = db.transaction("f").objectStore("f").get(id); q.onsuccess = () => res(q.result || ""); q.onerror = () => res(""); }); }
 // Desenho livre do detalhe (04/12/2026): tela cheia com o motor do núcleo (DudooDesenho, mesma barra do Quadro), numa página lógica de 1000 x 700; devolve a lista de itens ao tocar em Pronto.
 const LEV_DET_W = 1000, LEV_DET_H = 700;

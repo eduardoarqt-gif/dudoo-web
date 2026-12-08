@@ -968,17 +968,24 @@ document.addEventListener("visibilitychange", () => {
 function levPersistir() { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* sem suporte */ } }
 function levPendentesEnvio() { return (typeof pendentes === "function" ? pendentes() : 0) + ((lev.local && lev.local.fotosPend) || []).length + (lev.local && lev.local.sujo ? 1 : 0); }
 async function levFilaFoto(meta, dataUrl) {
-  await levFotoGuardar("pend:" + meta.id, dataUrl);
+  try { await levFotoGuardar("pend:" + meta.id, dataUrl); } catch (e) { levSemEspaco(); return; }
   lev.local.fotosPend = (lev.local.fotosPend || []).concat([meta]); levGravar(); levFotosSoltar();
 }
+let levFotosSoltando = false;
 async function levFotosSoltar() {
-  if (!lev.proj || !lev.local || !navigator.onLine) return;
+  if (levFotosSoltando || !lev.proj || !lev.local || !navigator.onLine) return;
+  levFotosSoltando = true;
+  try { await levFotosPassarParaFila(); } finally { levFotosSoltando = false; }
+}
+async function levFotosPassarParaFila() {
   if (typeof levFundosSoltar === "function") levFundosSoltar();                       // plantas de fundo que ainda não saíram do aparelho
   const lista = (lev.local.fotosPend || []).slice();
   for (const m of lista) {
     const img = await levFotoLer("pend:" + m.id); if (!img) { lev.local.fotosPend = lev.local.fotosPend.filter((x) => x.id !== m.id); continue; }
     comando("medida_foto", { projeto: lev.proj.codigo, ambiente: m.ambiente, data: m.data, hora: m.hora, medidas: m.medidas || [], local_id: m.id, imagem: img, ...(m.tipo_foto ? { tipo_foto: m.tipo_foto } : {}) }, null);
+    if (!(await filaGuardada())) return;                                       // a fila não coube: a foto continua guardada aqui
     lev.local.fotosPend = lev.local.fotosPend.filter((x) => x.id !== m.id); levGravar();
+    levFotoDescartarPendente(m.id);
   }
 }
 // O aviso do topo é o próprio botão de enviar; ele se atualiza quando o envio termina (08/12/2026: ficava parado em "1 a enviar" mesmo já enviado).

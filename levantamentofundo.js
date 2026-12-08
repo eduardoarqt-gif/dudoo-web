@@ -31,7 +31,7 @@ async function levFundosSoltar() {                                        // igu
   try {
     for (const m of (lev.local.fundosPend || []).slice()) {
       const url = await levFotoLer(m.chave), marca = await levFotoLer(m.chave + ":img");
-      if (url && marca === m.img) { comando("fundo_imagem", { projeto: lev.proj.codigo, ambiente: m.ambiente, img: m.img, imagem: await levFundoReduzir(url) }, null); await levFotoGuardar(m.chave + ":env", m.img); }
+      if (url && marca === m.img) { comando("fundo_imagem", { projeto: lev.proj.codigo, ambiente: m.ambiente, img: m.img, imagem: await levFundoReduzir(url) }, null); if (!(await filaGuardada())) break; await levFotoGuardar(m.chave + ":env", m.img); }
       lev.local.fundosPend = (lev.local.fundosPend || []).filter((x) => !(x.chave === m.chave && x.img === m.img)); levGravar();
     }
   } catch (e) { /* tenta de novo na próxima abertura */ } finally { levFundosSoltando = false; }
