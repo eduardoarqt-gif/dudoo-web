@@ -1324,6 +1324,7 @@ function levDesSalvar() {
   const alvo = ed.orig; delete a.fechado; a.finalizado = a.cantos.length >= 3;      // marcador do Finalizar: o "fechado" da lista só existe depois dele
   Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));      ['_em', '_h', '_env', '_sent'].forEach((k) => delete alvo[k]);
   levRascApagar(alvo.id); levMarcarSujo(); levDesSair(false);
+  if (navigator.onLine) { levEnviar(true); levRedeMudou(); }      // finalizou: sobe na hora (08/12/2026, Eduardo); sem internet fica "a enviar" e vai quando voltar
   avisar("Desenho finalizado. Ele sobe para o Dudoo quando você sair ou tocar em Enviar.");
 }
 document.addEventListener("click", (e) => {
