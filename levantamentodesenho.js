@@ -1325,7 +1325,7 @@ function levDesSalvar() {
   Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));      ['_em', '_h', '_env', '_sent'].forEach((k) => delete alvo[k]);
   levRascApagar(alvo.id); levMarcarSujo(); levDesSair(false);
   if (navigator.onLine) { levEnviar(true); levRedeMudou(); }      // finalizou: sobe na hora (08/12/2026, Eduardo); sem internet fica "a enviar" e vai quando voltar
-  avisar("Desenho finalizado. Ele sobe para o Dudoo quando você sair ou tocar em Enviar.");
+  avisar(navigator.onLine ? "Desenho finalizado. Enviando ao Dudoo." : "Desenho finalizado. Sem internet: sobe quando a conexão voltar.");
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("#levd [data-levd]"); if (!b) return;

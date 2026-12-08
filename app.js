@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '173';
+const VERSAO_WEB = '174';
 const VERSAO_WEB_DATA = '08/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -140,7 +140,10 @@ async function enviarFila() {
   estado.fila = estado.fila.filter((i) => i.status === "pendente" || (Date.now() - Date.parse(i.criado)) < prazoDoEnvio(i));
   gravar(CHAVE_FILA, estado.fila);
   desenhar();
+  if (typeof levRedeMostrar === "function" && typeof lev !== "undefined" && lev.local) levRedeMostrar();
 }
+// Envio que falhou (rede ruim na obra) tenta de novo sozinho, sem esperar outra mudança.
+setInterval(() => { if (navigator.onLine && !document.hidden && estado.fila.some((i) => i.status === "pendente" && Date.now() - Date.parse(i.criado) > 20000)) enviarFila(); }, 20000);
 
 // CONFERÊNCIA DUPLA (03/12/2026): "enviado ao Wix" não é "chegou no Dudoo". Foto com medida e levantamento ficam guardados no aparelho até o Dudoo do
 // computador devolver o id do comando na foto (snapshot.comandos.ok); se devolver como erro, aparece o motivo e dá para reenviar. Nada some sozinho.

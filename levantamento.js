@@ -356,7 +356,7 @@ function levTopo(titulo, voltar, extra) {
 }
 function levIndicadores() {
   const pend = levPendentesEnvio();
-  return `<span class="lev-ind ${navigator.onLine ? "" : "lev-off"}" id="lev-rede">${navigator.onLine ? "online" : "sem internet"}${pend ? " · " + pend + " a enviar" : ""}</span>` + `<button class="lev-ind" data-lev="cron-pausa" title="Pausar ou retomar o cronômetro"><span id="lev-cron-ind">${lev.cron.pausado ? "⏸" : "⏱"} ${levFmtHora(levCronSeg())}</span></button>${lev.tela_ligada ? '<span class="lev-ind" title="A tela não apaga enquanto o levantamento está aberto">☀ tela ligada</span>' : ""}`;
+  return `<button class="lev-ind ${navigator.onLine ? "" : "lev-off"}${pend ? " lev-pend" : ""}" id="lev-rede" data-lev="enviar-agora" title="Enviar agora ao Dudoo">${levRedeTexto()}</button>` + `<button class="lev-ind" data-lev="cron-pausa" title="Pausar ou retomar o cronômetro"><span id="lev-cron-ind">${lev.cron.pausado ? "⏸" : "⏱"} ${levFmtHora(levCronSeg())}</span></button>${lev.tela_ligada ? '<span class="lev-ind" title="A tela não apaga enquanto o levantamento está aberto">☀ tela ligada</span>' : ""}`;
 }
 const levCor = (n) => (n ? "lev-falta" : "lev-ok");
 
@@ -754,6 +754,7 @@ function levEstrutura(acao, el) {
       a.cantos = cantos; a.paredes = ps.map((m) => ({ medida: m })); a.vaos = []; a.modo = "desenho"; levMarcarSujo(); levDesenhar(); break;
     }
     case "enviar": levEnviar(false); levFotosSoltar(); levDesenhar(); break;
+    case "enviar-agora": levEnviarAgora(); break;
     case "offline": levPrepararOffline().then(() => levDesenhar()); break;
     case "quadro": levQuadroEsquadrias(); break;
     case "norte": levNorteEditar(levPav.pav); break;
@@ -867,8 +868,17 @@ async function levFotosSoltar() {
     lev.local.fotosPend = lev.local.fotosPend.filter((x) => x.id !== m.id); levGravar();
   }
 }
+// O aviso do topo é o próprio botão de enviar; ele se atualiza quando o envio termina (08/12/2026: ficava parado em "1 a enviar" mesmo já enviado).
+function levRedeTexto() { const n = levPendentesEnvio(); return (navigator.onLine ? "online" : "sem internet") + (n ? ` · ${n} a enviar${navigator.onLine ? " · Enviar agora" : ""}` : " · tudo enviado"); }
+function levRedeMostrar() { const el = document.getElementById("lev-rede"); if (el && lev.local) { el.textContent = levRedeTexto(); el.classList.toggle("lev-off", !navigator.onLine); el.classList.toggle("lev-pend", !!levPendentesEnvio()); } }
+async function levEnviarAgora() {
+  if (!navigator.onLine) { avisar("Sem internet. Fica guardado no aparelho e sobe quando a conexão voltar."); return; }
+  if (lev.local.sujo) levEnviar(true);
+  levFotosSoltar(); await enviarFila(); levRedeMostrar();
+  avisar(levPendentesEnvio() ? "Não consegui enviar agora. Continua guardado no aparelho; tente de novo." : "Enviado. O computador recebe em até 1 minuto com o Dudoo aberto.");
+}
 function levRedeMudou() {
-  const el = document.getElementById("lev-rede"); if (el) { el.textContent = (navigator.onLine ? "online" : "sem internet") + (levPendentesEnvio() ? ` · ${levPendentesEnvio()} a enviar` : ""); el.classList.toggle("lev-off", !navigator.onLine); }
+  levRedeMostrar();
   if (navigator.onLine && lev.proj && lev.local) { if (lev.local.sujo) levEnviar(true); levFotosSoltar(); }
 }
 window.addEventListener("online", levRedeMudou); window.addEventListener("offline", levRedeMudou);
