@@ -26,44 +26,63 @@ function levObjDown(w) {                                                 // true
 function levObjMover(g, w) {
   const o = (ed.amb[g.lista] || []).find((q) => q.id === g.id); if (!o) return;
   o.x = Math.round(w[0] + g.dx); o.y = Math.round(w[1] + g.dy);
-  if (g.lista === "estrutura") { levEstEncostar(o); ed.cotasArr = levDesCotasNaoPino([o.x, o.y]); }
+  if (g.lista === "estrutura") levEstEncostar(o);
+  ed.cotasArr = levLivreCotas(g.lista, o.id);
   levDesPintar();
 }
 function levObjToque(w) {
   const o = levObjEm(w); if (o) { levObjEditar(o.id); return; }
   levObjEditar(null, [Math.round(w[0]), Math.round(w[1])]);
 }
-function levObjEditar(id, onde, qual) {
+function levObjEditar(id, onde, qual, semente) {
   const a = ed.amb, lista = qual || levObjLista(), estr = lista === "estrutura", tipos = estr ? LEV_EST_TIPOS : LEV_OBJ_TIPOS; let o = (a[lista] || []).find((q) => q.id === id); const novo = !o;
   const tipo0 = tipos[estr ? ed.estTipo : ed.objTipo] ? (estr ? ed.estTipo : ed.objTipo) : Object.keys(tipos)[0];
-  if (novo) o = Object.assign({ id: "ob" + levId(), tipo: tipo0, nome: "", x: onde[0], y: onde[1], giro: 0 }, levObjPadrao(tipo0));
-  const num = (k, rot, v) => ({ k, rot, v, num: true }), roda = (k, rot, v, min, max, padrao, un) => ({ k, rot, v, roda: { min, max, passo: 1, passos: [1, 5, 10], padrao, ...(un ? { un } : {}) } });
+  if (novo) o = Object.assign({ id: "ob" + levId(), tipo: tipo0, nome: "", x: onde[0], y: onde[1], giro: 0 }, levObjPadrao(tipo0), semente || {});
+  const roda = (k, rot, v, min, max, padrao, un) => ({ k, rot, v, zero: true, roda: { min, max, passo: 1, passos: [1, 5, 10], padrao, ...(un ? { un } : {}) } });
   const viga = o.tipo === "viga", estimado = estr && o.confirmado === false;
-  const medidas = estr ? [roda("l", viga ? "Comprimento" : "Largura", o.larg, 1, viga ? 3000 : 600, viga ? 300 : 20), roda("p", viga ? "Largura" : "Profundidade", o.prof, 1, 600, viga ? 15 : 20), roda("h", "Altura", o.alt, 1, 1000, viga ? 40 : 260),
+  const medidas = estr ? [roda("l", viga ? "Comprimento" : "Largura", o.larg, 1, viga ? 3000 : 600, viga ? 300 : 20), roda("p", viga ? "Largura" : "Profundidade", o.prof, 1, 600, viga ? 15 : 20), roda("h", "Altura", o.alt, 0, 1000, viga ? 40 : 260),
     roda("b", viga ? "Do piso à face de baixo" : "Do piso", o.base || 0, 0, 1000, 0), roda("g", "Giro", o.giro || 0, 0, 359, 0, "°")]
-    : [num("l", "Largura (cm)", o.larg), num("p", "Profundidade (cm)", o.prof), num("h", "Altura (cm)", o.alt || 0), num("b", "Altura do piso (cm; item suspenso)", o.base || 0), num("g", "Giro (graus)", o.giro || 0)];
+    : [roda("l", "Largura (cm)", o.larg, 1, 1000, 60), roda("p", "Profundidade (cm)", o.prof, 1, 600, 60), roda("h", "Altura (cm)", o.alt || 0, 0, 400, 90), roda("b", "Altura do piso (cm; item suspenso)", o.base || 0, 0, 400, 0), roda("g", "Giro (graus)", o.giro || 0, 0, 359, 0, "°")];
+  const itemDaLista = estr ? [] : [{ k: "m", rot: "Item (medidas típicas, para ajustar)", v: o.modelo || "", op: levCatalogoOpcoes(o.tipo, o.modelo) }, { html: '<button type="button" class="btn o peq" id="lf-cat">Editar lista</button>' }];
   levForm(novo ? "Novo objeto" : estr ? LEV_EST_TIPOS[o.tipo] || "Elemento estrutural" : "Objeto", [
     { k: "t", rot: "Tipo", v: o.tipo, op: Object.entries(tipos) },
+    ...itemDaLista,
     { k: "n", rot: estr ? "Nome (opcional: P1, V1...)" : "Nome (opcional: sofá, geladeira...)", v: o.nome || "" },
     ...medidas,
+    ...(estr ? [] : [{ html: `<label class="rot lev-conf"><input type="checkbox" id="lf-conferido" ${!novo && o.confirmado !== false ? "checked" : ""}> Medidas conferidas na obra (sem marcar, o item da lista sai com "?")</label>` }]),
     ...(estimado ? [{ html: '<div class="mini" style="margin-top:8px">Medidas do desenho (estimativa). Salvar confirma.</div>' }] : []),
     ...(novo ? [] : [{ html: levBotaoExcluir("Excluir") }]),
   ], "Salvar", (r) => {
-    const antes = levDesSnap();
+    const antes = levDesSnap(), conferido = document.getElementById("lf-conferido");
     if (estr) { levEstRedimensionar(o, r.l || o.larg, r.p || o.prof); delete o.confirmado; }
     Object.assign(o, { tipo: r.t, nome: r.n || "", larg: r.l || o.larg, prof: r.p || o.prof, alt: r.h || null, base: r.b || 0, giro: ((r.g || 0) % 360 + 360) % 360 });
+    if (!estr) {                                                          // medida típica não é medida levantada
+      if (r.m) o.modelo = r.m; else delete o.modelo;
+      if (conferido && !conferido.checked && o.modelo) o.confirmado = false; else delete o.confirmado;
+    }
     if (novo) { a[lista] = a[lista] || []; a[lista].push(o); if (estr) ed.estTipo = o.tipo; else ed.objTipo = o.tipo; }
     levDesMudou(antes);
   });
   if (!novo) levLigarExcluir("Excluir este item?", () => levExcluirItem(ed.amb, lista, id));
+  if (estr) return;
+  const campo = (k) => document.getElementById("lf-" + k), tipo = campo("t"), item = campo("m"), nome = campo("n");
+  if (tipo && item) tipo.addEventListener("change", () => { item.innerHTML = levCatalogoOpcoes(tipo.value).map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(""); item.value = ""; });
+  if (item) item.addEventListener("change", () => {
+    const i = levCatalogoItem(item.value); if (!i) return;
+    if (nome) nome.value = i.nome;
+    levRodaDefinir("l", i.l); levRodaDefinir("p", i.p); levRodaDefinir("h", i.a); levRodaDefinir("b", i.base || 0);
+    const c = document.getElementById("lf-conferido"); if (c) c.checked = false;
+  });
+  const editar = document.getElementById("lf-cat");
+  if (editar) editar.addEventListener("click", () => { const volta = { tipo: tipo ? tipo.value : o.tipo }; fecharFolha(); levCatalogoAbrir(() => levObjEditar(id, onde, qual, volta)); });
 }
 function levObjPintar(ctx) {
   const g = ed.arrasto, previa = g && g.tipo === "estnovo" && g.mexeu && g.res ? [Object.assign({ nome: "", confirmado: false }, g.res)] : [];
   const estr = [...(ed.amb.estrutura || []), ...previa], caminho = (o) => { ctx.beginPath(); levObjCantos(o).map((p) => levDesTela(p[0], p[1])).forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); };
   (ed.amb.objetos || []).forEach((o) => {
     ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = LEV_OBJ_COR[o.tipo] || "#333"; ctx.fillStyle = (LEV_OBJ_COR[o.tipo] || "#333") + "18"; caminho(o); ctx.fill(); ctx.stroke();
-    const [cx, cy] = levDesTela(o.x, o.y), t = (o.nome || LEV_OBJ_TIPOS[o.tipo]) + " " + levFmt(o.larg) + "×" + levFmt(o.prof);
-    ctx.font = "600 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.strokeStyle = "#EFEEEA"; ctx.strokeText(t, cx, cy); ctx.fillStyle = "#222"; ctx.fillText(t, cx, cy); ctx.restore();
+    const [cx, cy] = levDesTela(o.x, o.y), t = (o.nome || LEV_OBJ_TIPOS[o.tipo]) + " " + levFmt(o.larg) + "×" + levFmt(o.prof) + (o.confirmado === false ? "?" : "");
+    ctx.font = "600 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.strokeStyle = "#EFEEEA"; const ty = levNomeLugar(cx, cy, ctx.measureText(t).width); ctx.strokeText(t, cx, ty); ctx.fillStyle = "#222"; ctx.fillText(t, cx, ty); ctx.restore();
   });
   levEstPintarPilares(ctx, estr.filter((o) => o.tipo === "pilar"));
   estr.filter((o) => o.tipo === "viga").forEach((o) => { ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = LEV_OBJ_COR.viga; ctx.fillStyle = LEV_OBJ_COR.viga + "18"; ctx.setLineDash([9, 5]); caminho(o); ctx.fill(); ctx.stroke(); ctx.restore(); });
@@ -226,7 +245,7 @@ function levEstRotulo(ctx, o) {                                          // nome
     if (ed.amb.fechado && pts.length >= 3 && !levDentro([(x - ed.ox) / ed.esc, (y - ed.oy) / ed.esc], pts)) y = Math.min(...ys) - 11;
   }
   const t = (o.nome || LEV_EST_TIPOS[o.tipo]) + " " + levFmt(o.larg) + "×" + levFmt(o.prof) + (est ? "?" : "");
-  ctx.save(); ctx.font = `${est ? "italic " : ""}600 12px Jost, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.strokeStyle = "#EFEEEA"; ctx.strokeText(t, x, y); ctx.fillStyle = est ? "#77746C" : "#222"; ctx.fillText(t, x, y); ctx.restore();
+  ctx.save(); ctx.font = `${est ? "italic " : ""}600 12px Jost, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.strokeStyle = "#EFEEEA"; y = levNomeLugar(x, y, ctx.measureText(t).width); ctx.strokeText(t, x, y); ctx.fillStyle = est ? "#77746C" : "#222"; ctx.fillText(t, x, y); ctx.restore();
 }
 // Norte do pavimento (05/12/2026): ângulo, em graus no sentido horário, da seta N em relação ao "para cima" do desenho (0 = norte para cima). Sai no DXF como seta + N.
 function levNorteEditar(pav) {

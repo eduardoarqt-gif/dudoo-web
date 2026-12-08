@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '167';
+const VERSAO_WEB = '168';
 const VERSAO_WEB_DATA = '08/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -101,6 +101,7 @@ async function carregar(forcar) {
     levarSobrepor(estado.dados);                                       // checklist do levantamento: o que ainda não chegou ao Dudoo continua marcado
     gravar(CHAVE_DADOS, estado.dados);
     if (typeof processarPlantasRecebidas === "function") processarPlantasRecebidas(j);          // prévias de planta pedidas pelo Quadro
+    if (typeof levCatalogoReceber === "function") levCatalogoReceber(j);                          // lista de objetos do escritório
     if (typeof levFundoReceber === "function") levFundoReceber(j);                                // planta oficial recortada pedida pelo Levantamento (Fundo → Planta oficial)
     estado.ultimaAtualizacao = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   } catch (e) {
@@ -143,9 +144,9 @@ async function enviarFila() {
 
 // CONFERÊNCIA DUPLA (03/12/2026): "enviado ao Wix" não é "chegou no Dudoo". Foto com medida e levantamento ficam guardados no aparelho até o Dudoo do
 // computador devolver o id do comando na foto (snapshot.comandos.ok); se devolver como erro, aparece o motivo e dá para reenviar. Nada some sozinho.
-const ENVIOS_CONFERIDOS = ["medida_foto", "levantamento_obra", "fundo_imagem"];
+const ENVIOS_CONFERIDOS = ["medida_foto", "levantamento_obra", "fundo_imagem", "objetos_lista"];
 const PRAZO_ENVIO_CONFERIDO = 30 * 86400000;
-const NOME_ENVIO = { medida_foto: "Foto com medida", levantamento_obra: "Levantamento de obra", fundo_imagem: "Planta de fundo" };
+const NOME_ENVIO = { medida_foto: "Foto com medida", levantamento_obra: "Levantamento de obra", fundo_imagem: "Planta de fundo", objetos_lista: "Lista de objetos" };
 function prazoDoEnvio(i) {
   if (i.status === "confirmado") return 86400000;
   return ENVIOS_CONFERIDOS.includes(i.tipo) ? PRAZO_ENVIO_CONFERIDO : 86400000;   // não confirmado: 30 dias; os demais comandos seguem 24 h

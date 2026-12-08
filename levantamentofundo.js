@@ -112,7 +112,7 @@ function levFundoToque(w) {
   if (ed.fundoCal.pts.length === 1) { avisar("Agora o ponto B."); return; }
   const [A, B] = ed.fundoCal.pts, dw = Math.hypot(B[0] - A[0], B[1] - A[1]);
   if (dw < 1) { ed.fundoCal = null; levDesPintar(); avisar("Os dois pontos ficaram no mesmo lugar."); return; }
-  levForm("Calibrar a planta de fundo", [{ k: "d", rot: "Distância real entre A e B (cm)", v: "", num: true }], "Calibrar", (r) => {
+  levForm("Calibrar a planta de fundo", [{ k: "d", rot: "Distância real entre A e B (cm)", v: "", roda: { min: 1, max: 5000, passo: 1, passos: [1, 10, 50, 100], padrao: 300, recolhida: true } }], "Calibrar", (r) => {
     const D = r.d; ed.fundoCal = null; if (!(D > 0)) { levDesPintar(); return; }
     const antes = levDesSnap(), f = ed.amb.fundo, k = D / dw, th = -Math.atan2(B[1] - A[1], B[0] - A[0]);       // escala em torno de A e giro para a medida ficar na horizontal
     let cx = A[0] + (f.x - A[0]) * k, cy = A[1] + (f.y - A[1]) * k; const dx = cx - A[0], dy = cy - A[1];

@@ -74,13 +74,14 @@ function levForm(titulo, campos, rotulo, aoSalvar) {
   }).join("");
   abrirFolha(titulo, html, rotulo || "Salvar", () => {
     const v = {};
-    campos.forEach((c) => { if (c.html) return; const el = $("#lf-" + c.k); v[c.k] = el ? ((c.num || c.roda) ? levNum(el.value) : el.value.trim()) : null; });
+    campos.forEach((c) => { if (c.html) return; const el = $("#lf-" + c.k); v[c.k] = el ? (c.zero ? levRodaLer(el.value) : (c.num || c.roda) ? levNum(el.value) : el.value.trim()) : null; });
     return aoSalvar(v);
   });
   levFolhaArrumar();
   campos.forEach((c) => { if (c.roda) levRodaMontar(c); });
 }
 // Roda de números curtos (espessura, largura/altura de vão, pé-direito, folhas): o valor vai para o mesmo campo `lf-<k>` que o formulário já lê; digitar o valor exato continua possível.
+const levRodaLer = (txt) => { const t = String(txt ?? "").trim().replace(",", "."), n = parseFloat(t); return t !== "" && Number.isFinite(n) ? n : null; };      // aceita zero e negativo (nível, cota do piso)
 function levRodaMontar(c) {
   const campo = document.getElementById("lf-" + c.k), el = document.getElementById("lf-roda-" + c.k); if (!campo || !el) return;
   if (typeof DudooRoda === "undefined") { campo.style.display = ""; el.style.display = "none"; return; }
@@ -94,19 +95,20 @@ function levRodaMontar(c) {
     ctl.innerHTML = `<button type="button" class="btn o peq" data-rd="123" aria-label="Digitar no teclado">123</button>${passos.length > 1 ? `<button type="button" class="btn o peq" data-rd="passo" aria-label="Mudar o passo da roda">Passo ${levFmt(passos[ip])}</button>` : ""}${recolhida ? '<button type="button" class="btn o peq" data-rd="fechar">Pronto</button><button type="button" class="btn o peq" data-rd="limpar">Limpar</button>' : ""}`;
   };
   const abrir = () => {                                                  // tocou para ajustar: o valor que a roda mostra passa a valer ("Limpar" volta a vazio)
-    const v = Math.max(r.min, Math.min(r.max, levNum(campo.value) ?? r.padrao ?? r.min)); if (campo.value.trim() === "") campo.value = levFmt(v);
+    const v = Math.max(r.min, Math.min(r.max, levRodaLer(campo.value) ?? r.padrao ?? r.min)); if (campo.value.trim() === "") campo.value = levFmt(v);
     campo.style.display = "none"; el.style.display = ""; ctl.style.display = ""; montar(v);
   };
   if (recolhida) { campo.readOnly = true; campo.placeholder = campo.placeholder || "Toque para ajustar"; campo.style.display = ""; el.style.display = "none"; ctl.style.display = "none"; campo.addEventListener("click", () => { if (campo.readOnly) abrir(); }); }
-  else montar(levNum(campo.value) ?? r.padrao ?? r.min);
+  else montar(levRodaLer(campo.value) ?? r.padrao ?? r.min);
   ctl.addEventListener("click", (e) => {
     const b = e.target.closest("[data-rd]"); if (!b) return;
-    if (b.dataset.rd === "123") digitar(); else if (b.dataset.rd === "fechar") recolher(); else if (b.dataset.rd === "limpar") { campo.value = ""; recolher(); } else { ip = (ip + 1) % passos.length; montar(levNum(campo.value) ?? el._roda.valor()); }
+    if (b.dataset.rd === "123") digitar(); else if (b.dataset.rd === "fechar") recolher(); else if (b.dataset.rd === "limpar") { campo.value = ""; recolher(); } else { ip = (ip + 1) % passos.length; montar(levRodaLer(campo.value) ?? el._roda.valor()); }
   });
   campo.addEventListener("blur", () => {
     if (!digitando) return; digitando = false;
-    const v = levNum(campo.value); if (v == null && recolhida) { recolher(); return; } if (v == null || v < r.min || v > r.max) return;
+    const v = levRodaLer(campo.value); if (v == null && recolhida) { recolher(); return; } if (v == null || v < r.min || v > r.max) return;
     if (recolhida) { recolher(); return; }
+    if (el._roda.valores && !el._roda.valores.includes(v)) return;      // valor quebrado (meio centímetro): fica o campo, para a roda não mostrar outro número
     el._roda.definir(v); campo.style.display = "none"; el.style.display = ""; ctl.style.display = "";
   });
 }
@@ -173,7 +175,7 @@ function levFichaAbrir() {
     levTocar();
   });
   levFolhaArrumar();
-  campos.filter((c) => c.num).forEach((c) => levRodaMontar({ k: c.k, roda: { min: 5, max: 300, passo: 1, passos: [1, 5], padrao: 20, recolhida: true } }));
+  campos.filter((c) => c.num).forEach((c) => levRodaMontar({ k: c.k, roda: c.k === "cota_piso" ? { min: -300, max: 300, passo: 1, passos: [1, 5, 10], padrao: 0, recolhida: true } : { min: 0, max: 300, passo: 1, passos: [1, 5], padrao: 20, recolhida: true } }));      // a cota do piso pode ser negativa
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest(".lev-chip-op"); if (!b) return;
@@ -378,12 +380,13 @@ function levEscadaEditar(i) {
 function levDegrausAbrir(i) {
   const a = levAmb(), e = a && a.escadas[i]; if (!e) return;
   abrirFolha("Degraus da escada", `<div class="mini">Cada linha: espelho e pisada em cm. 'Igual ao anterior' copia o degrau de cima; 'Aplicar a todos' repete o primeiro em todos.</div>
-    ${e.degraus_ind.map((d, k) => `<div class="lev-degrau"><b>${k + 1}</b><input class="campo lev-peq" id="lf-de${k}" inputmode="decimal" value="${levFmt(d.espelho)}" placeholder="espelho"><input class="campo lev-peq" id="lf-dp${k}" inputmode="decimal" value="${levFmt(d.piso)}" placeholder="pisada"><button type="button" class="btn o peq" data-lev-copia="${k}">igual ao anterior</button></div>`).join("")}
+    ${e.degraus_ind.map((d, k) => `<div class="lev-degrau"><b>${k + 1}</b><input class="campo lev-peq" id="lf-de${k}" inputmode="decimal" value="${levFmt(d.espelho)}" placeholder="espelho"><input class="campo lev-peq" id="lf-dp${k}" inputmode="decimal" value="${levFmt(d.piso)}" placeholder="pisada"><button type="button" class="btn o peq" data-lev-copia="${k}">igual ao anterior</button><div id="lf-roda-de${k}"></div><div id="lf-roda-dp${k}"></div></div>`).join("")}
     <button type="button" class="btn o peq" id="lev-todos">Aplicar o 1º a todos</button><div class="mini" id="lev-soma"></div>`, "Salvar", () => {
     e.degraus_ind = e.degraus_ind.map((d, k) => ({ espelho: levNum($("#lf-de" + k).value), piso: levNum($("#lf-dp" + k).value) }));
     levTocar();
   });
   levFolhaArrumar();
+  e.degraus_ind.forEach((d, k) => { levRodaMontar({ k: "de" + k, roda: { min: 10, max: 30, passo: 0.5, passos: [0.5, 1], padrao: 17, recolhida: true } }); levRodaMontar({ k: "dp" + k, roda: { min: 15, max: 60, passo: 0.5, passos: [0.5, 1], padrao: 28, recolhida: true } }); });
   const soma = () => { const t = e.degraus_ind.reduce((s, d, k) => s + (levNum($("#lf-de" + k).value) || 0), 0), p = e.degraus_ind.reduce((s, d, k) => s + (levNum($("#lf-dp" + k).value) || 0), 0); const el = $("#lev-soma"); if (el) el.textContent = `Soma dos espelhos: ${levFmt(t)} cm (altura entre pisos: ${levFmt(e.altura_total)}). Soma das pisadas: ${levFmt(p)} cm.`; };
   document.querySelectorAll("[data-lev-copia]").forEach((b) => b.addEventListener("click", () => { const k = +b.dataset.levCopia; if (!k) return; $("#lf-de" + k).value = $("#lf-de" + (k - 1)).value; $("#lf-dp" + k).value = $("#lf-dp" + (k - 1)).value; soma(); }));
   const todos = $("#lev-todos"); if (todos) todos.addEventListener("click", () => { e.degraus_ind.forEach((d, k) => { $("#lf-de" + k).value = $("#lf-de0").value; $("#lf-dp" + k).value = $("#lf-dp0").value; }); soma(); });

@@ -49,7 +49,7 @@ const LEV_AJUDA = {
   vao: { t: "Aberturas: porta, janela, porta-janela ou vão livre.", p: ["Escolha o tipo na linha de baixo (Medidas padrão ajusta os tamanhos iniciais).", "Toque na parede: a abertura aparece na hora; sem soltar, arraste para ajustar a posição (as cotas até os cantos aparecem) e solte para abrir as medidas. No contorno aberto o lado do toque define para onde a porta abre.", "Tocar numa abertura já criada edita; arrastar a move."] },
   zona: { t: "Zona PD: área com pé-direito diferente (forro rebaixado, viga...).", p: ["Risque o contorno da zona num traço só (voltar ao começo fecha), ou toque nos pontos um a um.", "Toque em Fechar zona (precisa de 3 pontos ou mais).", "Escreva o rótulo e digite o pé-direito da zona."] },
   pino: { t: "Detalhe: marca um ponto com desenho livre, fotos e texto.", p: ["Toque no ponto da planta onde está o detalhe (aparece como D1, D2...).", "Escreva o título e o comentário, desenhe à mão e adicione fotos; arraste com a ferramenta Mover para reposicionar.", "Toque no marcador depois para editar ou excluir."] },
-  objeto: { t: "Objeto: móvel ou equipamento.", p: ["Escolha o tipo e toque onde ele fica: informe largura, profundidade e altura (cm).", "Toque num objeto para editar ou excluir; arraste para mover.", "Vai para o DXF nas camadas de mobiliário (ES-MOB-MOVEIS / ES-MOB-ELETROS)."] },
+  objeto: { t: "Objeto: móvel ou equipamento.", p: ["Escolha o tipo e toque onde ele fica: a lista Item preenche nome e medidas típicas. Medidas padrão edita a lista do escritório.", "Toque num objeto para editar ou excluir; arraste para mover. Toque numa cota para digitar a distância.", "Vai para o DXF nas camadas de mobiliário (ES-MOB-MOVEIS / ES-MOB-ELETROS)."] },
   estrutura: { t: "Estrutura: pilar e viga.", p: ["Viga: risque do início ao fim; virando a caneta saem as vigas ligadas, com a quina. Pilar: arraste o retângulo, ou toque para um de 20 × 20. Gruda nas faces e cantos.", "Ao soltar abre a ficha: medida com ? é estimativa até Salvar. Toque na peça para reabrir; arraste para mover.", "Vai para o DXF em camadas próprias (ES-ARQ-ESTRUTURA-PILARES / -VIGAS)."] },
   fundo: { t: "Fundo: planta do cliente atrás do desenho.", p: ["Planta oficial: o Dudoo do computador (aberto) manda a planta do projeto recortada neste ambiente, já na escala, com as paredes em vetor quando a planta é DXF; \"Desenhar pelo contorno\" traça as paredes por ela.", "Ou escolha a imagem da planta do cliente (foto ou captura; PDF não) e use Calibrar: toque dois pontos de uma medida conhecida e digite a distância real.", "Arraste para encaixar o desenho por cima. Ocultar/Remover quando terminar."] },
   comodo: { t: "Cômodo: nome e área de cada divisão do ambiente.", p: ["Desenhe o contorno todo e feche. Depois risque as divisórias de parede a parede (retas, em L ou em U).", "Com esta ferramenta, toque dentro de um cômodo e digite o nome: a área aparece sozinha (A=1,54 m²).", "Mudou uma divisória ou medida? A área se atualiza na hora."] },
@@ -81,7 +81,7 @@ function levDesFerramentas() {
     + (ed.tool === "canto" && !ed.croqui && !ed.amb.cantos.length ? `<button class="btn ${ed.retMode ? "" : "o"} peq" data-levd="retangulo" title="Ambiente retangular: arraste na tela de um canto ao canto oposto. O contorno nasce fechado e as medidas você digita depois.">Retângulo</button>` : "")
     + (ed.tool === "canto" && !ed.croqui && levDesNosColineares().length ? `<button class="btn o peq" data-levd="limparnos">Limpar nós (${levDesNosColineares().length})</button>` : "")
     + (ed.tool === "comodo" ? (ed.amb.conjunto ? '<button class="btn o peq" data-levd="comodovolta" title="Desfaz a separação e mostra o desenho conjunto de novo">Voltar ao conjunto</button>' : (ed.amb.fechado && (ed.amb.divisorias || []).length ? `<button class="btn peq" data-levd="comodosep" title="Cada cômodo vira um ambiente do pavimento, com suas paredes, portas e janelas">Separar em ambientes (${levComodosFaces().length})</button>` : "")) : "")
-    + (ed.tool === "objeto" ? Object.entries(LEV_OBJ_TIPOS).map(([k, n]) => `<button class="btn ${(ed.objTipo || "movel") === k ? "" : "o"} peq" data-levd="objtipo" data-t="${k}">${n}</button>`).join("") : "")
+    + (ed.tool === "objeto" ? Object.entries(LEV_OBJ_TIPOS).map(([k, n]) => `<button class="btn ${(ed.objTipo || "movel") === k ? "" : "o"} peq" data-levd="objtipo" data-t="${k}">${n}</button>`).join("") + '<button class="btn o peq" data-levd="objetoslista">Medidas padrão</button>' : "")
     + (ed.tool === "estrutura" ? Object.entries(LEV_EST_TIPOS).map(([k, n]) => `<button class="btn ${(ed.estTipo || "pilar") === k ? "" : "o"} peq" data-levd="estipo" data-t="${k}">${n}</button>`).join("") : "")
     + (ed.tool === "fundo" ? levFundoBotoes() : "")
     + (ed.tool === "proj" ? `<button class="btn ${ed.projModo === "unica" ? "" : "o"} peq" data-levd="projmodo" data-m="unica" title="Cada arrasto faz uma linha só">Linha única</button><button class="btn ${ed.projModo === "continua" ? "" : "o"} peq" data-levd="projmodo" data-m="continua" title="Desenhe em sequência: cada linha continua da ponta da anterior (quadrado, L...); toque na ponta e arraste para a próxima">Contínua</button>` + (ed.projCadeia ? '<button class="btn o peq" data-levd="projfim">Concluir</button>' : "") : "")
@@ -195,6 +195,7 @@ function levDesPintar(semPrevia) {
   const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
   const a = ed.amb, n = a.cantos.length, esp = Math.max(3, levEsp(a) * ed.esc), pts = levDesPontosGeo(), vet = levDesVet(a);
   ctx.fillStyle = "#EFEEEA"; ctx.fillRect(0, 0, r.width, r.height);
+  ed.caixas = [];                                                        // etiquetas desta pintura: nomes e cotas não se cobrem
   // grade discreta
   ctx.strokeStyle = "rgba(0,0,0,.05)"; ctx.lineWidth = 1; const passo = 100 * ed.esc;
   if (passo > 8) { for (let x = ed.ox % passo; x < r.width; x += passo) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, r.height); ctx.stroke(); } for (let y = ed.oy % passo; y < r.height; y += passo) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(r.width, y); ctx.stroke(); } }
@@ -403,6 +404,9 @@ function levDesDown(e) {
   }
   ed.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: agora, tipo: e.pointerType, tol: e.pointerType === "mouse" ? 5 : 14 });
   if (ed.ptrs.size === 2) { levDesTintaApagar(); levDesPinca("inicio", [...ed.ptrs.values()]); ed.arrasto = null; ed.cotasArr = null; ed.guias = null; levDesPintar(); return; }
+  const cota = levLivreEm(e.clientX, e.clientY);
+  if (cota) { ed.arrasto = { tipo: "toque", cotaLivre: cota, mexeu: false }; return; }      // tocou numa cota do elemento solto: abre o campo ao levantar
+  if (ed.cotasSel) { ed.cotasSel = null; levDesPintar(); }
   const w = levDesMundo(e.clientX, e.clientY), raio = 20 / ed.esc, a = ed.amb, pts = levDesPontosGeo();
   const desenha = (ed.tool === "canto" || ed.tool === "divisoria" || ed.tool === "estrutura" || ed.tool === "zona") && caneta;          // caneta em Cantos/Divisória/Estrutura: nunca move o papel
   ed.arrasto = { tipo: desenha ? "toque" : "pan", ox: ed.ox, oy: ed.oy, cx: e.clientX, cy: e.clientY, mexeu: false };
@@ -492,7 +496,7 @@ function levDesUp(e) {
   if (ed.ptrs.size < 2) ed.pinch = null;
   const g = ed.arrasto; ed.arrasto = null; ed.cotasArr = null; ed.guias = null; if (!g) return;
   if (ed.quadro) { cancelAnimationFrame(ed.quadro); ed.quadro = 0; }
-  if (g.tipo === "toque") { if (!g.mexeu && e.type !== "pointercancel") levDesToque(e.clientX, e.clientY); return; }
+  if (g.tipo === "toque") { if (!g.mexeu && e.type !== "pointercancel") { if (g.cotaLivre) levLivreAbrir(g.cotaLivre); else levDesToque(e.clientX, e.clientY); } return; }
   if (g.tipo === "selparede" || g.tipo === "selcantos" || g.tipo === "ambmover" || g.tipo === "caixa") {
     if (!g.mexeu) { if (e.type !== "pointercancel") levDesToque(e.clientX, e.clientY); return; }
     if (g.tipo === "caixa") levSelSoltarCaixa(g); else if (g.tipo === "ambmover") levSelSoltarAmb(g); else levSelSoltarArrasto(g);
@@ -525,7 +529,7 @@ function levDesUp(e) {
     levDesTintaApagar(); levDesPintar(); levDesToque(e.clientX, e.clientY); return;
   }
   if (g.mexeu && g.tipo === "canto" && g.sync) { levSelCantoFim(g); return; }
-  if (g.mexeu) { if (g.tipo !== "pan") levDesMudou(g.antes); return; }
+  if (g.mexeu) { if (g.tipo !== "pan") { levDesMudou(g.antes); const s = levLivreDoArrasto(g); if (s) { levLivreSelecionar(s.campo, s.id); levDesPintar(); } } return; }
   levDesToque(e.clientX, e.clientY);
 }
 // ------------------------------------------------------------------ Mover itens arrastando (04/12/2026): vão desliza pela parede (e troca de parede), pino e zona andam, escada já andava
@@ -547,15 +551,6 @@ function levDesCotaPontas(i, ini, fim, vao) {                         // cotas d
   const perto = vt.c - fim < ini ? { a: p1, b: s[1], txt: levFmt(Math.round(vt.c - fim)) } : canto;      // sem medida: só a distância do canto mais perto (é a que a ficha mostra) e a largura
   return [perto, { a: p0, b: p1, txt: levFmt(levVaoFolha(vao).l) }];
 }
-function levDesCotasNaoPino(w) {                                       // pino solto: distância perpendicular até as duas paredes mais próximas
-  const a = ed.amb, r = [];
-  for (let i = 0; i < a.cantos.length; i++) {
-    const s = levDesParedeSeg(i); if (!s) continue;
-    const dx = s[1][0] - s[0][0], dy = s[1][1] - s[0][1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((w[0] - s[0][0]) * dx + (w[1] - s[0][1]) * dy) / l2)), q = [s[0][0] + t * dx, s[0][1] + t * dy];
-    r.push({ a: w, b: q, d: Math.hypot(w[0] - q[0], w[1] - q[1]) });
-  }
-  return r.sort((x, y) => x.d - y.d).slice(0, 2).map((c) => ({ a: c.a, b: c.b, txt: levFmt(Math.round(c.d)) }));
-}
 function levDesArrastarItem(g, w) {
   const a = ed.amb;
   if (g.tipo === "vao") {
@@ -572,19 +567,30 @@ function levDesArrastarItem(g, w) {
   } else if (g.tipo === "pino") {
     const q = a.pinos.find((x) => x.id === g.id); if (!q) return;
     if (q.parede != null) { const pj = levDesProjetar(w); if (!pj) return; q.parede = pj.i; q.x = Math.round(pj.t * pj.c); ed.cotasArr = levDesCotaPontas(pj.i, q.x, q.x); }
-    else { q.x = Math.round(w[0]); q.y = Math.round(w[1]); ed.cotasArr = levDesCotasNaoPino([q.x, q.y]); }
+    else { q.x = Math.round(w[0]); q.y = Math.round(w[1]); ed.cotasArr = levLivreCotas("pinos", q.id); }
   } else if (g.tipo === "zona") {
     const z = a.zonas_pd.find((x) => x.id === g.id); if (!z) return;
     z.poligono = g.pol0.map(([x, y]) => [Math.round(x + w[0] - g.w0[0]), Math.round(y + w[1] - g.w0[1])]);
   }
   levDesPintar();
 }
-function levDesPintarCotasArr(ctx) {
-  const l = ed.cotasArr; if (!l || !l.length) return;
-  ctx.save(); ctx.font = "700 13px Jost, sans-serif"; ctx.textAlign = "center"; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = "#E2572B";
+function levDesPintarCotasArr(ctx) {                                   // cotas do arrasto e, depois de soltar, as do elemento (tocáveis)
+  const l = levLivreAtuais(); ed.cotaCaixas = []; if (!l.length) return;
+  ctx.save(); ctx.font = "700 13px Jost, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = "#E2572B";
   l.forEach((c) => { const [x0, y0] = levDesTela(...c.a), [x1, y1] = levDesTela(...c.b); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); });
   ctx.setLineDash([]);
-  l.forEach((c) => { const [x0, y0] = levDesTela(...c.a), [x1, y1] = levDesTela(...c.b), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, w = ctx.measureText(c.txt).width + 12; ctx.fillStyle = "#1F1E1B"; ctx.fillRect(mx - w / 2, my - 11, w, 22); ctx.fillStyle = "#fff"; ctx.fillText(c.txt, mx, my + 4.5); });
+  l.forEach((c) => {
+    const [x0, y0] = levDesTela(...c.a), [x1, y1] = levDesTela(...c.b), w = ctx.measureText(c.txt).width + 12, comp = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / comp, ny = (x1 - x0) / comp;
+    let lugar = null;
+    for (const [t, af] of [[0.5, 0], [0.3, 0], [0.7, 0], [0.5, 24], [0.5, -24], [0.3, 24], [0.7, -24], [0.5, 48], [0.5, -48]]) {      // não cobre nome nem outra cota
+      const x = x0 + (x1 - x0) * t + nx * af, y = y0 + (y1 - y0) * t + ny * af;
+      if (levCaixaLivre(x, y, w, 22)) { lugar = [x, y]; break; }
+    }
+    const [mx, my] = lugar || [(x0 + x1) / 2, (y0 + y1) / 2];
+    levCaixaGuardar(mx, my, w, 22);
+    if (c.livre) ed.cotaCaixas.push({ x: mx, y: my, w, livre: c.livre });
+    ctx.fillStyle = "#1F1E1B"; ctx.fillRect(mx - w / 2, my - 11, w, 22); ctx.fillStyle = "#fff"; ctx.fillText(c.txt, mx, my + 4.5);
+  });
   ctx.restore();
 }
 // Pino na planta: solto ({x,y}) ou preso a uma parede ({parede, x = distância do início da parede}). Tocar nele em QUALQUER ferramenta abre o formulário (com Excluir); alvo de toque de 48 px, testado antes de paredes e cantos.
@@ -952,15 +958,9 @@ function levDesDownProjNivel(w, raio, e) {                                  // d
   ed.arrasto = levLinhaNovo("proj", w, e);
   return true;
 }
-function levDesCotasProj(pa, pb) {                                       // cotas temporárias: do meio da linha até a parede mais próxima, para os dois lados
-  const dx = pb[0] - pa[0], dy = pb[1] - pa[1], l = Math.hypot(dx, dy); if (l < 1) return [];
-  const m = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2], n = [-dy / l, dx / l], r = [];
-  [1, -1].forEach((sg) => { const h = levDesRaioParede(m, [n[0] * sg, n[1] * sg], -1); if (h) r.push({ a: m, b: [m[0] + n[0] * sg * h.s, m[1] + n[1] * sg * h.s], txt: levFmt(Math.round(h.s)) }); });
-  return r;
-}
 function levDesArrastarProjNivel(g, w) {
   const a = ed.amb;
-  if (g.tipo === "nivelmover") { const q = (a.niveis || []).find((x) => x.id === g.id); if (!q) return; q.x = Math.round(w[0]); q.y = Math.round(w[1]); ed.cotasArr = levDesCotasNaoPino([q.x, q.y]); levDesPintar(); return; }
+  if (g.tipo === "nivelmover") { const q = (a.niveis || []).find((x) => x.id === g.id); if (!q) return; q.x = Math.round(w[0]); q.y = Math.round(w[1]); ed.cotasArr = levLivreCotas("niveis", q.id); levDesPintar(); return; }
   const pj = (a.projecoes || []).find((x) => x.id === g.id); if (!pj) return;
   ed.selProj = pj.id;
   if (g.tipo === "projmover") { const ddx = Math.round(w[0] - g.w0[0]), ddy = Math.round(w[1] - g.w0[1]); pj.a = { x: g.a0.x + ddx, y: g.a0.y + ddy }; pj.b = { x: g.b0.x + ddx, y: g.b0.y + ddy }; }
@@ -969,12 +969,12 @@ function levDesArrastarProjNivel(g, w) {
     if (!ed.livre && l > 0) { const ang = Math.atan2(dy, dx) * 180 / Math.PI, alvo = Math.round(ang / 45) * 45; if (Math.abs(ang - alvo) <= LEV_ENCAIXE_GRAUS) { const rd = alvo * Math.PI / 180, c = Math.cos(rd), sn = Math.sin(rd), pr = dx * c + dy * sn; q = [fixo.x + pr * c, fixo.y + pr * sn]; } }
     pj[g.parte] = { x: Math.round(q[0]), y: Math.round(q[1]) };
   }
-  ed.cotasArr = levDesCotasProj([pj.a.x, pj.a.y], [pj.b.x, pj.b.y]); levDesPintar();
+  ed.cotasArr = levLivreCotas("projecoes", pj.id); levDesPintar();
 }
 function levDesToqueProj(w, raio) {                                      // toque sem arrasto: seleciona; na já selecionada abre nome/excluir
   const hit = levDesProjAlvo(w, raio);
   if (!hit) { const t = ed.projCadeia; ed.projCadeia = null; if (ed.selProj || t) { ed.selProj = null; levDesPintar(); levDesFerramentas(); } return; }
-  if (ed.selProj !== hit.proj.id) { ed.selProj = hit.proj.id; levDesPintar(); return; }
+  if (ed.selProj !== hit.proj.id) { ed.selProj = hit.proj.id; levLivreSelecionar("projecoes", hit.proj.id); levDesPintar(); return; }
   levProjecaoEditar(hit.proj.id);
 }
 function levProjecaoEditar(id) {
@@ -994,7 +994,7 @@ function levNivelEditar(id, onde) {
   if (novo) n = { id: "nv" + levId(), x: onde[0], y: onde[1], valor: 0, rotulo: "" };
   levForm(novo ? "Novo nível" : "Nível", [
     { k: "s", rot: "Em relação ao piso do ambiente", v: n.valor < 0 ? "-" : "+", op: [["+", "Acima (+)"], ["-", "Abaixo (−)"]] },
-    { k: "v", rot: "Altura (cm)", v: Math.abs(n.valor), num: true },
+    { k: "v", rot: "Altura (cm)", v: Math.abs(n.valor), zero: true, roda: { min: 0, max: 500, passo: 1, passos: [1, 5, 10], padrao: 0 } },
     { k: "r", rot: "Nome (opcional: soleira, degrau, ralo...)", v: n.rotulo || "" },
     ...(novo ? [] : [{ html: levBotaoExcluir("Excluir este nível") }]),
   ], "Salvar", (r) => {
@@ -1347,6 +1347,7 @@ document.addEventListener("click", (e) => {
     case "objtipo": ed.objTipo = b.dataset.t; levDesFerramentas(); break;
     case "estipo": ed.estTipo = b.dataset.t; levDesFerramentas(); break;
     case "padroes": levPadroesEditar(); break;
+    case "objetoslista": levCatalogoAbrir(); break;
     case "comodosep": levComodosSeparar(); break;
     case "comodovolta": levComodosVoltar(); break;
     case "projmodo": ed.projModo = b.dataset.m; ed.projCadeia = null; levDesFerramentas(); levDesPintar(); break;
@@ -1396,8 +1397,9 @@ function levZonaEditar(z) {
   levLigarExcluir("Excluir esta zona de pé-direito?", () => levExcluirItem(ed.amb, "zonas_pd", z.id));
 }
 function levPadroesEditar() {
-  const pd = levPadroes();
-  levForm("Medidas padrão das aberturas (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ k: k + "l", rot: `${n}${k === "porta" || k === "porta_janela" ? " (medida da folha)" : ""}: largura`, v: pd[k][0], num: true }, { k: k + "h", rot: `${n}${k === "porta" || k === "porta_janela" ? " (medida da folha)" : ""}: altura`, v: pd[k][1], num: true }, ...(k === "porta" ? [] : [{ k: k + "p", rot: `${n}: peitoril`, v: pd[k][2], num: true }])]), "Salvar", (r) => {
+  const pd = levPadroes(), folha = (k) => (k === "porta" || k === "porta_janela" ? " (medida da folha)" : "");
+  const roda = (k, rot, v, min, max) => ({ k, rot, v, zero: true, roda: { min, max, passo: 1, passos: [1, 5, 10], padrao: v ?? min } });
+  levForm("Medidas padrão das aberturas (cm)", Object.entries(LEV_VAOS).flatMap(([k, n]) => [{ html: `<div class="lev-padrao-tit">${esc(n)}${folha(k)}</div>` }, roda(k + "l", `${n}: largura`, pd[k][0], 10, 600), roda(k + "h", `${n}: altura`, pd[k][1], 10, 320), ...(k === "porta" ? [] : [roda(k + "p", `${n}: peitoril`, pd[k][2], 0, 250)])]), "Salvar", (r) => {
     const novo = {}; Object.keys(LEV_VAOS).forEach((k) => { novo[k] = [r[k + "l"] || pd[k][0], r[k + "h"] || pd[k][1], k === "porta" ? 0 : r[k + "p"] ?? pd[k][2]]; }); gravar(LEV_PADROES_CHAVE, novo);
   });
 }

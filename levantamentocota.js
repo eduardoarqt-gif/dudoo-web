@@ -27,6 +27,7 @@ function levCotaCampo(box, op) {
     if (!digitou && !op.aceitaSemDigitar) { if (op.semMudar) op.semMudar(); op.fechar(); return; }      // nada mudou na medida
     const r = levMedidaLer(campo.value);
     if (r.vazio) { op.gravar(null, digitou); return; }
+    if (r.erro && op.zero && /^\s*0+([.,]0*)?\s*$/.test(campo.value)) { op.gravar(0, digitou); return; }      // distância zero = encostado
     if (r.erro) { avisarCampo("Não entendi a medida. Digite em cm, ou com m, cm ou mm.", true); focar(); return; }
     if (r.perguntar) {
       pergunta = r;
