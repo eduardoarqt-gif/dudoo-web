@@ -271,6 +271,29 @@ function levTracoSemRabisco(r) {
   const out = r.slice(ini, r.length - fim);
   return out.length > 8 ? out : r;
 }
+// Recuo/dente em parede riscada INCLINADA (08/12/2026, Eduardo: o recuo da parede esquerda sumia): a reta de cada trecho passa no MEIO dele, e a inclinação da mão entre um meio e outro anulava o recuo.
+// O tamanho do recuo é medido ali na quina (logo antes e logo depois) e os trechos paralelos são reposicionados por ele, ficando na média de onde foram riscados.
+function levTracoQuinas(r, trechos, retas) {
+  const D = [[1, 0], [0, 1], [-1, 0], [0, -1]], comp = (t) => levTracoComp(r.slice(t.i0, t.i1 + 1));
+  const salto = (k) => {                                               // deslocamento (na coordenada fixa das paredes) do recuo k, ou null se não é um recuo
+    const a = trechos[k - 1], t = trechos[k], b = trechos[k + 1];
+    if (!a || !b || a.diag != null || t.diag != null || b.diag != null || a.d !== b.d || (t.d + a.d) % 2 === 0 || comp(t) > LEV_TRACO.degrau * 3) return null;
+    const e = a.d % 2 ? 0 : 1, antes = r.slice(Math.max(a.i0, t.i0 - 9), t.i0 - 1), depois = r.slice(t.i1 + 2, Math.min(b.i1, t.i1 + 9) + 1);
+    if (antes.length < 4 || depois.length < 4) return null;
+    const v = levTracoMediana(depois.map((p) => p[e])) - levTracoMediana(antes.map((p) => p[e]));
+    return Math.abs(v) >= LEV_TRACO.nitido && v * D[t.d][e] > 0 ? v : null;
+  };
+  for (let k = 0; k + 2 < trechos.length; k++) {
+    const e = trechos[k].d % 2 ? 0 : 1, cadeia = [k], rel = [0];
+    for (let j = k + 1, v = salto(j); v != null; j += 2, v = salto(j)) { retas[j].nitido = true; cadeia.push(j + 1); rel.push(rel[rel.length - 1] + v); }
+    if (cadeia.length < 2) continue;
+    const presa = cadeia.findIndex((i) => retas[i].presa);
+    let soma = 0, peso = 0;
+    cadeia.forEach((i, n) => { if (presa >= 0 && n !== presa) return; soma += (retas[i].p[e] - rel[n]) * retas[i].peso; peso += retas[i].peso; });
+    cadeia.forEach((i, n) => { retas[i].p[e] = soma / peso + rel[n]; });
+    k = cadeia[cadeia.length - 1] - 1;
+  }
+}
 /* pts = rastro em px [[x,y]]; op = { livre, ancora: ponta de onde o traço parte (ou null), alvo: a outra ponta (ou null), cantos: [[x,y]] para alinhar }.
    Devolve null (traço curto) ou { v: vértices (o 1º é a âncora), ang: graus de cada parede, fecha }. Fechado sem âncora: v não repete o 1º vértice. */
 function levTracoParedes(pts, op) {
@@ -286,6 +309,8 @@ function levTracoParedes(pts, op) {
   } else trechos = livre ? levTracoRdp(r, 0, n - 1, LEV_TRACO.rdp, []) : levTracoComDegraus(levTracoTrechosComDiagonal(r), degraus);
   const retas = trechos.map((t) => Object.assign(levTracoReta(r, t, livre), { nitido: !!t.nitido }));
   const prender = () => { if (ancora && retas.length) { retas[0].p = ancora.slice(); retas[0].presa = true; } };
+  prender();
+  if (!livre) levTracoQuinas(r, trechos, retas);
   let v;
   for (let guarda = 0; guarda < 400; guarda++) {
     prender();
