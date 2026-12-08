@@ -28,7 +28,7 @@ function levFolhaVizinhos() {
   const pav = levFolhaPav(); levFolha.viz = [];
   if (!pav) return;
   pav.ambientes.forEach((a) => {
-    if (a.id === ed.orig.id || a.conjunto || a.modo === "foto") return;
+    if (a.id === ed.orig.id || a.conjunto || a.modo === "foto" || (ed.amb && ed.amb.veio_de === a.id)) return;
     const d = levDesenhoDoAmbiente(a); if (d.pontos.length < 2) return;
     const pos = a.pos || { x: 0, y: 0 }, pts = d.pontos.map((p) => { const r = levFolhaGirar(levFolhaGiro(a), p); return levFolhaDoPav([r[0] + pos.x, r[1] + pos.y]); });
     levFolha.viz.push({ id: a.id, nome: a.nome, pts, fechado: !!d.fechado });
@@ -149,7 +149,7 @@ function levFolhaDesfez() {
 }
 function levFolhaRemover(id) {
   const f = levAchar(id); if (!f) return;
-  lev.doc.removidos.push({ amb_id: f.amb.amb_id || "", nome: f.amb.nome });
+  levAnotarRemovido(f.pav, f.amb);
   f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== id); levRascApagar(id); levFolha.novos.delete(id); levMarcarSujo();
 }
 // ------------------------------------------------------------------ qual ambiente do projeto é este desenho (botão do nome, no alto)
@@ -168,7 +168,13 @@ function levFolhaEscolher() {
   });
 }
 function levFolhaNomeNaBarra() { const el = document.querySelector("#levd .levd-nome"); if (el) el.textContent = ed.amb.nome + " ▾"; }
-// leva o desenho para o ambiente escolhido (que estava vazio); o de origem some se foi criado pelo risco, senão volta a ficar sem desenho
+// o desenho passado para outro ambiente só sai da origem quando o destino é finalizado (descartar o destino não perde nada)
+function levFolhaSoltarOrigem(a) {
+  const id = a.veio_de; delete a.veio_de; const f = id && levAchar(id); if (!f || (a.cantos || []).length < 2) return;
+  const o = f.amb; levRascApagar(id); if (levSemDesenho(o)) return;
+  LEV_FOLHA_DESENHO.forEach((k) => { if (Array.isArray(o[k])) o[k] = []; }); o.finalizado = false; o.desenho_apagado = levAgora(); o.pos = { x: 0, y: 0, giro: 0 };
+}
+// leva o desenho para o ambiente escolhido (que estava vazio); o de origem some se foi criado pelo risco, senão volta a ficar sem desenho quando o destino for finalizado
 function levFolhaPassarPara(id) {
   const alvo = levAchar(id); if (!alvo || !levSemDesenho(alvo.amb)) return;
   const origem = ed.orig, era = levFolha.novos.has(origem.id), rasc = levClone(alvo.amb);
@@ -177,7 +183,7 @@ function levFolhaPassarPara(id) {
   rasc.pos = Object.assign({}, origem.pos); alvo.amb.pos = Object.assign({}, origem.pos);
   lev.local.rasc[id] = rasc;
   if (era) { levFolhaRemover(origem.id); levFolha.novos.add(id); }
-  else { levRascApagar(origem.id); LEV_FOLHA_DESENHO.forEach((k) => { if (Array.isArray(origem[k])) origem[k] = []; }); origem.finalizado = false; origem.desenho_apagado = levAgora(); origem.pos = { x: 0, y: 0, giro: 0 }; }
+  else rasc.veio_de = origem.id;
   levMarcarSujo();
   ed.orig = alvo.amb; ed.amb = levClone(rasc); lev.amb = id; ed.hist = []; ed.fut = []; ed.veioDe = null;
   levFolhaVizinhos(); levFolhaNomeNaBarra(); levDesFerramentas(); levDesPintar(); levDesPainel();
@@ -188,7 +194,7 @@ function levFolhaPendentesDeGravar() { const pav = levFolhaPav(); return pav ? p
 function levFolhaGravarOutros(lista) {
   lista.forEach((alvo) => {
     const r = levClone(lev.local.rasc[alvo.id]), pos = alvo.pos, nome = alvo.nome;
-    delete r.fechado; r.finalizado = true; ["_em", "_h", "_env", "_sent"].forEach((k) => delete r[k]);
+    delete r.fechado; r.finalizado = true; ["_em", "_h", "_env", "_sent"].forEach((k) => delete r[k]); levFolhaSoltarOrigem(r);
     Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, r, { pos, nome });
     levRascApagar(alvo.id); levFolha.novos.delete(alvo.id);
   });

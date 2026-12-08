@@ -13,7 +13,7 @@ function levDesAbrir(a) {
   const rasc = lev.local.rasc[a.id];
   ed.retMode = false; ed.fundoImg = null; ed.fundoVet = null; ed.fundoModo = ""; ed.fundoCal = null; ed.fundoCarregando = false; ed.fundoPedido = ""; ed.fundoDe = "";
   ed.usaCaneta = false; ed.canetaFim = 0; ed.cena = null;
-  ed.orig = a; ed.amb = levClone(rasc || a); ed.hist = []; ed.fut = []; ed.tool = "canto"; ed.ajuda = "canto"; ed.zonaPts = []; ed.sel = ""; ed.painel = false; ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear(); ed.docSinc = false; ed.selCanto = -1; ed.cantoLivre = false; ed.projCadeia = null; ed.ponta = "fim"; levSelLimpar();
+  ed.orig = a; ed.amb = levClone(rasc || a); ed.hist = []; ed.fut = []; ed.tool = "canto"; ed.ajuda = "canto"; ed.zonaPts = []; ed.sel = ""; ed.painel = false; ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear(); ed.selCanto = -1; ed.cantoLivre = false; ed.projCadeia = null; ed.ponta = "fim"; levSelLimpar();
   ed.amb.cantos = ed.amb.cantos || []; ed.amb.paredes = ed.amb.paredes || []; ed.amb.anotacoes = ed.amb.anotacoes || [];
   levDesCroquiCriar();
   levEsqVaosDoAmbiente(ed.amb).forEach((v) => { if (v.tipo === "porta_janela" && !v.confirmado && v.folhas === "abrir" && !(v.n_folhas > 1)) { v.folhas = "correr"; v.n_folhas = 2; } });      // porta-janela nunca conferida nascia de giro (07/12/2026)
@@ -113,7 +113,7 @@ function levDesBarraSemPular() {
   if (cv) ed.oy -= cv.getBoundingClientRect().top - antes;
 }
 const levDesSnap = () => JSON.stringify(Object.assign({}, ed.amb, { anotacoes: undefined }));      // o desfazer da geometria não leva os riscos do desenho livre (eles têm o desfazer deles)
-function levDesRestaurar(texto) { levSelLimpar(); ed.selCanto = -1; ed.ponta = "fim"; const an = ed.amb.anotacoes || [], era = Object.assign({ x: 0, y: 0 }, ed.orig.pos); ed.amb = JSON.parse(texto); if (!ed.amb.anotacoes) ed.amb.anotacoes = an; if (ed.amb.pos) { ed.orig.pos = Object.assign({}, ed.amb.pos); const m = levFolhaDesgirar(levFolhaGiro(ed.orig), [ed.orig.pos.x - era.x, ed.orig.pos.y - era.y]); ed.ox += m[0] * ed.esc; ed.oy += m[1] * ed.esc; } ed.base0 = levFolhaOrigem(ed.amb); levFolhaVizinhos(); levDesGuardar(); if (ed.docSinc) levDesDocSync(); levDesBarraSemPular(); levDesPintar(); levDesPainel(); }
+function levDesRestaurar(texto) { levSelLimpar(); ed.selCanto = -1; ed.ponta = "fim"; const an = ed.amb.anotacoes || [], era = Object.assign({ x: 0, y: 0 }, ed.orig.pos); ed.amb = JSON.parse(texto); if (!ed.amb.anotacoes) ed.amb.anotacoes = an; if (ed.amb.pos) { ed.orig.pos = Object.assign({}, ed.amb.pos); const m = levFolhaDesgirar(levFolhaGiro(ed.orig), [ed.orig.pos.x - era.x, ed.orig.pos.y - era.y]); ed.ox += m[0] * ed.esc; ed.oy += m[1] * ed.esc; } ed.base0 = levFolhaOrigem(ed.amb); levFolhaVizinhos(); levDesGuardar(); levDesBarraSemPular(); levDesPintar(); levDesPainel(); }
 
 // ------------------------------------------------------------------ coordenadas
 function levDesTela(x, y) { return [x * ed.esc + ed.ox, y * ed.esc + ed.oy]; }
@@ -1379,6 +1379,7 @@ function levDesSalvar() {
   levFolhaRebasear();
   const outros = levFolhaPendentesDeGravar();
   if (outros.length && confirm(`Finalizar também os outros desenhados nesta folha (${outros.map((x) => x.nome).join(", ")})?\n\nCancelar = eles continuam como rascunho.`)) levFolhaGravarOutros(outros);
+  levFolhaSoltarOrigem(a);
   const alvo = ed.orig; delete a.fechado; a.finalizado = a.cantos.length >= 3;      // marcador do Finalizar: o "fechado" da lista só existe depois dele
   if (a.cantos.length >= 2) delete a.desenho_apagado; else if ((alvo.cantos || []).length >= 2) a.desenho_apagado = levAgora();      // vazio de propósito (o computador só aceita assim)
   Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));      ['_em', '_h', '_env', '_sent'].forEach((k) => delete alvo[k]);
@@ -1446,12 +1447,8 @@ function levDesReiniciar() {
   const a = ed.amb, antes = JSON.stringify(a), foto = {};          // este desfazer leva o desenho livre junto (o snapshot normal não leva)
   Object.keys(a.estimadas || {}).forEach((k) => { if (k.startsWith("foto:")) foto[k] = a.estimadas[k]; });
   Object.assign(a, { anotacoes: [], divisorias: [], projecoes: [], niveis: [], comodos: [], objetos: [], estrutura: [], cortes: [], cantos: [], paredes: [], vaos: [], zonas_pd: [], escadas: [], pinos: [], geral_x: null, geral_y: null, diagonais: { ativo: false, d1: null, d2: null }, estimadas: foto, fechado: false, finalizado: false, desenho_apagado: levAgora() });
-  ed.zonaPts = []; ed.sel = ""; ed.docSinc = true;
-  levDesMudou(antes); levDesDocSync(); levDesEnquadrar();
-}
-function levDesDocSync() {                                           // espelha o ambiente do desenho no documento (a lista "Falta medir" lê dele)
-  const alvo = ed.orig, copia = levClone(ed.amb); delete copia.fechado;
-  Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, copia); levMarcarSujo();
+  ed.zonaPts = []; ed.sel = "";                                      // só o rascunho muda: o gravado só é apagado no Finalizar (Descartar traz de volta)
+  levDesMudou(antes); levDesEnquadrar();
 }
 function levZonaEditar(z) {
   levForm("Zona de pé-direito", [{ k: "r", rot: "Rótulo (forro rebaixado, pé-direito duplo, sob viga...)", v: z.rotulo || "" }, { k: "h", rot: "Pé-direito desta zona (cm; vazio = medir depois)", v: z.altura, roda: { min: 200, max: 500, passo: 1, passos: [1, 5], padrao: 270, recolhida: true } }, { html: levBotaoExcluir("Excluir esta zona") }], "Salvar", (r) => {

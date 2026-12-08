@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '185';
+const VERSAO_WEB = '186';
 const VERSAO_WEB_DATA = '08/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -118,10 +118,12 @@ async function carregar(forcar) {
 function comando(tipo, payload, aplicarLocal) {
   const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, tipo, payload, criado: new Date().toISOString(), status: "pendente" };
   estado.fila.push(item);
-  if (!gravar(CHAVE_FILA, estado.fila) && ENVIOS_CONFERIDOS.includes(tipo)) avisar("Atenção: o aparelho está sem espaço para guardar este envio. Não feche o app até ele ser enviado.");
+  const guardado = gravar(CHAVE_FILA, estado.fila);
+  if (!guardado && ENVIOS_CONFERIDOS.includes(tipo)) avisar("Atenção: o aparelho está sem espaço para guardar este envio. Não feche o app até ele ser enviado.");
   if (aplicarLocal) aplicarLocal();
   enviarFila();
   desenhar();
+  return guardado;
 }
 
 async function enviarFila() {
@@ -161,7 +163,7 @@ function conferirEnvios(foto) {
   let mudou = false;
   for (const i of estado.fila) {
     if (!ENVIOS_CONFERIDOS.includes(i.tipo) || (i.status !== "enviado" && i.status !== "erro")) continue;
-    if (ok.has(i.id)) { i.status = "confirmado"; delete i.erro; if (i.payload) delete i.payload.imagem; mudou = true; }       // já chegou: libera o espaço da foto
+    if (ok.has(i.id)) { i.status = "confirmado"; delete i.erro; if (i.payload) { delete i.payload.imagem; delete i.payload.levantamento; delete i.payload.rascunhos; } mudou = true; }       // já chegou: libera o espaço da foto
     else if (erros.has(i.id)) { i.status = "erro"; i.erro = erros.get(i.id); mudou = true; }
   }
   if (mudou) gravar(CHAVE_FILA, estado.fila);
@@ -1581,7 +1583,7 @@ function garantirRevisaoJs() {
   if ("serviceWorker" in navigator) {
     // Versão nova (27/11/2026): procura ao abrir e ao voltar pro app e recarrega sozinho; com uma janela aberta, espera a próxima vez.
     const tinhaControle = !!navigator.serviceWorker.controller;      // só recarrega em atualização, não na primeira instalação
-    navigator.serviceWorker.addEventListener("controllerchange", () => { if (tinhaControle && !document.getElementById("folha")) location.reload(); });
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (tinhaControle && !document.querySelector("#folha, #lev, #levd, #levf")) location.reload(); });      // nunca no meio de um levantamento
     const procurar = () => navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
     navigator.serviceWorker.register("service-worker.js").then(procurar).catch(() => {});
     document.addEventListener("visibilitychange", () => { if (!document.hidden) procurar(); });

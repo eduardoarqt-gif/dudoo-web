@@ -305,7 +305,54 @@ function levRascDoServidor(servidor, enviadoEm) {
     if (levInst(servidor.atualizado_em) >= levInst(loc._em)) delete lev.local.rasc[id];
   });
 }
-function levGravar() { levCarimbarRasc(); gravar(levChave(), { doc: lev.doc, sujo: !!lev.local.sujo, rasc: lev.local.rasc || {}, rascApagados: lev.local.rascApagados || [], cron: lev.local.cron || null, fotosPend: lev.local.fotosPend || [] }); }
+// ------------------------------------------------------------------ junção entre aparelhos (08/12/2026), o par de levantamentojuncao.py
+// Cada ambiente leva `mudado_em` (quando o CONTEÚDO mudou): o Dudoo fica com o mais novo de cada um, e uma cópia velha deste aparelho não desfaz o que foi feito em outro.
+const LEV_FORA_DO_CONTEUDO = ["id", "amb_id", "nome", "nome_aplicado", "pos", "mudado_em", "desenho_apagado", "veio_de", "fechado", "_em", "_h", "_env", "_sent"];
+const levVazio = (v) => v === null || v === undefined || v === "" || v === false || (typeof v === "object" && (Array.isArray(v) ? !v.length : Object.values(v).every(levVazio)));
+const levEstavel = (v) => (Array.isArray(v) ? "[" + v.map(levEstavel).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().filter((k) => !levVazio(v[k])).map((k) => k + ":" + levEstavel(v[k])).join(",") + "}" : JSON.stringify(v));
+function levMarcaAmb(a) { const c = {}; Object.keys(a).forEach((k) => { if (!LEV_FORA_DO_CONTEUDO.includes(k) && !(k === "modo" && a[k] === "desenho")) c[k] = a[k]; }); return levHash(levEstavel(c)); }
+const levAmbientesDe = (doc) => ((doc && doc.pavimentos) || []).flatMap((p) => p.ambientes.map((a) => ({ pav: p, amb: a })));
+function levMarcarBase() { lev.marcas = {}; levAmbientesDe(lev.doc).forEach(({ amb }) => { lev.marcas[amb.id] = levMarcaAmb(amb); }); }
+function levCarimbarAmbientes() {
+  if (!lev.marcas) return;
+  const vazio = levHash("{}");
+  levAmbientesDe(lev.doc).forEach(({ amb }) => { const h = levMarcaAmb(amb); if (lev.marcas[amb.id] === h) return; if (lev.marcas[amb.id] !== undefined || h !== vazio) amb.mudado_em = levAgora(); lev.marcas[amb.id] = h; });
+}
+const levMesmoAmb = (r, a) => !!((r.id && r.id === a.id) || (r.amb_id && r.amb_id === a.amb_id));
+function levAnotarRemovido(pav, a) { lev.doc.removidos.push({ id: a.id, amb_id: a.amb_id || "", nome: a.nome, pavimento: (pav && pav.nome) || "", em: levAgora() }); }
+// Apagado aqui e ainda na foto do Dudoo (o computador não leu o envio): não volta. Mexido DEPOIS em outro aparelho volta.
+const levApagadoAqui = (a) => (lev.local.apagados || []).concat(lev.doc.removidos || []).some((r) => levMesmoAmb(r, a) && levInst(a.mudado_em) <= levInst(r.em));
+function levLimparApagados(servidor) {
+  const doDudoo = levAmbientesDe(servidor).map((x) => x.amb), velho = Date.now() - 60 * 86400000;
+  lev.local.apagados = (lev.local.apagados || []).filter((r) => levInst(r.em) > velho && (!servidor || levInst(servidor.atualizado_em) < levInst(r.em) || doDudoo.some((a) => levMesmoAmb(r, a) && levInst(a.mudado_em) <= levInst(r.em))));
+}
+function levTrazerDoDudoo(servidor) {                        // o que o Dudoo tem de mais novo (ou que falta aqui), sem mexer no que tem rascunho neste aparelho
+  levAmbientesDe(servidor).forEach(({ pav: sp, amb: sa }) => {
+    if (levApagadoAqui(sa)) return;
+    const f = levAmbientesDe(lev.doc).find((x) => levMesmoAmb(sa, x.amb));
+    if (f) {
+      const a = f.amb;
+      if (!a.amb_id && sa.amb_id) { a.amb_id = sa.amb_id; a.nome_aplicado = sa.nome_aplicado || sa.nome; }
+      if (levInst(sa.mudado_em) > levInst(a.mudado_em) && !lev.local.rasc[a.id]) f.pav.ambientes[f.pav.ambientes.indexOf(a)] = Object.assign(levClone(sa), { id: a.id, nome: a.nome, pos: a.pos || sa.pos });
+      return;
+    }
+    let pav = lev.doc.pavimentos.find((p) => p.nome.toLowerCase() === sp.nome.toLowerCase());
+    if (!pav) { pav = levNovoPav(sp.nome, sp.tipo); lev.doc.pavimentos.push(pav); }
+    if (!pav.ambientes.some((a) => a.nome.toLowerCase() === sa.nome.toLowerCase())) pav.ambientes.push(levClone(sa));
+  });
+}
+let levAvisouEspaco = 0;
+function levSemEspaco() {
+  if (Date.now() - levAvisouEspaco < 60000) return;
+  levAvisouEspaco = Date.now();
+  avisar("ATENÇÃO: o aparelho está sem espaço e o levantamento NÃO está sendo salvo. Com internet, toque em Enviar agora e não feche o app.");
+}
+function levGravar() {
+  levCarimbarRasc(); levCarimbarAmbientes();
+  const ok = gravar(levChave(), { doc: lev.doc, sujo: !!lev.local.sujo, rasc: lev.local.rasc || {}, rascApagados: lev.local.rascApagados || [], apagados: lev.local.apagados || [], cron: lev.local.cron || null, fotosPend: lev.local.fotosPend || [], fundosPend: lev.local.fundosPend || [] });
+  if (!ok) levSemEspaco();
+  return ok;
+}
 function levMarcarSujo() { lev.local.sujo = true; levGravar(); }
 function levAchar(ambId) { for (const p of lev.doc.pavimentos) { const a = p.ambientes.find((x) => x.id === ambId); if (a) return { pav: p, amb: a }; } return null; }
 
@@ -323,35 +370,37 @@ function levPuxarDesenhos(servidor) {
 function levCarregar(proj) {
   const local = ler("dudoo_lev_" + proj.id, null), servidor = proj.levantamento || null;
   lev.proj = proj;
-  lev.local = { sujo: !!(local && local.sujo), rasc: (local && local.rasc) || {}, cron: (local && local.cron) || null, fotosPend: (local && local.fotosPend) || [] };
+  lev.local = { sujo: !!(local && local.sujo), rasc: (local && local.rasc) || {}, cron: (local && local.cron) || null, fotosPend: (local && local.fotosPend) || [], fundosPend: (local && local.fundosPend) || [], apagados: (local && local.apagados) || [] };
+  lev.marcas = null;
   const enviadoEm = (local && local.doc && local.doc.atualizado_em) || "";
   if (!local || !local.doc) lev.doc = servidor ? levClone(servidor) : levNovoDoc();
   else if (!local.sujo && servidor && levInst(servidor.atualizado_em) >= levInst(enviadoEm)) lev.doc = levClone(servidor);   // nada por enviar e o Arq já leu o daqui: vale o do Arq
   else {
     lev.doc = local.doc;
-    if (servidor) servidor.pavimentos.forEach((sp) => sp.ambientes.forEach((sa) => {            // o que o Arq tem e aqui falta
-      if (lev.doc.pavimentos.some((p) => p.ambientes.some((a) => (a.amb_id && a.amb_id === sa.amb_id) || a.id === sa.id))) return;
-      let pav = lev.doc.pavimentos.find((p) => p.nome.toLowerCase() === sp.nome.toLowerCase());
-      if (!pav) { pav = levNovoPav(sp.nome, sp.tipo); lev.doc.pavimentos.push(pav); }
-      if (!pav.ambientes.some((a) => a.nome.toLowerCase() === sa.nome.toLowerCase())) pav.ambientes.push(levClone(sa));
-    }));
+    lev.doc.removidos = lev.doc.removidos || [];
+    if (servidor) levTrazerDoDudoo(servidor);
   }
+  lev.doc.removidos = lev.doc.removidos || [];
+  lev.doc.pavimentos.forEach((p) => { p.ambientes = p.ambientes.filter((a) => !levApagadoAqui(a)); });
+  levLimparApagados(servidor);
   if (servidor && local && local.doc) levPuxarDesenhos(servidor);
   lev.local.rascApagados = (local && local.rascApagados) || [];
   levRascDoServidor(servidor, enviadoEm);
-  lev.doc.removidos = lev.doc.removidos || [];
+  levMarcarBase();
   if (!lev.doc.pavimentos.length && !lev.doc.removidos.length) { /* projeto sem estrutura: a pessoa cria */ }
 }
 
 function levEnviar(silencioso) {
+  levCarimbarAmbientes();
   lev.doc.atualizado_em = levAgora();
   const horas = levHorasParaEnviar(), corpo = levClone(lev.doc);
   if (horas) corpo.horas = [horas];
   levCarimbarRasc(); const rasc = {}, agora = levAgora(); Object.keys(lev.local.rasc || {}).forEach((id) => { const r = lev.local.rasc[id]; if (r._env !== r._em) rasc[id] = levClone(r); });
-  comando("levantamento_obra", { projeto: lev.proj.codigo, levantamento: corpo, rascunhos: rasc, rascunhos_removidos: lev.local.rascApagados || [] }, null);
+  const guardado = comando("levantamento_obra", { projeto: lev.proj.codigo, levantamento: corpo, rascunhos: rasc, rascunhos_removidos: lev.local.rascApagados || [] }, null);
   Object.keys(rasc).forEach((id) => { lev.local.rasc[id]._env = rasc[id]._em; lev.local.rasc[id]._sent = agora; }); lev.local.rascApagados = [];
   if (horas) levCronZerar();
-  lev.doc.removidos = []; lev.local.sujo = false; levGravar();
+  if (guardado !== false) { lev.local.apagados = (lev.local.apagados || []).concat(lev.doc.removidos || []); lev.doc.removidos = []; lev.local.sujo = false; }      // sem espaço para guardar o envio: continua "a enviar"
+  levGravar();
   if (!silencioso) avisar("Levantamento enviado ao Dudoo. Os pavimentos e ambientes novos entram no projeto quando o computador abrir.");
 }
 
@@ -795,7 +844,7 @@ function levEstrutura(acao, el) {
     case "pav-exclui": {
       const p = pavimentos.find((x) => x.id === id), comDesenho = p.ambientes.filter((a) => levGeo(a).pontos.length || (a.foto.cotas || []).length || (a.piscinas || []).length).length;
       if (!confirm(comDesenho ? `Excluir "${p.nome}" e os ${p.ambientes.length} ambiente(s), ${comDesenho} com levantamento feito? Isso apaga o levantamento deles. No projeto, ambientes com imagens ou itens só são arquivados.` : `Excluir "${p.nome}"${p.ambientes.length ? " e os " + p.ambientes.length + " ambiente(s)" : ""}?`)) break;
-      p.ambientes.forEach((a) => lev.doc.removidos.push({ amb_id: a.amb_id || "", nome: a.nome }));
+      p.ambientes.forEach((a) => { levAnotarRemovido(p, a); levRascApagar(a.id); });
       lev.doc.pavimentos = pavimentos.filter((x) => x.id !== id); levMarcarSujo(); levDesenhar(); break;
     }
     case "amb-novo": pedirNome("Novo ambiente", "", (nome) => { const a = levNovoAmb(nome); atual().ambientes.push(a); }); break;
@@ -806,7 +855,7 @@ function levEstrutura(acao, el) {
     case "amb-exclui": {
       const f = levAchar(lev.amb), a = f.amb, tem = levGeo(a).pontos.length || (a.foto.cotas || []).length || (a.piscinas || []).length;
       if (!confirm(tem ? `"${a.nome}" já tem levantamento. Excluir mesmo? Isso apaga o desenho e as medidas (no projeto, se tiver imagens ou itens, o ambiente só é arquivado).` : `Excluir "${a.nome}"?`)) break;
-      lev.doc.removidos.push({ amb_id: a.amb_id || "", nome: a.nome }); f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== a.id); levRascApagar(a.id);
+      levAnotarRemovido(f.pav, a); f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== a.id); levRascApagar(a.id);
       lev.tela = "pav"; levMarcarSujo(); levDesenhar(); break;
     }
     case "modo": { const a = levAchar(lev.amb).amb; a.modo = el.dataset.modo; levMarcarSujo(); levDesenhar(); break; }

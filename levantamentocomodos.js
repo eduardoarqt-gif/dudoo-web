@@ -227,7 +227,7 @@ function levComodosSeparar() {
 function levComodosVoltar() {
   const a = ed.amb, pav = levComPavimento(); if (!a.conjunto || !pav) return;
   if (!confirm("Voltar ao desenho conjunto?\n\nOs ambientes criados a partir dele voltam a ficar sem desenho (os que o Dudoo criou novos são apagados). Medidas que você mexeu neles se perdem.")) return;
-  pav.ambientes = pav.ambientes.filter((x) => { if (x.origem_comodo !== ed.orig.id) return true; const veioDaLista = (a.comodos || []).some((c) => c.amb === x.id); if (veioDaLista) { Object.assign(x, { cantos: [], paredes: [], vaos: [], finalizado: false, desenho_apagado: levAgora(), pos: { x: 0, y: 0, giro: 0 } }); delete x.origem_comodo; return true; } levRascApagar(x.id); return false; });
+  pav.ambientes = pav.ambientes.filter((x) => { if (x.origem_comodo !== ed.orig.id) return true; const veioDaLista = (a.comodos || []).some((c) => c.amb === x.id); if (veioDaLista) { Object.assign(x, { cantos: [], paredes: [], vaos: [], finalizado: false, desenho_apagado: levAgora(), pos: { x: 0, y: 0, giro: 0 } }); delete x.origem_comodo; return true; } levAnotarRemovido(pav, x); levRascApagar(x.id); return false; });
   delete a.conjunto; delete ed.orig.conjunto; (a.comodos || []).forEach((c) => { delete c.amb; });
   levDesGuardar(); levMarcarSujo(); levDesFerramentas(); levDesPintar();
   avisar("Voltou ao desenho conjunto.");
