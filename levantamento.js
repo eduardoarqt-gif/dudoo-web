@@ -302,6 +302,17 @@ function levGravar() { levCarimbarRasc(); gravar(levChave(), { doc: lev.doc, suj
 function levMarcarSujo() { lev.local.sujo = true; levGravar(); }
 function levAchar(ambId) { for (const p of lev.doc.pavimentos) { const a = p.ambientes.find((x) => x.id === ambId); if (a) return { pav: p, amb: a }; } return null; }
 
+// Cópia antiga neste aparelho com o ambiente VAZIO e o Dudoo com o desenho: vale o desenho (08/12/2026). Não mexe no que foi apagado de propósito nem no que tem rascunho aqui.
+function levPuxarDesenhos(servidor) {
+  const vazio = (a) => ((a.cantos || []).length < 2) && !((a.foto && a.foto.cotas) || []).length;
+  const doDudoo = []; (servidor.pavimentos || []).forEach((p) => p.ambientes.forEach((a) => { if (!vazio(a)) doDudoo.push(a); }));
+  lev.doc.pavimentos.forEach((p) => p.ambientes.forEach((a, i) => {
+    if (!vazio(a) || a.desenho_apagado || lev.local.rasc[a.id]) return;
+    const s = doDudoo.find((x) => x.id === a.id || (a.amb_id && x.amb_id === a.amb_id)); if (!s) return;
+    p.ambientes[i] = Object.assign(levClone(s), { id: a.id, nome: a.nome, pos: a.pos || s.pos });
+  }));
+}
+
 function levCarregar(proj) {
   const local = ler("dudoo_lev_" + proj.id, null), servidor = proj.levantamento || null;
   lev.proj = proj;
@@ -318,6 +329,7 @@ function levCarregar(proj) {
       if (!pav.ambientes.some((a) => a.nome.toLowerCase() === sa.nome.toLowerCase())) pav.ambientes.push(levClone(sa));
     }));
   }
+  if (servidor && local && local.doc) levPuxarDesenhos(servidor);
   lev.local.rascApagados = (local && local.rascApagados) || [];
   levRascDoServidor(servidor, enviadoEm);
   lev.doc.removidos = lev.doc.removidos || [];

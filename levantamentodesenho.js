@@ -1322,6 +1322,7 @@ function levDesSalvar() {
   const outros = levFolhaPendentesDeGravar();
   if (outros.length && confirm(`Finalizar também os outros desenhados nesta folha (${outros.map((x) => x.nome).join(", ")})?\n\nCancelar = eles continuam como rascunho.`)) levFolhaGravarOutros(outros);
   const alvo = ed.orig; delete a.fechado; a.finalizado = a.cantos.length >= 3;      // marcador do Finalizar: o "fechado" da lista só existe depois dele
+  if (a.cantos.length >= 2) delete a.desenho_apagado; else if ((alvo.cantos || []).length >= 2) a.desenho_apagado = levAgora();      // vazio de propósito (o computador só aceita assim)
   Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));      ['_em', '_h', '_env', '_sent'].forEach((k) => delete alvo[k]);
   levRascApagar(alvo.id); levMarcarSujo(); levDesSair(false);
   if (navigator.onLine) { levEnviar(true); levRedeMudou(); }      // finalizou: sobe na hora (08/12/2026, Eduardo); sem internet fica "a enviar" e vai quando voltar
@@ -1385,7 +1386,7 @@ function levDesReiniciar() {
   if (!confirm("Apagar TUDO deste ambiente e começar do zero?\n\nSão apagados: cantos, paredes e medidas, aberturas, escadas, zonas de pé-direito, detalhes, o desenho livre e as diagonais.\nFicam só: o nome, o pé-direito digitado e a ficha. Dá para desfazer logo em seguida.")) return;
   const a = ed.amb, antes = JSON.stringify(a), foto = {};          // este desfazer leva o desenho livre junto (o snapshot normal não leva)
   Object.keys(a.estimadas || {}).forEach((k) => { if (k.startsWith("foto:")) foto[k] = a.estimadas[k]; });
-  Object.assign(a, { anotacoes: [], divisorias: [], projecoes: [], niveis: [], comodos: [], objetos: [], estrutura: [], cortes: [], cantos: [], paredes: [], vaos: [], zonas_pd: [], escadas: [], pinos: [], geral_x: null, geral_y: null, diagonais: { ativo: false, d1: null, d2: null }, estimadas: foto, fechado: false, finalizado: false });
+  Object.assign(a, { anotacoes: [], divisorias: [], projecoes: [], niveis: [], comodos: [], objetos: [], estrutura: [], cortes: [], cantos: [], paredes: [], vaos: [], zonas_pd: [], escadas: [], pinos: [], geral_x: null, geral_y: null, diagonais: { ativo: false, d1: null, d2: null }, estimadas: foto, fechado: false, finalizado: false, desenho_apagado: levAgora() });
   ed.zonaPts = []; ed.sel = ""; ed.docSinc = true;
   levDesMudou(antes); levDesDocSync(); levDesEnquadrar();
 }

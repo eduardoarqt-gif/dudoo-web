@@ -162,7 +162,7 @@ function levFolhaPassarPara(id) {
   rasc.pos = Object.assign({}, origem.pos); alvo.amb.pos = Object.assign({}, origem.pos);
   lev.local.rasc[id] = rasc;
   if (era) { levFolhaRemover(origem.id); levFolha.novos.add(id); }
-  else { levRascApagar(origem.id); LEV_FOLHA_DESENHO.forEach((k) => { if (Array.isArray(origem[k])) origem[k] = []; }); origem.finalizado = false; origem.pos = { x: 0, y: 0, giro: 0 }; }
+  else { levRascApagar(origem.id); LEV_FOLHA_DESENHO.forEach((k) => { if (Array.isArray(origem[k])) origem[k] = []; }); origem.finalizado = false; origem.desenho_apagado = levAgora(); origem.pos = { x: 0, y: 0, giro: 0 }; }
   levMarcarSujo();
   ed.orig = alvo.amb; ed.amb = levClone(rasc); lev.amb = id; ed.hist = []; ed.fut = []; ed.veioDe = null;
   levFolhaVizinhos(); levFolhaNomeNaBarra(); levDesFerramentas(); levDesPintar(); levDesPainel();
