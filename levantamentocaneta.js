@@ -26,7 +26,7 @@ function levCanetaVer(e) {                                              // todo 
 }
 if (typeof document !== "undefined") {
   ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerover"].forEach((t) => document.addEventListener(t, levCanetaVer, { capture: true, passive: true }));
-  // a mão que cai num botão (desfazer, ferramenta, lixeira) enquanto a caneta escreve não clica
+  // a mão que cai num botão (desfazer, ferramenta, lixeira) enquanto a caneta escreve não clica (na janela: antes de qualquer tratador de clique)
   document.addEventListener("pointerdown", (e) => { levCaneta.bloquear = e.pointerType === "touch" && !!(e.target && e.target.closest && e.target.closest("#levd,#levf,#levdet")) && levCanetaTem() && levCanetaPerto(LEV_CANETA.botao); }, true);
-  document.addEventListener("click", (e) => { if (!levCaneta.bloquear) return; levCaneta.bloquear = false; e.preventDefault(); e.stopPropagation(); }, true);
+  window.addEventListener("click", (e) => { if (!levCaneta.bloquear) return; levCaneta.bloquear = false; e.preventDefault(); e.stopPropagation(); }, true);
 }
