@@ -331,3 +331,4 @@ body.qd-aberto #abas{display:none}
 #levd-cota .btn.peq{flex:none;margin:0}#levd-cota input{flex:1;min-width:0;width:0;box-sizing:border-box;font:600 22px Jost,sans-serif;padding:6px 10px;border:2px solid #E2572B;border-radius:8px;background:#fff;color:#1F1E1B;-webkit-user-select:text;user-select:text}
 .levd-cota-aviso{font-size:13px;color:#5B5953;margin-top:6px}.levd-cota-aviso:empty{display:none}.levd-cota-aviso.erro{color:#B3261E}
 #levd-tinta{position:absolute;z-index:1;pointer-events:none}
+#levd button.levd-nome{border:0;background:transparent;font-family:inherit;color:inherit;min-height:32px;cursor:pointer}
