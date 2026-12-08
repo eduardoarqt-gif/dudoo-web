@@ -800,6 +800,7 @@ function levDesParedeSoltar(g, e) {
   const fimT = rastro[rastro.length - 1], ref = n ? tela(a.cantos[levDesIdxPonta()]) : null, outra = n >= 2 ? tela(a.cantos[levDesIdxPonta() === 0 ? n - 1 : 0]) : null;
   g.rastro = rastro.slice(0, -1);
   const res = levDesLerTraco(g, fimT[0], fimT[1]);
+  a.traco_diag = { v: typeof VERSAO_WEB !== "undefined" ? VERSAO_WEB : "", em: new Date().toISOString(), livre: !!ed.livre, rastro: rastro.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]), cru: (g.cru || []).slice(0, 4000) };      // TEMPORÁRIO (08/12/2026): o traço cru vai no rascunho para achar o recuo que some no aparelho; tirar depois
   let novas;
   if (res.varias) { const v = res.v.map(tela); novas = v.slice(1).map((q, k) => [v[k], q]); if (res.fecha && !n) novas.push([v[v.length - 1], v[0]]); }
   else if (res.fecha) novas = [[ref, outra]];
@@ -847,6 +848,7 @@ function levDesTintaApagar() {
 function levDesTracoAndar(g, e) {                                      // um evento do traço de parede (inclui os pontos intermediários que o iPad junta num evento só)
   const pressao = e.pointerType === "pen" ? e.pressure : 0.5, saindo = levTracoSaindo(g.am, pressao);
   levTracoAmostra(g.am, { x: e.clientX, y: e.clientY, t: e.timeStamp, p: pressao });
+  (g.cru || (g.cru = [])).push([Math.round(e.clientX * 10) / 10, Math.round(e.clientY * 10) / 10, Math.round(pressao * 100) / 100, Math.round(e.timeStamp)]);
   if (!saindo) {                                                       // caneta saindo do vidro: o tranco não entra no rastro
     const juntos = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
     (juntos.length ? juntos : [e]).forEach((c) => { const u = g.rastro[g.rastro.length - 1]; if (Math.abs(c.clientX - u[0]) + Math.abs(c.clientY - u[1]) >= 1) g.rastro.push([c.clientX, c.clientY]); });
