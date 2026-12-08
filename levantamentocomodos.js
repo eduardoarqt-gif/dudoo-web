@@ -23,9 +23,10 @@ function levComTBorda(poly, p) {                                          // { i
   }
   return melhor;
 }
-function levComCortar(poly, A, B) {                                       // corta o polígono pela corda A-B (pontas na borda); devolve [p1, p2] ou null
+function levComCortar(poly, caminho) {                                    // corta o polígono pelo caminho (reta, L ou U) com as pontas na borda; devolve [p1, p2] ou null
+  const A = caminho[0], B = caminho[caminho.length - 1], quinas = caminho.slice(1, -1);
   const ea = levComTBorda(poly, A), eb = levComTBorda(poly, B); if (!ea || !eb) return null;
-  const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; if (!levComDentro(poly, mid)) return null;
+  const mid = [(A[0] + caminho[1][0]) / 2, (A[1] + caminho[1][1]) / 2]; if (!levComDentro(poly, mid)) return null;
   const P = []; let ia = -1, ib = -1;
   for (let i = 0; i < poly.length; i++) {
     const v = poly[i]; P.push(v);
@@ -39,8 +40,24 @@ function levComCortar(poly, A, B) {                                       // cor
   }
   if (ia < 0 || ib < 0 || ia === ib) return null;
   const n = P.length, ciclo = (de, ate) => { const r = []; for (let k = de; ; k = (k + 1) % n) { r.push(P[k]); if (k === ate) break; } return r; };
-  const p1 = ciclo(ia, ib), p2 = ciclo(ib, ia);
+  const p1 = ciclo(ia, ib).concat(quinas.slice().reverse()), p2 = ciclo(ib, ia).concat(quinas);
   return p1.length >= 3 && p2.length >= 3 ? [p1, p2] : null;
+}
+// Caminho de divisórias que atravessa a face: sai da borda, passa por quinas soltas dentro dela e volta à borda (divisória em L ou U, 07/12/2026)
+function levComCaminho(poly, segs) {
+  const perto = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= LEV_COM_TOL, sentidos = (s) => [[s[0], s[1]], [s[1], s[0]]];
+  const busca = (pts, usados) => {
+    const fim = pts[pts.length - 1];
+    if (levComTBorda(poly, fim)) { const r = levComCortar(poly, pts); return r ? { partes: r, usados } : null; }
+    if (!levComDentro(poly, fim)) return null;
+    for (let j = 0; j < segs.length; j++) {
+      if (usados.includes(j)) continue;
+      for (const [p, q] of sentidos(segs[j])) { if (!perto(p, fim) || pts.some((x) => perto(x, q))) continue; const r = busca(pts.concat([q]), usados.concat(j)); if (r) return r; }
+    }
+    return null;
+  };
+  for (let k = 0; k < segs.length; k++) for (const [p, q] of sentidos(segs[k])) { if (!levComTBorda(poly, p)) continue; const r = busca([p, q], [k]); if (r) return r; }
+  return null;
 }
 function levComodosFaces() {                                              // polígonos (cm) em que as divisórias dividem o contorno fechado
   const a = ed.amb; if (!a.fechado) return [];
@@ -48,11 +65,9 @@ function levComodosFaces() {                                              // pol
   let faces = [base.map((p) => [p[0], p[1]])], pend = (a.divisorias || []).map(levDivSeg).filter(Boolean), mudou = true;
   while (mudou && pend.length) {
     mudou = false;
-    for (let k = 0; k < pend.length && !mudou; k++) {
-      for (let f = 0; f < faces.length; f++) {
-        const r = levComCortar(faces[f], pend[k][0], pend[k][1]);
-        if (r) { faces.splice(f, 1, r[0], r[1]); pend.splice(k, 1); mudou = true; break; }
-      }
+    for (let f = 0; f < faces.length; f++) {
+      const r = levComCaminho(faces[f], pend);
+      if (r) { faces.splice(f, 1, ...r.partes); pend = pend.filter((_, k) => !r.usados.includes(k)); mudou = true; break; }
     }
   }
   return faces.filter((p) => levComArea(p) > 100);

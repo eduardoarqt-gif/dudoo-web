@@ -3,7 +3,7 @@
 "use strict";
 
 const LEV_LUPA = { lado: 168, zoom: 2.4, margem: 10, direita: 64, folga: 70 };      // px de tela; `direita` desvia da coluna desfazer/refazer
-const LEV_LUPA_DEDO = ["parede", "divisoria", "canto", "vao", "divvao", "estnovo", "retangulo", "projnova", "projmover", "projfim", "nivelmover", "pino", "objmover", "zona", "escada"];
+const LEV_LUPA_DEDO = ["parede", "linha", "canto", "vao", "divvao", "estnovo", "retangulo", "projmover", "projfim", "nivelmover", "pino", "objmover", "zona", "escada"];
 let levLupaQuadro = 0;
 
 // ponteiro que a lupa acompanha agora (null = escondida)

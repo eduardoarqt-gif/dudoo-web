@@ -149,12 +149,23 @@ function levEstNaPonta(o, w) {                                           // pert
   return [-1, 1].some((k) => Math.hypot(w[0] - o.x - u[0] * k, w[1] - o.y - u[1] * k) < raio);
 }
 function levEstMoverInicio(o, w) { ed.arrasto = { tipo: "objmover", lista: "estrutura", id: o.id, dx: o.x - w[0], dy: o.y - w[1], antes: levDesSnap(), mexeu: false }; }
-function levEstDown(w, ponteiro) {                                       // ferramenta Estrutura: arrastar peça do tipo escolhido move; no resto desenha uma nova
+function levEstDown(w, e) {                                       // ferramenta Estrutura: arrastar peça do tipo escolhido move; no resto desenha uma nova
   const tipo = ed.estTipo || "pilar", o = tipo === "pilar" ? levEstPilarEm(w) : levEstVigaEm(w);
   if (o && !(o.tipo === "viga" && levEstNaPonta(o, w))) { levEstMoverInicio(o, w); return; }
-  if (ponteiro === "touch" && ed.usaCaneta) return;                      // com a caneta em uso o dedo só move o papel
+  if (e.pointerType === "touch" && ed.usaCaneta) return;                  // com a caneta em uso o dedo só move o papel
   const pilar = tipo === "viga" ? levEstPilarEm(w) : null;
-  ed.arrasto = { tipo: "estnovo", est: tipo, p0: pilar ? [pilar.x, pilar.y] : levEstPonto(w).q, antes: levDesSnap(), mexeu: false, res: null, am: [] };
+  const p0 = pilar ? [pilar.x, pilar.y] : levEstPonto(w).q;
+  if (tipo === "viga") { ed.arrasto = levLinhaNovo("viga", w, e, { p0 }); return; }      // viga é linha: mesmo traço das paredes
+  ed.arrasto = { tipo: "estnovo", est: tipo, p0, antes: levDesSnap(), mexeu: false, res: null, am: [] };
+}
+function levEstFimViga(g, ini, w) {                                     // onde a viga que sai de `ini` termina: eixo, face ou pilar
+  let fim = [w[0], w[1]], snap = null; const dx = w[0] - ini[0], dy = w[1] - ini[1];
+  if (!ed.livre && Math.hypot(dx, dy) > 0) { snap = levTracoEixo(g, dx * ed.esc, dy * ed.esc); const r = snap * Math.PI / 180, pr = Math.max(0, dx * Math.cos(r) + dy * Math.sin(r)); fim = [ini[0] + pr * Math.cos(r), ini[1] + pr * Math.sin(r)]; }
+  const pilar = levEstPilarEm(w), p = levEstPonto(pilar ? [pilar.x, pilar.y] : fim);
+  if (snap == null) fim = pilar ? [pilar.x, pilar.y] : p.q;
+  else if (snap % 180 === 0) fim = [pilar ? pilar.x : p.q[0], ini[1]];
+  else if (Math.abs(snap % 180) === 90) fim = [ini[0], pilar ? pilar.y : p.q[1]];
+  return { fim, guias: p.guias };
 }
 function levEstPrevia(g, w) {                                            // peça sendo desenhada, cotas temporárias e linhas guia
   const ini = g.p0, dec = (v) => Math.round(v * 10) / 10, fora = 24 / ed.esc;
@@ -166,19 +177,14 @@ function levEstPrevia(g, w) {                                            // peç
     ed.guias = p.guias; ed.cotasArr = [{ a: [x0, y0 - fora], b: [x1, y0 - fora], txt: levFmt(larg) }, { a: [x0 - fora * 1.4, y0], b: [x0 - fora * 1.4, y1], txt: levFmt(prof) }];
     return o;
   }
-  let fim = [w[0], w[1]], snap = null; const dx = w[0] - ini[0], dy = w[1] - ini[1];
-  if (!ed.livre && Math.hypot(dx, dy) > 0) { snap = levTracoEixo(g, dx * ed.esc, dy * ed.esc); const r = snap * Math.PI / 180, pr = Math.max(0, dx * Math.cos(r) + dy * Math.sin(r)); fim = [ini[0] + pr * Math.cos(r), ini[1] + pr * Math.sin(r)]; }
-  const pilar = levEstPilarEm(w), p = levEstPonto(pilar ? [pilar.x, pilar.y] : fim);
-  if (snap == null) fim = pilar ? [pilar.x, pilar.y] : p.q;
-  else if (snap % 180 === 0) fim = [pilar ? pilar.x : p.q[0], ini[1]];
-  else if (Math.abs(snap % 180) === 90) fim = [ini[0], pilar ? pilar.y : p.q[1]];
+  const { fim, guias } = levEstFimViga(g, ini, w);
   const comp = Math.hypot(fim[0] - ini[0], fim[1] - ini[1]); if (comp < 10) { ed.cotasArr = null; ed.guias = null; return null; }
   const ux = (fim[0] - ini[0]) / comp, uy = (fim[1] - ini[1]) / comp, ang = dec(((Math.atan2(uy, ux) * 180 / Math.PI) % 360 + 360) % 360);
   const o = { tipo: "viga", giro: ang, larg: dec(comp), prof: levObjPadrao("viga").prof, x: dec((ini[0] + fim[0]) / 2), y: dec((ini[1] + fim[1]) / 2) };
   const pts = levDesPontosGeo();                                         // desenhada sobre a face de uma parede: fica dentro dela, alinhada à face
   if (ed.amb.fechado && pts.length >= 3) for (let i = 0; i < ed.amb.cantos.length; i++) { const s = levDesParedeSeg(i); if (!s || levDesDistSeg(ini, s[0], s[1]) > 0.6 || levDesDistSeg(fim, s[0], s[1]) > 0.6) continue; const n = levDesForaNormal(s, pts); o.x = dec(o.x + n[0] * o.prof / 2); o.y = dec(o.y + n[1] * o.prof / 2); break; }
   const nx = uy, ny = -ux, af = o.prof / 2 + fora;
-  ed.guias = p.guias; ed.cotasArr = [{ a: [ini[0] + nx * af, ini[1] + ny * af], b: [fim[0] + nx * af, fim[1] + ny * af], txt: `${levFmt(o.larg)} cm · ${levFmt(ang)}°` }];
+  ed.guias = guias; ed.cotasArr = [{ a: [ini[0] + nx * af, ini[1] + ny * af], b: [fim[0] + nx * af, fim[1] + ny * af], txt: `${levFmt(o.larg)} cm · ${levFmt(ang)}°` }];
   return o;
 }
 function levEstCriar(base, antes) {                                      // entra na planta como estimativa e abre a ficha já com o que foi desenhado
@@ -189,7 +195,7 @@ function levEstSoltar(g) { ed.guias = null; ed.cotasArr = null; if (g.res) levEs
 function levEstToque(w) {                                                // toque: abre a ficha da peça; no vazio, o pilar padrão 20 x 20
   const tipo = ed.estTipo || "pilar", viga = levEstVigaEm(w), o = levEstPilarEm(w) || (viga && !(tipo === "pilar" && levEstNaPonta(viga, w)) ? viga : null);
   if (o) { levObjEditar(o.id, null, "estrutura"); return; }
-  if (tipo === "viga") { avisar("Arraste do início ao fim para desenhar a viga."); return; }
+  if (tipo === "viga") { avisar("Risque do início ao fim para desenhar a viga."); return; }
   levEstCriar(levEstEncostar({ tipo: "pilar", giro: 0, larg: 20, prof: 20, x: Math.round(w[0]), y: Math.round(w[1]) }), levDesSnap());
 }
 // Pilar com o mesmo contorno e miolo das paredes: onde encosta não sobra linha e o miolo é um só (o miolo da parede é repintado só sob o pilar).
