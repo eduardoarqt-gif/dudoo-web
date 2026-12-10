@@ -48,7 +48,7 @@ function levFolhaPintar(ctx) {
     } else { ctx.lineWidth = esp; ctx.stroke(); }
     const c = v.pts.reduce((t, p) => [t[0] + p[0] / v.pts.length, t[1] + p[1] / v.pts.length], [0, 0]), [cx, cy] = levDesTela(c[0], c[1]);
     ctx.font = "600 13px Jost, sans-serif"; const nome = v.nome + " ›", larg = Math.max(64, ctx.measureText(nome).width + 24);
-    v.caixa = { x: cx, y: cy, w: larg };                              // o NOME é o único alvo para passar a editar o vizinho
+    v.caixa = { x: cx, y: cy, w: larg };                              // o NOME troca com um toque; área e paredes, com dois
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(cx - larg / 2, cy - 15, larg, 30, 15); else ctx.rect(cx - larg / 2, cy - 15, larg, 30);
     ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = "#6f6b62"; ctx.stroke();
     ctx.fillStyle = "#3d3a34"; ctx.textBaseline = "middle"; ctx.fillText(nome, cx, cy + 1);
@@ -56,9 +56,36 @@ function levFolhaPintar(ctx) {
   ctx.restore();
 }
 const levFolhaCantos = () => levFolha.viz.flatMap((v) => v.pts);
-function levFolhaVizinhoEm(w) {                                          // só a etiqueta com o nome; área e paredes do vizinho não respondem a toque
+function levFolhaVizinhoEm(w) {                                          // a etiqueta com o nome do vizinho
   const [x, y] = levDesTela(w[0], w[1]);
   return levFolha.viz.find((v) => v.caixa && Math.abs(x - v.caixa.x) <= v.caixa.w / 2 + 4 && Math.abs(y - v.caixa.y) <= 22) || null;
+}
+// Vizinho sob o ponto (área ou parede, com a espessura para fora), nunca o que é do ambiente aberto.
+function levFolhaVizinhoSob(w) {
+  const raio = 20 / ed.esc, esp = (lev.doc && lev.doc.espessura_parede) || 15;
+  return levFolhaVizinhoEm(w) || levFolha.viz.find((v) => (v.fechado && levDentro(w, v.pts))
+    || v.pts.some((p, k) => (v.fechado || k + 1 < v.pts.length) && levDesDistSeg(w, p, v.pts[(k + 1) % v.pts.length]) < Math.max(raio * 0.8, esp))) || null;
+}
+function levFolhaEhMeu(w) {
+  const a = ed.amb, raio = 20 / ed.esc, pts = levDesPontosGeo();
+  return (a.fechado && levDentro(w, pts)) || pts.some((p) => Math.hypot(p[0] - w[0], p[1] - w[1]) < raio) || a.cantos.some((_, i) => { const s = levDesParedeSeg(i); return s && levDesDistSeg(w, s[0], s[1]) < raio; })
+    || !!levDesPinoEm(w) || !!(a.fechado && levDivEm(w, raio * 0.7)) || !!levDesVaoEm(w, raio)                          // arco/folha da própria porta abre por cima do vizinho
+    || (ed.selos || []).some((l) => { const [x, y] = levDesTela(w[0], w[1]); return Math.hypot(x - l.x, y - l.y) < 18; });
+}
+// Toque num vizinho, em QUALQUER ferramenta (10/12/2026): no nome entra na hora; na área ou na parede, dois toques. O 1º toque não cria canto, ponto nem abertura.
+// Devolve true quando o toque era do vizinho (nada mais acontece com ele). Dedo/palma em aparelho com caneta nem chegam aqui.
+function levFolhaToqueVizinho(w, rot, px, py) {
+  const agora = Date.now(), t = ed.vizTrocou;
+  if (t && agora - t.em < 600 && Math.hypot(px - t.x, py - t.y) < 40) return true;          // o 2º toque de quem tocou duas vezes no nome: já entrou
+  if (!levFolha.viz.length || ed.retMode || rot) return false;
+  const v = !levFolhaEhMeu(w) && levFolhaVizinhoSob(w);
+  if (!v) { ed.vizToque = null; return false; }
+  const nome = ed.toqueCurto && levFolhaVizinhoEm(w) === v && levFolhaVizinhoEm(levDesMundo(...ed.toqueCurto)) === v;
+  const antes = ed.vizToque, duplo = ed.toqueLeve && antes && antes.id === v.id && agora - antes.em < 700;
+  if (!nome && !duplo) { ed.vizToque = ed.toqueLeve ? { id: v.id, em: agora } : null; avisar(`Toque duas vezes para editar ${v.nome}. Nada foi criado.`); return true; }
+  ed.vizToque = null;
+  levFolhaTrocar(v.id, "Agora editando " + v.nome + "."); ed.vizTrocou = { em: agora, x: px, y: py };
+  return true;
 }
 // Passa a editar outro ambiente da mesma folha sem tirar nada do lugar na tela. O atual fica como rascunho (nada se perde nem é finalizado sozinho).
 function levFolhaTrocar(id, aviso) {
@@ -71,7 +98,7 @@ function levFolhaTrocar(id, aviso) {
   if (ed.dd) { ed.dd.desmontarBarra(); ed.dd = null; }
   lev.amb = id; levDesAbrir(alvo.amb);
   const h = levFolha.hist[id]; if (h && h.texto === levDesSnap()) { ed.hist = h.hist; ed.fut = h.fut; ed.veioDe = h.veioDe; }      // só vale se o desenho está como foi deixado
-  ed.livre = livre; ed.usaCaneta = usaCaneta; if (tool === "mover" || tool === "canto") ed.tool = tool;
+  ed.livre = livre; ed.usaCaneta = usaCaneta; if (["mover", "canto", "vao", "divisoria"].includes(tool)) ed.tool = tool;      // a borracha não vai junto: lá apagaria sem querer
   if (levFolhaGiro(ed.orig) === g1) {
     const d = levFolhaDoPav(zero);
     levDesFerramentas();                                                  // a altura das barras muda o topo do papel: medir depois delas
@@ -124,10 +151,10 @@ function levFolhaRiscoSolto(g, rastro) {
   const dentro = (poli) => mundo.filter((w) => levDentro(w, poli)).length > mundo.length * 0.6;
   if (a.fechado && dentro(levDesPontosGeo())) return false;               // risco dentro do próprio ambiente: não é outro cômodo
   for (const v of levFolha.viz) {
-    if (v.fechado) { if (dentro(v.pts)) { levDesTracoRecusado(`Esse risco está dentro de ${v.nome}: toque no nome dele para editar. Nada foi criado.`); return true; } continue; }
+    if (v.fechado) { if (dentro(v.pts)) { levDesTracoRecusado(`Esse risco está dentro de ${v.nome}: toque duas vezes nele para editar. Nada foi criado.`); return true; } continue; }
     const em = levTracoEmenda(rastro, [{ lado: "ini", p: tela(v.pts[0]) }, { lado: "fim", p: tela(v.pts[v.pts.length - 1]) }], "fim");
     if (!em) continue;
-    levDesTracoRecusado(`Para continuar ${v.nome}, toque primeiro no nome dele. Nada foi criado.`);
+    levDesTracoRecusado(`Para continuar ${v.nome}, toque primeiro duas vezes nele (ou no nome). Nada foi criado.`);
     return true;
   }
   const proprios = levDesPontosGeo().map(tela), t = levTracoParedes(rastro, { livre: ed.livre, cantos: proprios.concat(levFolhaCantos().map(tela)) });
