@@ -93,15 +93,15 @@ function levColaVizinhos(pav, id) {
 }
 // o estado de um vizinho que a cola pode mudar (para o Desfazer e o Descartar devolverem)
 function levColaEstado(o) {
-  const r = lev.local.rasc[o.id], campo = (x) => (x ? { cantos: levClone(x.cantos || []), pos: x.pos ? Object.assign({}, x.pos) : null } : null);
+  const r = lev.local.rasc[o.id], campo = (x) => (x ? { cantos: levClone(x.cantos || []), vaos: levClone(x.vaos || []), pos: x.pos ? Object.assign({}, x.pos) : null } : null);
   return { pos: o.pos ? Object.assign({}, o.pos) : null, gravado: campo(o), rasc: campo(r) };
 }
 function levColaVoltar(estados) {
   Object.entries(estados).forEach(([id, e]) => {
     const f = levAchar(id); if (!f) return;
     if (e.pos) f.amb.pos = Object.assign({}, e.pos);
-    if (e.gravado) f.amb.cantos = levClone(e.gravado.cantos);
-    const r = lev.local.rasc[id]; if (r && e.rasc) { r.cantos = levClone(e.rasc.cantos); if (e.rasc.pos) r.pos = Object.assign({}, e.rasc.pos); }
+    if (e.gravado) { f.amb.cantos = levClone(e.gravado.cantos); f.amb.vaos = levClone(e.gravado.vaos); }
+    const r = lev.local.rasc[id]; if (r && e.rasc) { r.cantos = levClone(e.rasc.cantos); r.vaos = levClone(e.rasc.vaos); if (e.rasc.pos) r.pos = Object.assign({}, e.rasc.pos); }
   });
 }
 // grava no vizinho o resultado da conta: lugar na planta e, se esticou, os cantos (no desenho que vale: rascunho se houver)
@@ -168,4 +168,74 @@ function levColaObra(esp0, esp1) {
       Object.entries(res).forEach(([k, r]) => { levColaGravar(pav.ambientes.find((x) => x.id === k), r); feitos.add(k); });
     });
   });
+}
+
+// ------------------------------------------------------------------ porta/janela da parede em comum: UMA só (10/12/2026)
+// aberturas das paredes de um desenho, no lugar que têm na planta
+function levGemeoItens(amb, desenho, pos, espObra) {
+  const pts = levColaContorno(desenho, pos); if (!pts) return [];
+  const paredes = levColaParedes(pts), esp = desenho.espessura_parede || espObra, saida = [];
+  (desenho.vaos || []).forEach((v) => {
+    const w = paredes[v.parede]; if (!w) return;
+    const [ini, fim] = levIntervalo(v, w.c);
+    if (isFinite(ini) && isFinite(fim)) saida.push({ amb, vao: v, w, esp, p0: [w.p[0] + w.u[0] * ini, w.p[1] + w.u[1] * ini], p1: [w.p[0] + w.u[0] * fim, w.p[1] + w.u[1] * fim] });
+  });
+  return saida;
+}
+// mesma abertura vista dos dois lados: paredes de frente, mesmo trecho (mais da metade da menor) e mesma altura no muro
+function levMesmaAbertura(a, b) {
+  const familia = (t) => (t === "porta_janela" ? "porta" : t), va = a.vao, vb = b.vao, wa = a.w, wb = b.w;
+  if (a.amb === b.amb || familia(va.tipo) !== familia(vb.tipo) || levColaPonto(wa.n, wb.n) > -0.98) return false;
+  const d = levColaPonto([b.p0[0] - a.p0[0], b.p0[1] - a.p0[1]], wa.n); if (d < -0.5 || d > 2 * Math.max(a.esp, b.esp) - 0.5) return false;
+  const t = [b.p0, b.p1].map((q) => levColaPonto([q[0] - a.p0[0], q[1] - a.p0[1]], wa.u)).sort((x, y) => x - y), larg = Math.hypot(a.p1[0] - a.p0[0], a.p1[1] - a.p0[1]);
+  if (Math.min(t[1], larg) - Math.max(t[0], 0) <= 0.5 * Math.min(larg, t[1] - t[0])) return false;
+  const faixa = (v) => [Number(v.peitoril || 0), Number(v.peitoril || 0) + Number(v.altura || 210)];
+  return Math.min(faixa(va)[1], faixa(vb)[1]) > Math.max(faixa(va)[0], faixa(vb)[0]);
+}
+// { "amb|vao" repetido: item da primeira vez } de UM pavimento; `desenhoDe(a)` = o desenho que vale (o aberto, o rascunho ou o gravado)
+function levGemeas(pav, desenhoDe) {
+  const primeiras = [], saida = new Map(), obra = lev.doc.espessura_parede;
+  pav.ambientes.forEach((a) => {
+    if (a.conjunto) return;
+    const d = desenhoDe(a); if (!d || !a.pos && !d.pos) return;
+    levGemeoItens(a.id, d, a.pos || d.pos, obra).forEach((item) => {
+      const k = primeiras.findIndex((o) => levMesmaAbertura(o, item));
+      if (k < 0) primeiras.push(item); else { saida.set(a.id + "|" + item.vao.id, primeiras[k]); primeiras.splice(k, 1); }
+    });
+  });
+  return saida;
+}
+// editou ou apagou a abertura de um lado: o outro lado acompanha (apagar pergunta)
+const LEV_GEMEO_CAMPOS = ["tipo", "largura", "altura", "peitoril", "folhas", "n_folhas"], LEV_GEMEO_LUGAR = ["parede", "distancia", "ref", "centralizado", "largura"];
+function levGemeoPropagar(antes) {
+  const a = ed.amb, prev = antes ? JSON.parse(antes) : null, pav = prev && ed.orig && levFolhaPav(); if (!pav) return;
+  const mudaram = (prev.vaos || []).map((v) => [v, (a.vaos || []).find((x) => x.id === v.id)]).filter(([v, n]) => !n || [...LEV_GEMEO_CAMPOS, ...LEV_GEMEO_LUGAR].some((k) => v[k] !== n[k]));
+  if (!mudaram.length) return;
+  const obra = lev.doc.espessura_parede, meusAntes = levGemeoItens(ed.orig.id, prev, prev.pos || ed.orig.pos, obra), meus = levGemeoItens(ed.orig.id, a, ed.orig.pos, obra), estados = {};
+  mudaram.forEach(([v, novo]) => {
+    const item = meusAntes.find((x) => x.vao.id === v.id); if (!item) return;
+    pav.ambientes.forEach((o) => {
+      if (o.id === ed.orig.id || o.conjunto || !o.pos) return;
+      const d = levDesenhoDoAmbiente(o); if (!d.fonte || !d.fechado) return;
+      const par = levGemeoItens(o.id, d.fonte, o.pos, obra).find((x) => levMesmaAbertura(item, x)); if (!par) return;
+      if (!novo) {
+        if (!confirm(`Essa abertura também está desenhada em ${o.nome} (parede em comum). Apagar lá também?\n\nCancelar = ela continua lá e segue contando uma vez.`)) return;
+        estados[o.id] = estados[o.id] || levColaEstado(o);
+        d.fonte.vaos = d.fonte.vaos.filter((x) => x.id !== par.vao.id); return;
+      }
+      estados[o.id] = estados[o.id] || levColaEstado(o);
+      const alvo = d.fonte.vaos.find((x) => x.id === par.vao.id);
+      LEV_GEMEO_CAMPOS.forEach((k) => { if (v[k] !== novo[k]) alvo[k] = novo[k]; });
+      const meu = meus.find((x) => x.vao.id === v.id);
+      if (meu && LEV_GEMEO_LUGAR.some((k) => v[k] !== novo[k])) {                   // mudou de lugar (ou de largura): vai para o mesmo trecho
+        const t = [meu.p0, meu.p1].map((q) => levColaPonto([q[0] - par.w.p[0], q[1] - par.w.p[1]], par.w.u));
+        alvo.ref = "inicio"; alvo.distancia = Math.max(0, Math.round(Math.min(...t) * 10) / 10); alvo.centralizado = false;
+      }
+    });
+  });
+  if (!Object.keys(estados).length) return;
+  const passo = levFolha.colaPor.get(antes) || {}; levFolha.colaPor.set(antes, Object.assign({}, estados, passo));
+  const guarda = (levFolha.colados[ed.orig.id] = levFolha.colados[ed.orig.id] || {});
+  Object.entries(estados).forEach(([k, e]) => { if (!guarda[k]) guarda[k] = e; });
+  levMarcarSujo(); levFolhaVizinhos();
 }

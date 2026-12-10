@@ -21,18 +21,26 @@ function levEsqAmbientes() {                                           // todos 
   const lista = []; (lev.doc.pavimentos || []).forEach((p) => p.ambientes.forEach((a) => { if (!a.conjunto) lista.push(ed && ed.amb && ed.orig && ed.orig.id === a.id ? ed.amb : (lev.local.rasc && lev.local.rasc[a.id]) || a); }));
   return lista;
 }
+// aberturas repetidas por causa da parede em comum (de todos os pavimentos)
+function levEsqRepetidas() {
+  const saida = new Map(); if (typeof levGemeas !== "function") return saida;
+  const desenho = (a) => (ed && ed.amb && ed.orig && ed.orig.id === a.id ? ed.amb : (lev.local.rasc && lev.local.rasc[a.id]) || a);
+  (lev.doc.pavimentos || []).forEach((p) => levGemeas(p, desenho).forEach((v, k) => saida.set(k, v)));
+  return saida;
+}
 function levEsqGrupos() {                                              // [{ chave, codigo, nome, largura, altura, peitoril, material, qtd, ambientes }] na ordem do 1º aparecimento
   const oficiais = lev.doc.codigos_esquadrias || {}, grupos = new Map();
+  const gem = levEsqRepetidas();
   levEsqAmbientes().forEach((a) => levEsqVaosDoAmbiente(a).forEach((v) => {
-    const d = levDadosUtil2000(v); if (!d) return;
+    const dona = gem.get(a.id + "|" + v.id), d = levDadosUtil2000(dona ? dona.vao : v); if (!d) return;
     let g = grupos.get(d.chave); if (!g) { g = Object.assign({ qtd: 0, ambientes: [], codigo: oficiais[d.chave] || "" }, d); grupos.set(d.chave, g); }
-    g.qtd++; if (!g.ambientes.includes(a.nome)) g.ambientes.push(a.nome);
+    if (!dona) g.qtd++; if (!g.ambientes.includes(a.nome)) g.ambientes.push(a.nome);          // porta/janela da parede em comum conta uma vez só
   }));
   const lista = [...grupos.values()], usados = (pre) => lista.map((g) => g.codigo).filter((c) => c && new RegExp(`^${pre}\\d+$`).test(c)).map((c) => parseInt(c.slice(pre.length), 10));
   lista.forEach((g) => { if (g.codigo) return; const pre = LEV_ESQ_PREFIXO[g.cat], mx = Math.max(0, ...usados(pre)); g.codigo = pre + (mx + 1); });
   return lista;
 }
-function levCodigoDoVao(v) { const d = levDadosUtil2000(v); if (!d) return ""; const g = levEsqGrupos().find((x) => x.chave === d.chave); return g ? g.codigo : ""; }
+function levCodigoDoVao(v) { const dona = [...levEsqRepetidas()].find(([k]) => k.endsWith("|" + v.id)), d = levDadosUtil2000(dona ? dona[1].vao : v); if (!d) return ""; const g = levEsqGrupos().find((x) => x.chave === d.chave); return g ? g.codigo : ""; }
 const levEsqOrdem = (g) => ({ c: 0, a: 1, b: 2 }[g.cat] * 1000 + parseInt(g.codigo.replace(/\D/g, ""), 10));
 
 // o lugar mais perto do de costume que não cobre nada: primeiro desliza ao longo da parede, depois se afasta
@@ -45,7 +53,7 @@ function levSeloLugar(x, y, ux, uy, nx, ny, r, ocupados) {
 function levEsqPintarCodigos(ctx) {
   const a = ed.amb; if (!a) return;
   ed.selos = [];                                                         // onde ficou cada selo (a lixeira acerta a abertura por ele)
-  const grupos = levEsqGrupos(), cod = (v) => { const d = levDadosUtil2000(v); const g = d && grupos.find((x) => x.chave === d.chave); return g ? g.codigo : ""; };
+  const grupos = levEsqGrupos(), gem = levEsqRepetidas(), cod = (v) => { const dona = ed.orig && gem.get(ed.orig.id + "|" + v.id), d = levDadosUtil2000(dona ? dona.vao : v); const g = d && grupos.find((x) => x.chave === d.chave); return g ? g.codigo : ""; };
   const pts = a.fechado ? levDesPontosGeo() : a.cantos, vet = levDesVet(a), esp = (levEsp(a) || 15) * ed.esc;
   // o que já está escrito: cotas, nomes das paredes e dos vizinhos. A etiqueta fica junto da abertura, sem cobrir nada disso nem outra etiqueta (10/12/2026)
   const ocupados = (ed.rotulos || []).map((l) => ({ x: l.x, y: l.y, w: l.w || 30, h: 18 })).concat(ed.caixas || [], levFolha.viz.filter((v) => v.caixa).map((v) => ({ x: v.caixa.x, y: v.caixa.y, w: v.caixa.w, h: 30 })));

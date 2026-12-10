@@ -126,6 +126,7 @@ function levDesMudou(antes) {
   ed.destaque = null;
   levFolhaRebasear();
   levColaMudou(antes);                                                                    // os ambientes encostados vão junto
+  levGemeoPropagar(antes);                                                                // a porta da parede em comum é uma só: o outro lado acompanha
   levDesGuardar(); levDesBarraSemPular(); levDesPintar(); levDesPainel(); levDesPainelCanto();
 }
 // A linha de botões que aparece/some depois do traço mudava a altura do papel e o desenho "pulava" na tela: compensa o deslocamento.
