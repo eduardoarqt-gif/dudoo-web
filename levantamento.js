@@ -947,7 +947,7 @@ document.addEventListener("click", (e) => {
   if (abrir) { e.preventDefault(); e.stopPropagation(); levAbrir(estado.projeto); return; }
   if (e.target && e.target.id === "lev-esp") {                                       // espessura da parede da obra: roda (toque no campo)
     e.preventDefault(); e.stopPropagation();
-    levForm("Espessura da parede da obra (cm)", [{ k: "v", rot: "Para os desenhos e o DXF", v: lev.doc.espessura_parede, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: LEV_ESPESSURA } }], "Salvar", (r) => { lev.doc.espessura_parede = r.v || LEV_ESPESSURA; levMarcarSujo(); levDesenhar(); });
+    levForm("Espessura da parede da obra (cm)", [{ k: "v", rot: "Para os desenhos e o DXF", v: lev.doc.espessura_parede, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: LEV_ESPESSURA } }], "Salvar", (r) => { const era = lev.doc.espessura_parede; lev.doc.espessura_parede = r.v || LEV_ESPESSURA; levColaObra(era, lev.doc.espessura_parede); levMarcarSujo(); levDesenhar(); });
     return;
   }
   const el = e.target.closest && e.target.closest("#lev [data-lev], #folha [data-lev]");   // #folha: botões dentro das folhas (escada-nova, escada-edita, pino-edita) ficam fora do #lev

@@ -127,6 +127,11 @@ function levNomeCota(a, id) {
   return p ? `Parede ${LEV_PAR}${+p[1] + 1}` : id;
 }
 function levAplicarCota(a, id, v) {
+  // medida de parede mudada fora do desenho: quem está encostado vai junto (dentro dele, o levDesMudou cuida)
+  if (id.startsWith("parede:") && typeof levColaFora === "function" && !(typeof ed !== "undefined" && ed.amb && document.getElementById("levd"))) levColaFora(a, () => levCotaPor(a, id, v));
+  else levCotaPor(a, id, v);
+}
+function levCotaPor(a, id, v) {
   const [t, x, y, z] = id.split(":");
   if (id === "pe_direito") a.pe_direito = v; else if (id === "geral_x") a.geral_x = v; else if (id === "geral_y") a.geral_y = v;
   else if (t === "diagonal") a.diagonais["d" + x] = v;

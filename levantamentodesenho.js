@@ -11,7 +11,7 @@ const levPadroes = () => Object.assign({}, LEV_PADROES, ler(LEV_PADROES_CHAVE, {
 
 function levDesAbrir(a) {
   const rasc = lev.local.rasc[a.id];
-  if (!document.getElementById("levd")) levFolha.aberto = {};      // entrou no editor: começa uma abertura nova
+  if (!document.getElementById("levd")) { levFolha.aberto = {}; levFolha.colados = {}; levFolha.colaPor.clear(); }      // entrou no editor: começa uma abertura nova
   levDesLembrarAbertura(a.id, a);
   ed.retMode = false; ed.fundoImg = null; ed.fundoVet = null; ed.fundoModo = ""; ed.fundoCal = null; ed.fundoCarregando = false; ed.fundoPedido = ""; ed.fundoDe = "";
   ed.usaCaneta = false; ed.canetaFim = 0; ed.cena = null;
@@ -36,6 +36,7 @@ function levDesDescartar() {
   const orig = ed.orig, id = orig.id, foi = levFolha.aberto[id] || { rasc: null, pos: orig.pos };
   const nasceu = levFolha.novos.has(id) && !(orig.cantos || []).length && !foi.rasc;
   if (foi.pos) orig.pos = Object.assign({}, foi.pos); else delete orig.pos;
+  levColaVoltar(levFolha.colados[id] || {}); delete levFolha.colados[id];      // quem andou junto volta para o lugar
   if (foi.rasc) {
     const volta = levClone(foi.rasc); delete volta._h;                  // carimbo novo: o rascunho já enviado nesta abertura não volta por cima
     lev.local.rasc[id] = volta; lev.local.rascApagados = (lev.local.rascApagados || []).filter((x) => x !== id);
@@ -124,6 +125,7 @@ function levDesMudou(antes) {
   if (ed.selCanto >= ed.amb.cantos.length) ed.selCanto = -1;
   ed.destaque = null;
   levFolhaRebasear();
+  levColaMudou(antes);                                                                    // os ambientes encostados vão junto
   levDesGuardar(); levDesBarraSemPular(); levDesPintar(); levDesPainel(); levDesPainelCanto();
 }
 // A linha de botões que aparece/some depois do traço mudava a altura do papel e o desenho "pulava" na tela: compensa o deslocamento.
@@ -133,7 +135,7 @@ function levDesBarraSemPular() {
   if (cv) ed.oy -= cv.getBoundingClientRect().top - antes;
 }
 const levDesSnap = () => JSON.stringify(Object.assign({}, ed.amb, { anotacoes: undefined }));      // o desfazer da geometria não leva os riscos do desenho livre (eles têm o desfazer deles)
-function levDesRestaurar(texto) { levSelLimpar(); ed.selCanto = -1; ed.ponta = "fim"; const an = ed.amb.anotacoes || [], era = Object.assign({ x: 0, y: 0 }, ed.orig.pos); ed.amb = JSON.parse(texto); if (!ed.amb.anotacoes) ed.amb.anotacoes = an; if (ed.amb.pos) { ed.orig.pos = Object.assign({}, ed.amb.pos); const m = levFolhaDesgirar(levFolhaGiro(ed.orig), [ed.orig.pos.x - era.x, ed.orig.pos.y - era.y]); ed.ox += m[0] * ed.esc; ed.oy += m[1] * ed.esc; } ed.base0 = levFolhaOrigem(ed.amb); levFolhaVizinhos(); levDesGuardar(); levDesBarraSemPular(); levDesPintar(); levDesPainel(); }
+function levDesRestaurar(texto) { levColaRestaurar(texto); levSelLimpar(); ed.selCanto = -1; ed.ponta = "fim"; const an = ed.amb.anotacoes || [], era = Object.assign({ x: 0, y: 0 }, ed.orig.pos); ed.amb = JSON.parse(texto); if (!ed.amb.anotacoes) ed.amb.anotacoes = an; if (ed.amb.pos) { ed.orig.pos = Object.assign({}, ed.amb.pos); const m = levFolhaDesgirar(levFolhaGiro(ed.orig), [ed.orig.pos.x - era.x, ed.orig.pos.y - era.y]); ed.ox += m[0] * ed.esc; ed.oy += m[1] * ed.esc; } ed.base0 = levFolhaOrigem(ed.amb); levFolhaVizinhos(); levDesGuardar(); levDesBarraSemPular(); levDesPintar(); levDesPainel(); }
 
 // ------------------------------------------------------------------ coordenadas
 function levDesTela(x, y) { return [x * ed.esc + ed.ox, y * ed.esc + ed.oy]; }
@@ -1408,7 +1410,7 @@ function levDesSalvar() {
   const alvo = ed.orig; delete a.fechado; a.finalizado = a.cantos.length >= 3;      // marcador do Finalizar: o "fechado" da lista só existe depois dele
   if (a.cantos.length >= 2) delete a.desenho_apagado; else if ((alvo.cantos || []).length >= 2) a.desenho_apagado = levAgora();      // vazio de propósito (o computador só aceita assim)
   Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, levClone(a));      ['_em', '_h', '_env', '_sent'].forEach((k) => delete alvo[k]);
-  levRascApagar(alvo.id); levMarcarSujo(); levDesSair(false);
+  delete levFolha.colados[alvo.id]; levRascApagar(alvo.id); levMarcarSujo(); levDesSair(false);
   if (navigator.onLine) { levEnviar(true); levRedeMudou(); }      // finalizou: sobe na hora (08/12/2026, Eduardo); sem internet fica "a enviar" e vai quando voltar
   avisar(navigator.onLine ? "Desenho finalizado. Enviando ao Dudoo." : "Desenho finalizado. Sem internet: sobe quando a conexão voltar.");
 }
