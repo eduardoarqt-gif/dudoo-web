@@ -1,5 +1,5 @@
 /* Dudoo Web — LEVANTAMENTO DE OBRA, MODO DESENHO em TELA CHEIA (03/12/2026). Overlay limpo (como `#medida`/`med-ver`): só a ferramenta e uma barra mínima — Salvar (sai guardando o
-   rascunho), Finalizar (grava no ambiente e encerra), Descartar (apaga o rascunho) e Reiniciar (limpa o desenho). O rascunho é guardado no aparelho a cada mudança (`lev.local.rasc[ambiente]`) e reaberto de onde parou.
+   rascunho), Finalizar (grava no ambiente e encerra), Descartar (volta ao que era quando o ambiente foi aberto) e Reiniciar (limpa o desenho). O rascunho é guardado no aparelho a cada mudança (`lev.local.rasc[ambiente]`) e reaberto de onde parou.
    Toque, dedo ou Apple Pencil: tudo por pointer events; a página de baixo não rola. Geometria e cotas pendentes: levantamento.js (espelho do Arq). */
 "use strict";
 
@@ -11,6 +11,8 @@ const levPadroes = () => Object.assign({}, LEV_PADROES, ler(LEV_PADROES_CHAVE, {
 
 function levDesAbrir(a) {
   const rasc = lev.local.rasc[a.id];
+  if (!document.getElementById("levd")) levFolha.aberto = {};      // entrou no editor: começa uma abertura nova
+  levDesLembrarAbertura(a.id, a);
   ed.retMode = false; ed.fundoImg = null; ed.fundoVet = null; ed.fundoModo = ""; ed.fundoCal = null; ed.fundoCarregando = false; ed.fundoPedido = ""; ed.fundoDe = "";
   ed.usaCaneta = false; ed.canetaFim = 0; ed.cena = null;
   ed.orig = a; ed.amb = levClone(rasc || a); ed.hist = []; ed.fut = []; ed.tool = "canto"; ed.ajuda = "canto"; ed.zonaPts = []; ed.sel = ""; ed.painel = false; ed.croqui = false; ed.arrasto = null; ed.pinch = null; ed.ptrs.clear(); ed.selCanto = -1; ed.cantoLivre = false; ed.projCadeia = null; ed.ponta = "fim"; levSelLimpar();
@@ -22,6 +24,24 @@ function levDesAbrir(a) {
   if (!el) { el = document.createElement("div"); el.id = "levd"; document.body.appendChild(el); }
   levFolhaAbrir();
   levDesMontar(); levDesEnquadrar(true);
+}
+// Como o ambiente estava quando foi aberto (o "Descartar" volta para cá, nunca apaga o que veio de antes). Trocar de ambiente na mesma folha não reinicia.
+function levDesLembrarAbertura(id, a) {
+  if (id in levFolha.aberto) return;
+  const rasc = lev.local.rasc[id];
+  levFolha.aberto[id] = { rasc: rasc ? levClone(rasc) : null, pos: a.pos ? Object.assign({}, a.pos) : null };
+}
+function levDesDescartar() {
+  if (!confirm("Descartar o que foi feito desde que você abriu este ambiente? O que já estava desenhado continua. (Para apagar o ambiente todo, use Reiniciar.)")) return;
+  const orig = ed.orig, id = orig.id, foi = levFolha.aberto[id] || { rasc: null, pos: orig.pos };
+  const nasceu = levFolha.novos.has(id) && !(orig.cantos || []).length && !foi.rasc;
+  if (foi.pos) orig.pos = Object.assign({}, foi.pos); else delete orig.pos;
+  if (foi.rasc) {
+    const volta = levClone(foi.rasc); delete volta._h;                  // carimbo novo: o rascunho já enviado nesta abertura não volta por cima
+    lev.local.rasc[id] = volta; lev.local.rascApagados = (lev.local.rascApagados || []).filter((x) => x !== id);
+  }
+  levMarcarSujo(); levDesSair(!foi.rasc);
+  if (nasceu) { levFolhaRemover(id); lev.tela = "pav"; levDesenhar(); }
 }
 function levDesRedesenhar() { if (document.getElementById("levd")) { if (ed.amb && levAmb()) { /* mudanças feitas por folhas já estão no objeto do ambiente */ } levDesPintar(); levDesPainel(); } }
 function levDesMontar() {
@@ -1394,7 +1414,7 @@ document.addEventListener("click", (e) => {
   switch (acao) {
     case "salvar": levDesGuardar(); levDesSair(false); avisar("Rascunho salvo neste aparelho. Toque em Continuar de onde parou para retomar."); break;
     case "finalizar": levDesFinalizar(); break;
-    case "descartar": if (confirm("Descartar o rascunho deste desenho? O que foi feito desde o último Finalizar se perde.")) { const id = ed.orig.id, nasceu = levFolha.novos.has(id) && !(ed.orig.cantos || []).length; levDesSair(true); if (nasceu) { levFolhaRemover(id); lev.tela = "pav"; levDesenhar(); } } break;
+    case "descartar": levDesDescartar(); break;
     case "reiniciar": levDesReiniciar(); break;
     case "ferr": { ed.retMode = false; const neutro = a.fechado ? "mover" : "canto", t = b.dataset.t; ed.tool = ed.tool === t ? neutro : t; ed.ajuda = ed.tool; ed.zonaPts = []; ed.sel = ""; ed.selProj = null; ed.projCadeia = null; ed.selCanto = -1; levSelLimpar(); ed.ponta = "fim"; ed.destaque = null; levDesFerramentas(); levDesPintar(); levDesPainelCanto(); levDesPainel(); break; }       // tocar de novo na ferramenta ativa desativa (volta à neutra)
     case "retangulo": ed.retMode = !ed.retMode; levDesFerramentas(); if (ed.retMode) avisar("Arraste de um canto ao canto oposto do ambiente."); break;

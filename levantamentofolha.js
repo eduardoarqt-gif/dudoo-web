@@ -2,7 +2,7 @@
    a tela de desenho mostra os vizinhos, um risco solto vira outro ambiente, tocar num vizinho passa a editá-lo e o nome no topo diz qual ambiente do projeto é cada desenho. Nenhum campo novo no modelo. */
 "use strict";
 
-const levFolha = { viz: [], novos: new Set(), hist: {} };      // novos = ambientes criados por risco solto nesta sessão; hist = desfazer de cada um ao trocar de ambiente
+const levFolha = { viz: [], novos: new Set(), hist: {}, aberto: {} };      // novos = ambientes criados por risco solto nesta sessão; hist = desfazer de cada um ao trocar de ambiente
 
 const levFolhaGirar = (g, [x, y]) => (g === 90 ? [-y, x] : g === 180 ? [-x, -y] : g === 270 ? [y, -x] : [x, y]);
 const levFolhaDesgirar = (g, p) => levFolhaGirar((360 - g) % 360, p);
@@ -178,6 +178,7 @@ function levFolhaSoltarOrigem(a) {
 function levFolhaPassarPara(id) {
   const alvo = levAchar(id); if (!alvo || !levSemDesenho(alvo.amb)) return;
   const origem = ed.orig, era = levFolha.novos.has(origem.id), rasc = levClone(alvo.amb);
+  levDesLembrarAbertura(id, alvo.amb);
   LEV_FOLHA_DESENHO.forEach((k) => { if (ed.amb[k] !== undefined) rasc[k] = levClone(ed.amb[k]); });
   rasc.pe_direito = alvo.amb.pe_direito || ed.amb.pe_direito || null; rasc.fechado = ed.amb.fechado; rasc.finalizado = false; rasc.modo = "desenho";
   rasc.pos = Object.assign({}, origem.pos); alvo.amb.pos = Object.assign({}, origem.pos);
