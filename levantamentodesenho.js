@@ -62,7 +62,7 @@ function levDesMontar() {
 // ------------------------------------------------------------------ faixa de ajuda da ferramenta (04/12/2026)
 // Textos num único objeto (edite aqui). Cada ferramenta: o que faz + passos numerados conforme o comportamento real do código. O × recolhe e a escolha fica lembrada POR ferramenta; o "?" reabre.
 const LEV_AJUDA = {
-  canto: { t: "Paredes: desenha o contorno do ambiente.", p: ["Toque num ponto, ou arraste a caneta: um traço sem levantar faz várias paredes, que aparecem certinhas ao levantar (em Ortogonal ficam em 0 ou 90 graus; \"Ângulo livre\" solta). Para continuar um contorno, comece (ou termine) o traço na bolinha de uma ponta: risco solto não é ligado a nada. O papel anda com o dedo.", "Continue por qualquer das duas pontas: toque na ponta inicial (ponto vermelho) ou na final para escolher de qual sai o próximo traço (anel verde); o botão Fechar contorno, ou soltar perto da outra ponta, fecha.", "Toque num canto para selecionar: arraste a alça laranja para esticar ou use Medida, Remover nó ou Apagar canto.", "Riscar longe do contorno cria outro ambiente na mesma folha; para editar um vizinho, toque no nome dele no desenho; o nome no alto diz qual ambiente é. Em aparelho com caneta o dedo só move o papel. Na ferramenta Mover: selecione parede ou cantos e arraste o ambiente até encostar."] },
+  canto: { t: "Paredes: desenha o contorno do ambiente.", p: ["Toque num ponto, ou arraste a caneta: um traço sem levantar faz várias paredes, que aparecem certinhas ao levantar (em Ortogonal ficam em 0 ou 90 graus; \"Ângulo livre\" solta). Para continuar um contorno, comece (ou termine) o traço na bolinha de uma ponta: risco solto não é ligado a nada. O papel anda com o dedo.", "Ambiente anexo (banheiro, closet): com o contorno fechado, risque por fora saindo de uma parede ou canto e volte em outra. Ele nasce encostado, com a parede em comum única, e o Dudoo pergunta qual ambiente do projeto é. Parou no meio? O traço fica pontilhado: continue da ponta solta (Desfazer tira).", "Continue por qualquer das duas pontas: toque na ponta inicial (ponto vermelho) ou na final para escolher de qual sai o próximo traço (anel verde); o botão Fechar contorno, ou soltar perto da outra ponta, fecha.", "Toque num canto para selecionar: arraste a alça laranja para esticar ou use Medida, Remover nó ou Apagar canto.", "Riscar longe do contorno cria outro ambiente na mesma folha; para editar um vizinho, toque no nome dele no desenho; o nome no alto diz qual ambiente é. Em aparelho com caneta o dedo só move o papel. Na ferramenta Mover: selecione parede ou cantos e arraste o ambiente até encostar."] },
   canto_fechado: { t: "Paredes: contorno fechado.", p: ["Toque num canto para selecionar; arraste a alça laranja para esticar a parede.", "Risque a partir de um canto ou de um ponto de parede para fazer uma divisória (ou use o botão Divisória, que começa em qualquer ponto): virou a caneta, faz a quina (L, U).", "Toque numa parede para destacá-la ou numa medida (ex.: 1 · 400) para digitar ali mesmo (cm, ou com m/mm); Enter grava, serve para trena Bluetooth."] },
   divisoria: { t: "Divisória: parede interna, com o contorno aberto ou fechado.", p: ["Risque como as paredes: aparece só a tinta e, ao levantar, vira divisória reta; virando a caneta faz a quina (L, U). Gruda em canto, parede ou outra divisória, ou fica solta. Um desfazer tira o traço inteiro.", "Em Ortogonal fica em 0, 45 ou 90 graus; \"Ângulo livre\" solta. Com a caneta o arrasto sempre desenha; o papel anda com o dedo.", "Toque na etiqueta (DV1) para digitar a medida ali mesmo; toque na divisória para espessura ou excluir."] },
   mover: { t: "Mover: reposiciona e edita os itens do desenho.", p: ["Arraste um canto, escada, detalhe ou zona para a nova posição.", "Arraste a parede (pelo meio ou pelo nome) para deslocá-la; as vizinhas acompanham. Num dente dá para passar para o outro lado (aparece o fundo e se é para dentro ou para fora), ou toque na parede e use o botão Dente.", "Arraste uma abertura ao longo da parede (solte em outra parede para trocar); aparecem as distâncias até os cantos.", "Toque, sem arrastar, para editar o item ou destacar a parede."] },
@@ -273,6 +273,7 @@ function levDesPintar(semPrevia) {
   if (a.fechado) { const g = levGeo(a); if (!g.fecha && pts.length) { const fim = [g.pontos[n - 1][0] + vet[n - 1].ux * vet[n - 1].c, g.pontos[n - 1][1] + vet[n - 1].uy * vet[n - 1].c], [x0, y0] = levDesTela(...fim), [x1, y1] = levDesTela(...g.pontos[0]); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#B3261E"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); } }
   // escadas
   (a.escadas || []).forEach((e) => { const ps = levDesEscadaPolis(e); ps.forEach((p) => { ctx.beginPath(); p.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fill(); ctx.strokeStyle = ed.sel === "e:" + e.id ? "#B3261E" : "#7a6a55"; ctx.lineWidth = 1; ctx.stroke(); }); if (ps.length) { const c = ps[0][0], [sx, sy] = levDesTela(...c); ctx.fillStyle = "#555"; ctx.font = "11px Jost, sans-serif"; ctx.textAlign = "left"; ctx.fillText("SOBE", sx + 4, sy - 4); } });
+  levAnexoPintar(ctx);
   levDesPintarDestaque(ctx);
   // COTAS DAS PAREDES (04/12/2026, Eduardo: "em formato de cota", como as do Dudoo): linha fina PARA FORA da parede, tracinhos nas pontas, linhas de chamada vermelho-claro saindo exatamente dos cantos (a linha do contorno)
   // e o número abaixo da linha. O nome da parede (W1) vira uma etiqueta pequena do lado de dentro. Tocar no número (ou no nome) edita a medida; sugestão = cinza itálico com "?"; pendente = "?" vermelho.
@@ -539,7 +540,10 @@ function levDesMove(e) {
   else if (g.tipo === "divvao") levDivVaoMover(g, w);
   else if (g.tipo === "pino" || g.tipo === "vao" || g.tipo === "zona") levDesArrastarItem(g, w);
 }
-function levDesUp(e) {
+function levDesUp(e) {                                                  // a tinta é temporária: sai em TODA saída (recusa, aviso, erro, cancelamento, palma)
+  try { levDesUpTratar(e); } finally { if (!ed.ptrs.size) levDesTintaApagar(); }
+}
+function levDesUpTratar(e) {
   if (ed.croqui && ed.dd && !(ed.ptrs.get(e.pointerId) || {}).papel) { ed.dd.ponteiroCima(e); return; }
   const p = ed.ptrs.get(e.pointerId); if (!p) return;                                 // toque ignorado (palma) não derruba o traço da caneta
   ed.ptrs.delete(e.pointerId);
@@ -571,7 +575,7 @@ function levDesUp(e) {
   }
   if (g.novo) {                                                              // abertura nova: soltar confirma a posição e abre a ficha; cancelar descarta
     if (e.type === "pointercancel") { ed.amb.vaos = ed.amb.vaos.filter((q) => q.id !== g.id); levDesPintar(); return; }
-    levDesMudou(g.antes); levVaoEditar(ed.amb, g.id); return;
+    levPortaAjustar(g.id); levDesMudou(g.antes); levVaoEditar(ed.amb, g.id); return;      // porta nova que bateria em outra já abre para o lado livre
   }
   if (g.tipo === "retangulo") { if (e.type !== "pointercancel" && g.mexeu) levDesRetanguloSoltar(g); else levDesPintar(); return; }
   if (g.tipo === "parede" || g.tipo === "linha") {                    // toda linha de caneta: converte ao levantar
@@ -721,7 +725,7 @@ function levDesToque(cx, cy) {
     const hit = levDesVaoEm(w, raio);
     if (hit) { levVaoEditar(a, hit.id); return; }
     void exist;
-    levDesNovoVao(w, melhor); return;
+    levPortaAjustar(levDesNovoVao(w, melhor).v.id); levDesGuardar(); levDesPintar(); return;
   }
   if (ed.tool === "zona" && !ed.zonaPts.length) { const z = (a.zonas_pd || []).find((q) => levDentro(w, q.poligono)); if (z) { levZonaEditar(z); return; } }       // tocar numa zona já desenhada edita/exclui
   if (ed.tool === "zona") { ed.zonaPts.push([Math.round(w[0]), Math.round(w[1])]); levDesFerramentas(); levDesPintar(); return; }
@@ -842,22 +846,21 @@ function levDesEsticaUltima(q) {
   if (preso) return false;
   a.cantos[ref] = q.slice(); return true;
 }
-// o risco solto virou ambiente (ou continuou um vizinho): a tinta sai; se foi recusado, fica
-function levDesTintaApagarSeFeito() { if (!ed.recusado) levDesTintaApagar(); }
-// Nada é jogado fora calado: o que não puder virar parede fica riscado na tela (até o próximo toque) com o motivo.
-function levDesTracoRecusado(texto) { ed.recusado = true; levDesPintar(); avisar(texto); }
+function levDesTintaApagarSeFeito() { levDesTintaApagar(); }
+// Recusado: a tinta sai na hora (09/12/2026: a linha ficava presa na tela e o Desfazer não tirava) e o aviso diz o que fazer.
+function levDesTracoRecusado(texto) { levDesTintaApagar(); levDesPintar(); avisar(texto); }
 // contorno acabou de fechar: sozinho na folha, enquadra; com vizinhos, encosta a parede em comum e a vista não pula
 function levDesFechou() { if (levFolha.viz.length) { levFolhaEncaixar(); levDesPintar(); } else levDesEnquadrar(); }
 function levDesParedeSoltar(g, e) {
   const a = ed.amb, antes = g.antes;
-  if (a.fechado) { if (levFolhaRiscoSolto(g, g.rastro.concat([[e.clientX, e.clientY]]))) return levDesTintaApagarSeFeito(); return levDesTracoRecusado("O contorno deste ambiente já está fechado: nada foi criado. Para divisória, comece numa parede ou num canto."); }
+  if (a.fechado) { const traco = g.rastro.concat([[e.clientX, e.clientY]]); if (levAnexoTentar(g, traco) || levFolhaRiscoSolto(g, traco)) return; return levDesTracoRecusado("O contorno deste ambiente já está fechado: nada foi criado. Para divisória, risque por dentro saindo de uma parede; para um anexo, risque por fora."); }
   let rastro = g.rastro.concat([[e.clientX, e.clientY]]), n = a.cantos.length;
   const rc = document.getElementById("levd-cv").getBoundingClientRect(), tela = (c) => { const [x, y] = levDesTela(c[0], c[1]); return [x + rc.left, y + rc.top]; };
   if (n) {
     const pontas = (n >= 2 ? [{ lado: "ini", p: tela(a.cantos[0]) }] : []).concat([{ lado: "fim", p: tela(a.cantos[n - 1]) }]), em = levTracoEmenda(rastro, pontas, ed.ponta);
     if (em) { ed.ponta = em.lado; rastro = em.rastro; g.daPonta = true; }
     else if (n === 1) { a.cantos = []; a.paredes = []; n = 0; }          // um ponto solto, sem parede nenhuma: o traço novo começa o contorno
-    else { if (levFolhaRiscoSolto(g, rastro)) return levDesTintaApagarSeFeito(); return levDesTracoRecusado("Esse traço não começa nem termina numa ponta do contorno: nada foi ligado nem apagado. Para continuar, comece na bolinha de uma ponta."); }
+    else { if (levAnexoTentar(g, rastro) || levFolhaRiscoSolto(g, rastro)) return; return levDesTracoRecusado("Esse traço não começa nem termina numa ponta do contorno: nada foi ligado nem apagado. Para continuar, comece na bolinha de uma ponta."); }
   }
   if (!n) ed.ponta = "fim";                                             // contorno novo cresce sempre pelo fim (a ponta "início" de antes embaralhava a ordem das paredes)
   const fimT = rastro[rastro.length - 1], ref = n ? tela(a.cantos[levDesIdxPonta()]) : null, outra = n >= 2 ? tela(a.cantos[levDesIdxPonta() === 0 ? n - 1 : 0]) : null;
@@ -871,7 +874,7 @@ function levDesParedeSoltar(g, e) {
   const conf = levTracoConfere(novas, rastro);
   if (conf.inventada) { if (!n) { a.cantos = []; a.paredes = []; } return levDesTracoRecusado("Não deu para ler esse traço sem inventar parede: nada foi criado. Risque de novo, mais reto (parede inclinada: Ângulo livre)."); }
   if (conf.sobrou) avisar("Parte do traço não virou parede: confira o desenho.");
-  else levDesTintaApagar();
+  levDesTintaApagar();
   if (res.varias) {                                                    // várias paredes num traço só: um desfazer volta tudo
     const v = res.v.slice();
     if (!n) a.cantos.push(v[0]);
@@ -1395,6 +1398,7 @@ Toque em Cancelar para voltar ao desenho.`)) return;
 }
 function levDesSalvar() {
   const a = ed.amb;
+  delete a.anexo_traco;                                                 // traço de anexo pela metade não vai para o desenho gravado
   if (a.cantos.length < 3) { a.cantos = []; a.paredes = []; a.vaos = []; a.divisorias = (a.divisorias || []).filter((d) => d.a.p == null && d.b.p == null); a.fechado = false; } else { if (!a.fechado) levDivAoFechar(a); a.fechado = true; }
   levFolhaRebasear();
   const outros = levFolhaPendentesDeGravar();

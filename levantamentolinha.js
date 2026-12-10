@@ -57,6 +57,7 @@ function levLinhaRaio(ini, dir) {
 }
 const levLinhaDir = (de, para) => { const l = levLinhaDist(de, para) || 1; return [(para[0] - de[0]) / l, (para[1] - de[1]) / l]; };
 function levLinhaDivisoria(g, rastro) {
+  if (ed.amb.fechado && levAnexoTentar(g, rastro)) return;                // saiu por fora: é um ambiente anexo
   const a = ed.amb, raio = 20 / ed.esc, folga = raio * 1.5, pts = levDesPontosGeo(), wf = levDesMundo(...rastro[rastro.length - 1]);
   const ini = levLinhaAncora(g.w0, raio);
   let fim = levLinhaAncora(wf, raio); if (fim && ini && levLinhaDist(fim.pt, ini.pt) <= raio) fim = null;
@@ -85,9 +86,10 @@ function levLinhaDivisoria(g, rastro) {
     if (a.fechado && !levDentro(meio, pts)) { cortou = true; continue; }      // trecho fora do ambiente (ou em cima da própria parede)
     novas.push({ id: "d" + levId(), a: anc(k - 1), b: anc(k), medida: null, espessura: null });
   }
-  if (!novas.length) return levLinhaRecusar("Esse traço não ficou dentro do ambiente: nada foi criado.");
+  if (!novas.length) return levLinhaRecusar("Esse traço ficou em cima da parede: nada foi criado. Para divisória, risque por dentro; para um anexo, risque por fora, saindo de uma parede e voltando nela.");
   a.divisorias = (a.divisorias || []).concat(novas);
-  if (cortou) avisar("Parte do traço saiu do ambiente e não virou divisória."); else levDesTintaApagar();
+  if (cortou) avisar("Parte do traço saiu do ambiente e não virou divisória.");
+  levDesTintaApagar();
   levDesMudou(g.antes);
 }
 

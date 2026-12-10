@@ -41,7 +41,11 @@ function levFolhaPintar(ctx) {
   ctx.save(); ctx.setLineDash([]); ctx.lineCap = "butt"; ctx.lineJoin = "miter"; ctx.textAlign = "center";
   levFolha.viz.forEach((v) => {
     ctx.beginPath(); v.pts.forEach((p, k) => { const [x, y] = levDesTela(p[0], p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); if (v.fechado) { ctx.closePath(); ctx.fillStyle = "rgba(156,138,110,.07)"; ctx.fill(); }
-    ctx.lineWidth = esp; ctx.strokeStyle = "rgba(85,85,85,.38)"; ctx.stroke();
+    ctx.strokeStyle = "rgba(85,85,85,.38)";
+    if (v.fechado) {                                                  // parede para FORA da face (como a do atual): a parede em comum fica uma só
+      ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); v.pts.forEach((p, k) => { const [x, y] = levDesTela(p[0], p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.clip("evenodd");
+      ctx.beginPath(); v.pts.forEach((p, k) => { const [x, y] = levDesTela(p[0], p[1]); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.lineWidth = esp * 2; ctx.stroke(); ctx.restore();
+    } else { ctx.lineWidth = esp; ctx.stroke(); }
     const c = v.pts.reduce((t, p) => [t[0] + p[0] / v.pts.length, t[1] + p[1] / v.pts.length], [0, 0]), [cx, cy] = levDesTela(c[0], c[1]);
     ctx.font = "600 13px Jost, sans-serif"; const nome = v.nome + " ›", larg = Math.max(64, ctx.measureText(nome).width + 24);
     v.caixa = { x: cx, y: cy, w: larg };                              // o NOME é o único alvo para passar a editar o vizinho
@@ -95,6 +99,7 @@ function levFolhaMoverSoltos(a, dx, dy) {
   (a.projecoes || []).forEach((q) => { andar(q.a); andar(q.b); });
   (a.escadas || []).forEach((q) => andar(q.pos));
   andar(a.fundo);
+  (a.anexo_traco || []).forEach((p) => p.forEach((q) => { q[0] = r1(q[0] + dx); q[1] = r1(q[1] + dy); }));
   (a.zonas_pd || []).forEach((z) => { z.poligono = (z.poligono || []).map(([x, y]) => [r1(x + dx), r1(y + dy)]); });
 }
 // Fechou ao lado de um vizinho: encosta a parede em comum (mesma regra da planta do pavimento).
@@ -126,21 +131,29 @@ function levFolhaRiscoSolto(g, rastro) {
     return true;
   }
   const proprios = levDesPontosGeo().map(tela), t = levTracoParedes(rastro, { livre: ed.livre, cantos: proprios.concat(levFolhaCantos().map(tela)) });
-  if (!t || t.v.length < 3) { levDesTracoRecusado("Um risco reto solto não cria ambiente. Desenhe pelo menos duas paredes, ou comece numa ponta para continuar."); return true; }
+  if (!t) { levDesTracoRecusado("Traço curto demais: nada foi criado. Risque uma parede inteira."); return true; }
+  if (t.v.length < 3) return levAnexoGuardar(g, (ed.amb.anexo_traco || []).concat([mundo]));
   const novas = t.v.slice(1).map((q, k) => [t.v[k], q]).concat(t.fecha ? [[t.v[t.v.length - 1], t.v[0]]] : []);
   if (levTracoConfere(novas, rastro).inventada) { levDesTracoRecusado("Não deu para ler esse traço sem inventar parede: nada foi criado. Risque de novo, mais reto."); return true; }
   const w = t.v.map((p) => levDesMundo(p[0], p[1]).map(Math.round));
   if (!ed.livre) t.ang.forEach((g0, k) => { if (Math.round(g0) % 90 || k + 1 >= w.length) return; const e = Math.round(g0) % 180 === 0 ? 1 : 0; w[k + 1][e] = w[k][e]; });
   if (t.fecha && !ed.livre && !(Math.round(t.ang[t.ang.length - 1]) % 90)) { const e = Math.round(t.ang[t.ang.length - 1]) % 180 === 0 ? 1 : 0; w[0][e] = w[w.length - 1][e]; }
-  const c0 = w[0], lugar = levFolhaParaPav(c0), novo = levNovoAmb(levFolhaNomeLivre(pav)), origem = ed.orig.id, giro = levFolhaGiro(ed.orig);
+  levDesTintaApagar();
+  levFolhaNovoAmbiente(w, !!t.fecha, [], true);
+  return true;
+}
+// Um ambiente novo nasce na folha (risco solto ou anexo): pontos nas coordenadas do desenho atual. Logo em seguida pergunta qual ambiente do projeto é.
+function levFolhaNovoAmbiente(w, fechado, vaos, encaixar) {
+  const pav = levFolhaPav(), c0 = w[0], lugar = levFolhaParaPav(c0), novo = levNovoAmb(levFolhaNomeLivre(pav)), origem = ed.orig.id, giro = levFolhaGiro(ed.orig);
   novo.pos = { x: levFolhaR(lugar[0]), y: levFolhaR(lugar[1]), giro };
   pav.ambientes.push(novo); levFolha.novos.add(novo.id); levMarcarSujo();
   levFolhaTrocar(novo.id);
   const antes = levDesSnap();
-  ed.amb.cantos = w.map((p) => [p[0] - c0[0], p[1] - c0[1]]); ed.amb.paredes = ed.amb.cantos.map(() => levNovaParede()); ed.amb.fechado = !!t.fecha; ed.veioDe = origem;
-  levDesMudou(antes); levFolhaEncaixar(); levDesFerramentas();
-  avisar(`${novo.nome} criado ao lado. Toque no nome, no alto, para dizer qual ambiente é.`);
-  return true;
+  ed.amb.cantos = w.map((p) => [p[0] - c0[0], p[1] - c0[1]]); ed.amb.paredes = ed.amb.cantos.map(() => levNovaParede()); ed.amb.vaos = vaos || []; ed.amb.fechado = fechado; ed.veioDe = origem;
+  levDesMudou(antes); if (encaixar) levFolhaEncaixar(); else levFolhaVizinhos();
+  levDesFerramentas(); levDesPintar();
+  avisar(`${novo.nome} criado ao lado. Diga qual ambiente é.`);
+  const id = novo.id; setTimeout(() => { if (ed.orig && ed.orig.id === id) levFolhaEscolher(); }, 250);      // depois do toque acabar, para ele não cair num botão da ficha
 }
 // Desfazer que esvazia um ambiente recém-criado pelo risco: ele deixa de existir e a tela volta ao anterior.
 function levFolhaDesfez() {
@@ -156,15 +169,20 @@ function levFolhaRemover(id) {
 const LEV_FOLHA_DESENHO = "cantos paredes vaos zonas_pd escadas pinos anotacoes divisorias projecoes niveis comodos objetos estrutura cortes fundo geral_x geral_y diagonais estimadas calculadas espessura_parede".split(" ");
 function levFolhaEscolher() {
   const pav = levFolhaPav(), atual = ed.orig; if (!pav) return;
-  const vazios = pav.ambientes.filter((x) => x.id !== atual.id && !x.conjunto && x.modo !== "foto" && levSemDesenho(x));
-  levForm("Qual ambiente é este desenho?", [
-    ...(vazios.length ? [{ k: "alvo", rot: "Ambiente do projeto ainda sem desenho", v: "", op: [["", "Manter " + atual.nome], ...vazios.map((x) => [x.id, x.nome])] }] : []),
-    { k: "nome", rot: "Ou mudar o nome deste", v: atual.nome },
+  const vazio = (x) => x.id !== atual.id && !x.conjunto && x.modo !== "foto" && levSemDesenho(x);      // já desenhado nunca é sobrescrito
+  const vazios = [pav, ...lev.doc.pavimentos.filter((p) => p !== pav)].flatMap((p) => p.ambientes.filter(vazio).map((x) => [x.id, p === pav ? x.nome : `${x.nome} · ${p.nome}`]));
+  levForm("Qual ambiente é este?", [
+    { k: "alvo", rot: vazios.length ? "Ambiente do projeto ainda sem desenho" : "Nenhum outro ambiente do projeto sem desenho", v: "", op: [["", "Criar um novo (nome abaixo)"], ...vazios] },
+    { k: "nome", rot: "Nome do novo", v: atual.nome },
   ], "Salvar", (r) => {
-    if (r.alvo) return levFolhaPassarPara(r.alvo);
+    if (r.alvo) {
+      const f = levAchar(r.alvo); if (!f) return;
+      if (f.pav !== pav) { f.pav.ambientes = f.pav.ambientes.filter((x) => x !== f.amb); pav.ambientes.push(f.amb); }      // o cômodo é deste pavimento: o vazio vem para cá
+      return levFolhaPassarPara(r.alvo);
+    }
     const nome = (r.nome || "").trim(); if (!nome) { avisar("Escreva o nome."); return false; }
     if (pav.ambientes.some((x) => x.id !== atual.id && x.nome.toLowerCase() === nome.toLowerCase())) { avisar("Já existe um ambiente com esse nome neste pavimento."); return false; }
-    atual.nome = nome; ed.amb.nome = nome; levFolha.novos.delete(atual.id); if (lev.local.rasc[atual.id]) levDesGuardar(); levMarcarSujo(); levFolhaNomeNaBarra(); levDesPintar();
+    atual.nome = nome; ed.amb.nome = nome; if (lev.local.rasc[atual.id]) levDesGuardar(); levMarcarSujo(); levFolhaNomeNaBarra(); levDesPintar();
   });
 }
 function levFolhaNomeNaBarra() { const el = document.querySelector("#levd .levd-nome"); if (el) el.textContent = ed.amb.nome + " ▾"; }
@@ -195,7 +213,7 @@ function levFolhaPendentesDeGravar() { const pav = levFolhaPav(); return pav ? p
 function levFolhaGravarOutros(lista) {
   lista.forEach((alvo) => {
     const r = levClone(lev.local.rasc[alvo.id]), pos = alvo.pos, nome = alvo.nome;
-    delete r.fechado; r.finalizado = true; ["_em", "_h", "_env", "_sent"].forEach((k) => delete r[k]); levFolhaSoltarOrigem(r);
+    delete r.fechado; r.finalizado = true; ["_em", "_h", "_env", "_sent", "anexo_traco"].forEach((k) => delete r[k]); levFolhaSoltarOrigem(r);
     Object.keys(alvo).forEach((k) => delete alvo[k]); Object.assign(alvo, r, { pos, nome });
     levRascApagar(alvo.id); levFolha.novos.delete(alvo.id);
   });
