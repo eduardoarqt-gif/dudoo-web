@@ -743,6 +743,7 @@ function levDesToque(cx, cy) {
 // Cota da abertura (04/12/2026): CADEIA como as cotas do Dudoo nas telas de projeto (linha fina, tracinhos de 4 px, número acima, sem caixa): canto -> borda do vão | vão na parede | borda do vão -> canto.
 // A distância é por dentro: do canto da parede até a face do batente (é o que a trena pega com a porta instalada). Não confirmada: cinza claro e itálico, com "?" (tocar abre Confirmar/Editar). Do lado oposto ao giro.
 function levDesPintarVaosSug(ctx, lista, esp) {
+  const sugs = levSugestoes(ed.amb);
   lista.forEach((q) => {
     const v = q.v, sug = !v.confirmado, sinal = v.abertura === "fora" ? -1 : 1;
     const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 46 : 0), ox = nx * ext * off, oy = ny * ext * off;
@@ -751,8 +752,9 @@ function levDesPintarVaosSug(ctx, lista, esp) {
     const real = levCotasDoVao(v, levParedeMedida(ed.amb, v.parede));           // trecho que não é medida real não vira número
     // REGRA: o número é o comprimento DO TRECHO desenhado e a soma dá a parede (o do meio é o VÃO, não a folha: a folha está na ficha e no quadro). Arredonda as posições, não os pedaços.
     const r1 = (x) => Math.round(x * 10) / 10, medida = levParedeMedida(ed.amb, v.parede), p0 = r1(q.ini), p1 = r1(q.fim);
-    const lateral = (x) => x == null ? "?" : x < 0.05 ? null : levFmt(x);                      // os dois lados sempre tocáveis: o que não é medida real sai "?"
-    const textos = [lateral(real.antes), levFmt(r1(p1 - p0)), lateral(real.depois == null ? null : medida ? r1(medida) - p1 : real.depois)];
+    const total = medida ? null : (sugs[v.parede] || {}).valor, deduz = total && (v.distancia != null || /^(true|s)/i.test(String(v.centralizado))) ? levCotasDoVao(v, total) : null;      // parede só sugerida: o resto também é sugestão
+    const lateral = (x, d) => x != null ? (x < 0.05 ? null : levFmt(x)) : d == null || d < -0.5 ? "?" : d < 0.05 ? null : levFmt(r1(d)) + "?";      // os dois lados sempre tocáveis: sem como deduzir, "?"
+    const textos = [lateral(real.antes, deduz && deduz.antes), levFmt(r1(p1 - p0)), lateral(real.depois == null ? null : medida ? r1(medida) - p1 : real.depois, deduz && deduz.depois)];
     ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor;
     for (let k = 0; k < 3; k++) {
       if (textos[k] == null) continue;
@@ -762,8 +764,8 @@ function levDesPintarVaosSug(ctx, lista, esp) {
     ctx.font = `${sug ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center";
     for (let k = 0; k < 3; k++) {
       if (textos[k] == null || ts[k + 1] - ts[k] < 1) continue;
-      const c0 = pt(ts[k]), c1 = pt(ts[k + 1]), mx = (c0[0] + c1[0]) / 2 + nx * ext * 11, my = (c0[1] + c1[1]) / 2 + ny * ext * 11, txt = textos[k] + (sug && textos[k] !== "?" ? "?" : "");
-      ctx.fillStyle = sug ? "#8A8880" : "#D2481C"; ctx.fillText(txt, mx, my + 4.5); ed.rotulos.push({ vao: v.id, lado: k === 0 ? "antes" : k === 2 ? "depois" : null, x: mx, y: my, w: Math.max(ctx.measureText(txt).width + 14, 44), sug });
+      const c0 = pt(ts[k]), c1 = pt(ts[k + 1]), mx = (c0[0] + c1[0]) / 2 + nx * ext * 11, my = (c0[1] + c1[1]) / 2 + ny * ext * 11, calc = textos[k] !== "?" && textos[k].endsWith("?"), txt = textos[k] + (sug && !calc && textos[k] !== "?" ? "?" : "");
+      ctx.fillStyle = sug || calc ? "#8A8880" : "#D2481C"; ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.fillText(txt, mx, my + 4.5); ed.rotulos.push({ vao: v.id, lado: k === 0 ? "antes" : k === 2 ? "depois" : null, x: mx, y: my, w: Math.max(ctx.measureText(txt).width + 14, 44), sug });
     }
     ctx.restore();
   });
@@ -1390,9 +1392,10 @@ function levDesFinalizar() {
   if (n >= 1 && n < 3) {
     if (!confirm(`O desenho tem só ${n === 1 ? "1 canto" : "1 parede"}: não dá para formar um ambiente. Finalizar apaga esse traço (cantos, paredes e aberturas). Apagar e finalizar?
 
-Toque em Cancelar para voltar ao desenho.`)) return;
-  } else if (!confirm("Finalizar o desenho? Ele é gravado no ambiente e sobe para o Dudoo.")) return;
+Toque em Cancelar para voltar ao desenho.`)) return false;
+  } else if (!confirm("Finalizar o desenho? Ele é gravado no ambiente e sobe para o Dudoo.")) return false;
   levDesSalvar();
+  return true;
 }
 function levDesSalvar() {
   const a = ed.amb;

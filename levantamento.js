@@ -202,44 +202,86 @@ function levPendentes(amb) {
 // esmaecido ("4 · 312?") até a pessoa aceitar (tocar nele ou "Aceitar sugestões"); aceito vira medida normal marcada em `amb.calculadas`. Devolve { [indiceDaParede]: { valor, croqui, destoa } }.
 function levSugestoes(amb) {
   const r = {}, n = (amb.cantos || []).length;
-  if (amb.modo === "foto" || n < 3 || amb.fechado === false) return r;
-  const u = [], liv = []; let rx = 0, ry = 0;
-  for (let i = 0; i < n; i++) {
+  if (amb.modo === "foto" || n < 3) return r;
+  const aberto = amb.fechado === false, nw = aberto ? n - 1 : n, u = [];
+  for (let i = 0; i < nw; i++) {
     const p = amb.paredes[i] || {}; if (p.angulo || p.angular) return r;
     const a = amb.cantos[i], b = amb.cantos[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-9) return r;
     u.push([dx / L, dy / L, L]);
-    if (p.medida) { rx -= p.medida * dx / L; ry -= p.medida * dy / L; } else liv.push(i);
   }
   // O croqui não tem escala real: compara com o comprimento DESENHADO na escala das paredes já medidas (soma das medidas / soma do desenho delas), senão qualquer croqui à mão "destoa" (04/12/2026: aviso falso de 41%).
-  let sm = 0, sc = 0; for (let i = 0; i < n; i++) { const m = (amb.paredes[i] || {}).medida; if (m) { sm += m; sc += u[i][2]; } }
+  const digitada = (i) => (amb.paredes[i] || {}).medida || null, conhecida = (i) => digitada(i) || (r[i] && r[i].valor) || null;
+  let sm = 0, sc = 0; for (let i = 0; i < nw; i++) { const m = digitada(i); if (m) { sm += m; sc += u[i][2]; } }
   const esc = sm > 0 && sc > 0 ? sm / sc : 1;
-  const por = (i, v) => { const val = Math.round(v), esp = u[i][2] * esc; if (!(val >= 5)) return false; r[i] = { valor: val, croqui: Math.round(esp), destoa: Math.abs(val - esp) / esp > 0.25 }; return true; };
+  const por = (i, v) => { const val = Math.round(v), esp = u[i][2] * esc; if (conhecida(i) || !(val >= 5)) return; r[i] = { valor: val, croqui: Math.round(esp), destoa: Math.abs(val - esp) / esp > 0.25 }; };
+  Object.entries(levSugVizinhos(amb, nw)).forEach(([i, v]) => por(+i, v));       // parede em comum, ponta com ponta: a medida de um vale no outro
+  for (let volta = 0; volta < 6; volta++) {                                       // em cascata: uma sugestão alimenta a próxima
+    const antes = Object.keys(r).length;
+    if (!aberto) levSugFechamento(u, conhecida, por);
+    levSugTrechos(amb, u, conhecida, por);
+    if (Object.keys(r).length === antes) break;
+  }
+  return r;
+}
+// o que falta para o polígono fechar, quando só há 1 parede livre (desvio lateral pequeno) ou 2 não paralelas
+function levSugFechamento(u, conhecida, por) {
+  const liv = []; let rx = 0, ry = 0;
+  u.forEach((v, i) => { const m = conhecida(i); if (m) { rx -= m * v[0]; ry -= m * v[1]; } else liv.push(i); });
   if (liv.length === 1) { const j = liv[0], s = rx * u[j][0] + ry * u[j][1], perp = Math.abs(rx * u[j][1] - ry * u[j][0]); if (perp <= Math.max(8, 0.08 * Math.abs(s))) por(j, s); }
   else if (liv.length === 2) {
     const [j, k] = liv, det = u[j][0] * u[k][1] - u[k][0] * u[j][1];
     const cj = (rx * u[k][1] - u[k][0] * ry) / det, ck = (u[j][0] * ry - u[j][1] * rx) / det;
     if (Math.abs(det) >= 0.2 && cj >= 5 && ck >= 5) { por(j, cj); por(k, ck); }
   }
-  levSugTrechos(amb, u, (i, v) => { if (!r[i]) por(i, v); });
-  return r;
 }
 // Sugestão TRECHO A TRECHO (08/12/2026, Eduardo): com a medida inteira de um lado e os outros pedaços do lado oposto, o pedaço que falta sai por diferença, mesmo faltando paredes em outro canto.
-// Em cada eixo, cantos na mesma linha do croqui valem como a mesma posição; as paredes medidas ligam as posições; parede sem medida entre duas posições já ligadas é calculada. Medidas que se contradizem não sugerem nada.
-function levSugTrechos(amb, u, por) {
-  const c = amb.cantos, n = c.length;
+// Em cada eixo, cantos na mesma linha do croqui valem como a mesma posição; as paredes conhecidas ligam as posições; parede sem medida entre duas posições já ligadas é calculada. Medidas que se contradizem não sugerem nada
+// (`ruins` recebe a diferença, para o aviso).
+function levSugTrechos(amb, u, conhecida, por, ruins) {
+  const c = amb.cantos, n = c.length, nw = u.length;
   [0, 1].forEach((e) => {
     const vals = c.map((p) => p[e]), tol = Math.max(3, (Math.max(...vals) - Math.min(...vals)) * 0.015), no = []; let g = -1, ant = null;
     c.map((p, i) => i).sort((a, b) => c[a][e] - c[b][e]).forEach((i) => { if (ant == null || c[i][e] - ant > tol) g++; ant = c[i][e]; no[i] = g; });
     const eixo = (i) => Math.abs(u[i][e]) >= 0.99, lig = [];
-    for (let i = 0; i < n; i++) { const m = (amb.paredes[i] || {}).medida; if (m && eixo(i)) { const j = (i + 1) % n, v = m * Math.sign(u[i][e]); (lig[no[i]] = lig[no[i]] || []).push([no[j], v]); (lig[no[j]] = lig[no[j]] || []).push([no[i], -v]); } }
+    for (let i = 0; i < nw; i++) { const m = conhecida(i); if (m && eixo(i)) { const j = (i + 1) % n, v = m * Math.sign(u[i][e]); (lig[no[i]] = lig[no[i]] || []).push([no[j], v]); (lig[no[j]] = lig[no[j]] || []).push([no[i], -v]); } }
     const pos = [], grupo = [], ruim = new Set();
-    lig.forEach((_, ini) => { if (pos[ini] != null) return; pos[ini] = 0; grupo[ini] = ini; const fila = [ini]; while (fila.length) { const a = fila.pop(); lig[a].forEach(([b, v]) => { if (pos[b] == null) { pos[b] = pos[a] + v; grupo[b] = ini; fila.push(b); } else if (Math.abs(pos[b] - pos[a] - v) > 3) ruim.add(ini); }); } });
-    for (let i = 0; i < n; i++) {
+    lig.forEach((_, ini) => { if (pos[ini] != null) return; pos[ini] = 0; grupo[ini] = ini; const fila = [ini]; while (fila.length) { const a = fila.pop(); lig[a].forEach(([b, v]) => { if (pos[b] == null) { pos[b] = pos[a] + v; grupo[b] = ini; fila.push(b); } else if (Math.abs(pos[b] - pos[a] - v) > 3) { ruim.add(ini); if (ruins) ruins[e] = Math.max(ruins[e] || 0, Math.abs(pos[b] - pos[a] - v)); } }); } });
+    for (let i = 0; i < nw; i++) {
       const a = no[i], b = no[(i + 1) % n];
-      if ((amb.paredes[i] || {}).medida || !eixo(i) || a === b || pos[a] == null || pos[b] == null || grupo[a] !== grupo[b] || ruim.has(grupo[a])) continue;
+      if (conhecida(i) || !eixo(i) || a === b || pos[a] == null || pos[b] == null || grupo[a] !== grupo[b] || ruim.has(grupo[a])) continue;
       por(i, (pos[b] - pos[a]) * Math.sign(u[i][e]));
     }
   });
+}
+// Paredes sem medida de frente, PONTA COM PONTA, para uma parede medida de um ambiente vizinho (parede em comum inteira): { indice: medida do vizinho }.
+function levSugVizinhos(amb, nw) {
+  const saida = {};
+  if (typeof levFolhaGirar !== "function" || !lev.doc) return saida;
+  const pav = lev.doc.pavimentos.find((p) => p.ambientes.some((x) => x.id === amb.id)), meu = pav && pav.ambientes.find((x) => x.id === amb.id);
+  if (!meu || !meu.pos) return saida;
+  const mundo = (a, pts) => pts.map((p) => { const q = levFolhaGirar((a.pos && a.pos.giro) || 0, p); return [q[0] + a.pos.x, q[1] + a.pos.y]; });
+  const eu = mundo(meu, amb.fechado === false ? amb.cantos : levGeo(amb).pontos), esp = amb.espessura_parede || lev.doc.espessura_parede, recusadas = {};
+  pav.ambientes.forEach((o) => {
+    if (o.id === amb.id || o.conjunto || !o.pos) return;
+    const d = levDesenhoDoAmbiente(o); if (!d.fonte || d.pontos.length < 2) return;
+    const outro = mundo(o, d.pontos);
+    for (let i = 0; i < nw; i++) {
+      if ((amb.paredes[i] || {}).medida) continue;
+      const a = eu[i], b = eu[(i + 1) % eu.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(L > 1)) continue;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+      for (let j = 0; j < outro.length; j++) {
+        const m = ((d.fonte.paredes || [])[j] || {}).medida; if (!m) continue;
+        const c = outro[j], e = outro[(j + 1) % outro.length], dist = Math.abs((c[0] - a[0]) * -uy + (c[1] - a[1]) * ux), dist2 = Math.abs((e[0] - a[0]) * -uy + (e[1] - a[1]) * ux);
+        if (dist < 0.5 || dist >= 2 * esp || Math.abs(dist - dist2) > 3) continue;
+        const t0 = (c[0] - a[0]) * ux + (c[1] - a[1]) * uy, t1 = (e[0] - a[0]) * ux + (e[1] - a[1]) * uy;
+        if (Math.abs(Math.min(t0, t1)) > 5 || Math.abs(Math.max(t0, t1) - L) > 5) continue;
+        if (saida[i] != null && Math.abs(saida[i] - m) > 1) recusadas[i] = true;
+        saida[i] = m;
+      }
+    }
+  });
+  Object.keys(recusadas).forEach((i) => delete saida[i]);
+  return saida;
 }
 function levSugAceitar(ids) {
   const a = levAmb(); if (!a) return;
@@ -247,11 +289,19 @@ function levSugAceitar(ids) {
   lista.forEach((id) => { const i = +id.split(":")[1], s = sg[i]; if (!s) return; levAplicarCota(a, id, s.valor); (a.calculadas = a.calculadas || {})[id] = true; n++; });
   if (!n) return;
   levMarcarSujo(); if (emDes) levDesMudou(antes); else levTocar();
-  avisar(`${n} medida(s) aceita(s): calculadas pelo fechamento do contorno.`);
+  avisar(`${n} medida(s) aceita(s): calculadas pelas outras medidas.`);
+}
+// medidas digitadas que não fecham entre si (por eixo), mesmo com paredes ainda sem medida
+function levSugContradicoes(amb) {
+  const n = (amb.cantos || []).length, ruins = {};
+  if (amb.modo === "foto" || n < 3 || (amb.paredes || []).some((p) => p.angulo || p.angular) || !(amb.paredes || []).some((p) => !p.medida)) return [];
+  const u = []; for (let i = 0; i < (amb.fechado === false ? n - 1 : n); i++) { const a = amb.cantos[i], b = amb.cantos[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; u.push([(b[0] - a[0]) / L, (b[1] - a[1]) / L, L]); }
+  levSugTrechos(amb, u, (i) => (amb.paredes[i] || {}).medida || null, () => {}, ruins);
+  return Object.keys(ruins).map((e) => `As medidas das paredes ${+e ? "verticais" : "horizontais"} não fecham entre si: sobram ${levFmt(Math.round(ruins[e] * 10) / 10)} cm. Confira antes de aceitar sugestões.`);
 }
 function levSugAvisos(amb) {
   const sg = levSugestoes(amb);
-  return Object.keys(sg).filter((i) => sg[i].destoa).map((i) => `Sugestão da parede ${LEV_PAR}${+i + 1} (${levFmt(sg[i].valor)} cm) difere ${Math.round(Math.abs(sg[i].valor - sg[i].croqui) / sg[i].croqui * 100)}% do desenho: confira as outras medidas antes de aceitar.`);
+  return levSugContradicoes(amb).concat(Object.keys(sg).filter((i) => sg[i].destoa).map((i) => `Sugestão da parede ${LEV_PAR}${+i + 1} (${levFmt(sg[i].valor)} cm) difere ${Math.round(Math.abs(sg[i].valor - sg[i].croqui) / sg[i].croqui * 100)}% do desenho: confira as outras medidas antes de aceitar.`));
 }
 function levAvisos(amb) {
   const s = [], g = levGeo(amb);
@@ -472,8 +522,8 @@ function levTelaPavimento(el) {
 
 function levTelaAmbiente(el) {
   const f = levAchar(lev.amb); if (!f) { lev.tela = "inicio"; return levDesenhar(); }
-  const a = f.amb, falta = levPendentes(a), g = levGeo(a), rasc = !!lev.local.rasc[a.id];
-  const pronto = a.modo !== "foto" && (rasc ? lev.local.rasc[a.id].finalizado === true : ["fec", "cot"].includes(levEstadoAmb(a).k));   // já finalizado: o botão é "Alterar ambiente"
+  const a = levAmb() || f.amb, falta = levPendentes(a), g = levGeo(a), rasc = !!lev.local.rasc[f.amb.id];      // com rascunho, as faltas e sugestões são as dele (10/12/2026)
+  const pronto = a.modo !== "foto" && (rasc ? lev.local.rasc[f.amb.id].finalizado === true : ["fec", "cot"].includes(levEstadoAmb(a).k));   // já finalizado: o botão é "Alterar ambiente"
   const converte = a.modo === "foto" && (a.foto.cotas || []).filter((c) => c.tipo === "parede" && c.medida).length >= 3;
   el.innerHTML = `${levTopo(a.nome, "pav", `<span class="lev-chip ${levCor(falta.length)}">${falta.length ? "faltam " + falta.length : "ok"}</span>`)}
     <div class="lev-corpo"><div class="seg lev-seg"><button class="${a.modo === "desenho" ? "on" : ""}" data-lev="modo" data-modo="desenho">Desenhar no iPad</button><button class="${a.modo === "foto" ? "on" : ""}" data-lev="modo" data-modo="foto">Foto do croqui</button></div>
@@ -481,6 +531,7 @@ function levTelaAmbiente(el) {
       ${a.modo === "foto" ? "" : ((rasc ? lev.local.rasc[a.id] : a).cantos || []).length >= 2 ? '<canvas id="lev-previa" class="lev-previa" data-lev="editar" aria-label="Prévia do croqui: toque para abrir o desenho"></canvas>' : '<div class="lev-previa lev-previa-vazia" data-lev="editar">O desenho aparece aqui</div>'}
       ${rasc ? `<div class="mini">${levRascEstado(lev.local.rasc[a.id])}</div>` : ""}
       <button class="btn" data-lev="editar">${pronto ? "Alterar ambiente" : rasc ? "Continuar de onde parou" : a.modo === "foto" ? "Abrir a foto e as cotas" : g.pontos.length ? "Abrir o desenho" : "Começar o desenho"}</button>
+      ${a.modo !== "foto" && !pronto && (a.cantos || []).length >= 2 ? '<button class="btn" data-lev="finalizar-amb" style="background:#2F7D3B;border-color:#2F7D3B;color:#fff">Finalizar</button>' : ""}
       ${converte ? '<button class="btn o" data-lev="converter">Converter as paredes medidas em desenho</button>' : ""}
       <div class="lev-grade">
         <button class="btn o peq" data-lev="ficha">Ficha de observações${Object.keys(a.ficha || {}).length ? " ✓" : ""}</button>
@@ -635,12 +686,13 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
 // Número + medida de cada parede (tela do ambiente, 08/12/2026). Paredes compridas primeiro; a etiqueta que cairia sobre outra (quinas pequenas) procura lugar livre e ganha um fio até a parede.
 function levMiniCotas(ctx, a, m, s, ox, oy, o, seg, esp) {
   const k = o.k || 1, ph = 20 * k, n = m.length, postas = [], cx = m.reduce((t, p) => t + p[0], 0) / n, cy = m.reduce((t, p) => t + p[1], 0) / n;
+  const sug = levSugestoes(a);
   ctx.save(); ctx.font = `600 ${12.5 * k}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const comp = (i) => { const g = seg(i); return g ? Math.hypot(g[1][0] - g[0][0], g[1][1] - g[0][1]) : 0; };
   [...Array(n).keys()].filter((i) => seg(i)).sort((i, j) => comp(j) - comp(i)).forEach((i) => {
     const sg = seg(i), dx = sg[1][0] - sg[0][0], dy = sg[1][1] - sg[0][1], L = Math.hypot(dx, dy) || 1, mx = (sg[0][0] + sg[1][0]) / 2, my = (sg[0][1] + sg[1][1]) / 2;
     let nx = dy / L, ny = -dx / L; if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
-    const med = ((a.paredes || [])[i] || {}).medida, tx = LEV_PAR + (i + 1) + (med ? " · " + levFmt(med) : ""), pw = ctx.measureText(tx).width + 12 * k;
+    const med = ((a.paredes || [])[i] || {}).medida, tx = LEV_PAR + (i + 1) + (med ? " · " + levFmt(med) : sug[i] ? " · " + levFmt(sug[i].valor) + "?" : ""), pw = ctx.measureText(tx).width + 12 * k;
     const wx = mx * s + ox, wy = my * s + oy, afast = esp / 2 + 3 * k + Math.abs(nx) * pw / 2 + Math.abs(ny) * ph / 2;
     const lugar = (d, lado) => ({ x: Math.max(pw / 2 + 2, Math.min(ctx.canvas.width - pw / 2 - 2, wx + nx * d - ny * lado)), y: Math.max(ph / 2 + 2, Math.min(ctx.canvas.height - ph / 2 - 2, wy + ny * d + nx * lado)), w: pw });
     const livre = (c) => postas.every((q) => Math.abs(q.x - c.x) >= (q.w + c.w) / 2 + 2 || Math.abs(q.y - c.y) >= ph + 2);
@@ -877,6 +929,7 @@ function levEstrutura(acao, el) {
     case "pavdesfaz": levPavDesfazer(); break;
     case "arrumar": levArrumarEmFila(levPav.pav); break;
     case "editar": { const a = levAchar(lev.amb).amb; if (a.modo === "foto") levFotoAbrir(a); else levDesAbrir(a); break; }
+    case "finalizar-amb": levDesAbrir(levAchar(lev.amb).amb); if (!levDesFinalizar()) levDesSair(false); break;      // o MESMO Finalizar do desenho (confirmações, outros da folha, envio)
     case "cron-pausa": if (lev.cron.pausado) levCronRetomar(); else levCronPausar(); levCronMostrar(); if (lev.tela === "inicio") levDesenhar(); break;
     case "cron-ajusta": {
       abrirFolha("Ajustar o tempo", `<label class="rot">Minutos gastos no levantamento (antes de enviar)</label><input class="campo" id="lev-min" inputmode="numeric" value="${Math.round(levCronSeg() / 60)}">`, "Salvar", () => {

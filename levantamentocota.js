@@ -96,7 +96,9 @@ function levCotaAbrir(alvo, rot) {
 // Cota ao lado da abertura (08/12/2026): digitar a distância do canto daquele lado ("antes" = canto inicial, "depois" = canto final) loca a porta/janela.
 function levCotaVao(id, lado, rot) {
   const a = ed.amb, raiz = document.getElementById("levd"), cv = document.getElementById("levd-cv"), v = a && a.vaos.find((q) => q.id === id); if (!v || !raiz || !cv) return;
-  const real = levCotasDoVao(v, levParedeMedida(a, v.parede))[lado];
+  const medidaP = levParedeMedida(a, v.parede), total = medidaP ? null : (levSugestoes(a)[v.parede] || {}).valor;
+  let real = levCotasDoVao(v, medidaP)[lado], deduzida = false;
+  if (real == null && total && (v.distancia != null || /^(true|s)/i.test(String(v.centralizado)))) { const d = levCotasDoVao(v, total)[lado]; if (d != null && d >= 0) { real = d; deduzida = true; } }
   levCotaFechar(); fecharFolha();
   const box = document.createElement("div"); box.id = "levd-cota";
   box.innerHTML = `<div class="levd-cota-l"><b>Distância até o canto</b><button type="button" class="btn o peq" data-cota-ac="mais">Ficha</button><button type="button" class="btn o peq" data-cota-ac="fechar" aria-label="Cancelar">×</button></div>
@@ -104,7 +106,7 @@ function levCotaVao(id, lado, rot) {
     <div class="levd-cota-aviso">Do canto até o vão, por dentro.</div>`;
   raiz.appendChild(box);
   const f = levCotaCampo(box, {
-    atual: real == null ? null : Math.round(real * 10) / 10, zero: true, fechar: levCotaFechar,
+    atual: real == null ? null : Math.round(real * 10) / 10, aceitaSemDigitar: deduzida, zero: true, fechar: levCotaFechar,
     gravar: (cm) => {
       levCotaFechar();
       if (cm == null || ed.amb !== a) return;
