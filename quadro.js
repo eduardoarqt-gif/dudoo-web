@@ -292,8 +292,12 @@ async function processarPlantasRecebidas(d) {
 }
 
 // ---------------------------------------------------------------- envio ao Dudoo (uma página por comando)
+function suavizarTraco(p) {                    // média móvel de 3 pontos: tira o serrilhado do toque quantizado; as pontas ficam
+  if (p.length < 5) return p;
+  return p.map((q, i) => (i === 0 || i === p.length - 1) ? q : [(p[i - 1][0] + q[0] + p[i + 1][0]) / 3, (p[i - 1][1] + q[1] + p[i + 1][1]) / 3]);
+}
 function itensDaPagina(pg, tolerancia) {
-  return pg.itens.map((it) => ((it.tipo === "lapis" || it.tipo === "marcador") ? Object.assign({}, it, { pontos: simplificarTraco(it.pontos, tolerancia).map((p) => [arred(p[0]), arred(p[1])]) }) : it));
+  return pg.itens.map((it) => ((it.tipo === "lapis" || it.tipo === "marcador") ? Object.assign({}, it, { pontos: simplificarTraco(suavizarTraco(it.pontos), tolerancia).map((p) => [arred(p[0]), arred(p[1])]) }) : it));
 }
 function enviarQuadro() {
   const q = estadoQuadro.aberto; if (!q) return;
