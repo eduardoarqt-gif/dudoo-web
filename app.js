@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '203';
+const VERSAO_WEB = '204';
 const VERSAO_WEB_DATA = '14/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -1213,12 +1213,17 @@ document.addEventListener("click", async (e) => {
     desenhar(); window.scrollTo(0, 0); return;
   }
   if ((el = q("[data-sub-ferr]"))) { estado.subFerr = el.dataset.subFerr; if (estado.subFerr === "notas") marcarNotasVistas(); desenhar(); return; }
-  if ((el = q("[data-quadro-abrir]"))) { if (typeof abrirQuadro === "function") abrirQuadro(el.dataset.quadroAbrir); return; }
   if ((el = q("[data-quadro-apagar]"))) {
     const id = el.dataset.quadroApagar;
-    if (confirm("Apagar este desenho do iPhone? (O que já foi enviado ao Dudoo continua lá.)")) { gravarRascunhos(rascunhos().filter((x) => x.local_id !== id)); desenhar(); }
+    const rasc = rascunhos().find((x) => x.local_id === id), enviado = rasc && (rasc.enviado_em || !rasc.pendente);
+    if (confirm(enviado ? "Apagar este desenho aqui e no Dudoo do computador?" : "Apagar este desenho do iPhone?")) {
+      gravarRascunhos(rascunhos().filter((x) => x.local_id !== id));
+      if (enviado) comando("apagar_quadro", { local_id: id }, null);             // o mesmo quadro some do Dudoo (só os que o celular mandou)
+      desenhar();
+    }
     return;
   }
+  if ((el = q("[data-quadro-abrir]"))) { if (typeof abrirQuadro === "function") abrirQuadro(el.dataset.quadroAbrir); return; }
   if ((el = q("[data-arquivado]"))) { estado.arquivado = el.dataset.arquivado; desenhar(); window.scrollTo(0, 0); return; }
   if ((el = q("[data-ir-projeto]"))) { estado.aba = "projetos"; estado.projeto = el.dataset.irProjeto; estado.subProjeto = "resumo"; estado.subPortal = "entregas"; desenhar(); window.scrollTo(0, 0); return; }
   if ((el = q("[data-projeto]"))) { estado.projeto = el.dataset.projeto; estado.subProjeto = "resumo"; estado.subPortal = "entregas"; desenhar(); window.scrollTo(0, 0); return; }
