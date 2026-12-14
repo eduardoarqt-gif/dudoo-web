@@ -191,7 +191,7 @@
         const [x, y] = o.paraLogico(ev.clientX, ev.clientY);
         if (d.traco) {
           const ult = d.traco.pontos[d.traco.pontos.length - 1];
-          if (Math.hypot(x - ult[0], y - ult[1]) * zoom >= 1.5) d.traco.pontos.push([x, y]);
+          if (Math.hypot(x - ult[0], y - ult[1]) * zoom >= 0.6) d.traco.pontos.push([x, y]);
         } else if (d.forma) { d.forma.x2 = x; d.forma.y2 = y; if (ev.shiftKey && (d.forma.tipo === "linha" || d.forma.tipo === "seta")) alinharReta(d.forma); }
         else if (d.ferramenta === "borracha") d.apagarEm(x, y);
       }
