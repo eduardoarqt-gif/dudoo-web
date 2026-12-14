@@ -56,9 +56,21 @@ async function lerPlanta(chave) {
 const estadoQuadro = { aberto: null, pagina: 0, desenho: null, plantas: {}, imagensFundo: {}, zoom: 1, ox: 0, oy: 0, gesto: null, esperando: null, relogio: null };
 
 // ---------------------------------------------------------------- lista (Ferramentas → Quadro)
+function podarApagadosNoDudoo() {                // quadro enviado que o Dudoo não tem mais (apagado lá) sai da lista do iPhone; só com a lista do Dudoo completa e envio com mais de 10 min
+  const doDudoo = estado.dados && estado.dados.quadros;
+  if (!Array.isArray(doDudoo) || doDudoo.length >= 25) return;
+  const ids = new Set(doDudoo.map((x) => x.local_id).filter(Boolean));
+  const todos = rascunhos(), ficam = todos.filter((x) => x.tipo === "pdf" || x.pendente || ids.has(x.local_id) || (x.enviado_em && Date.now() - x.enviado_em < 600000));
+  if (ficam.length !== todos.length) gravarRascunhos(ficam);
+}
+function horaDoQuadro(q) {                        // título antigo não tem a hora: mostra a do último salvamento
+  const t = String(q.titulo || "Quadro");
+  return /[0-9]{2}:[0-9]{2}/.test(t) || !q.atualizado ? t : t + " " + new Date(q.atualizado).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
 function telaQuadroLista() {
+  podarApagadosNoDudoo();
   const lista = rascunhos().filter((x) => x.tipo !== "pdf"), doDudoo = (estado.dados && estado.dados.quadros) || [];      // revisões de PDF ficam em Ferramentas → Revisar PDF
-  const cartao = (q) => `<div class="card toque" data-quadro-abrir="${esc(q.local_id)}"><div class="linha"><div class="t"><b>${esc(q.titulo || "Quadro")}</b>
+  const cartao = (q) => `<div class="card toque" data-quadro-abrir="${esc(q.local_id)}"><div class="linha"><div class="t"><b>${esc(horaDoQuadro(q))}</b>
       <div class="p">${q.paginas.length} página(s)${q.projeto ? " · " + esc(q.projeto) : ""} · ${q.pendente ? "ainda não enviado" : "enviado ao Dudoo"}</div></div>
       <button class="btn o peq" data-quadro-apagar="${esc(q.local_id)}">Apagar</button></div></div>`;
   return `<div class="linha" style="margin-top:6px"><h2 class="sec" style="flex:1;margin:14px 0 8px">Desenhar</h2></div>
@@ -325,7 +337,7 @@ function enviarQuadro() {
     comando("salvar_quadro_pagina", carga);
     enviados++;
   });
-  q.pendente = false; salvarRascunho(false);
+  q.pendente = false; q.enviado_em = Date.now(); salvarRascunho(false);
   avisar(enviados ? "Quadro enviado. O Dudoo guarda quando estiver aberto." : "Nada pra enviar ainda.");
   fecharQuadro(false);
 }
