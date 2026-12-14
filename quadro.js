@@ -75,7 +75,8 @@ function telaQuadroLista() {
       <button class="btn o peq" data-quadro-apagar="${esc(q.local_id)}">Apagar</button></div></div>`;
   return `<div class="linha" style="margin-top:6px"><h2 class="sec" style="flex:1;margin:14px 0 8px">Desenhar</h2></div>
     <div class="linha" style="gap:8px"><button class="btn" data-acao="quadro-novo" style="flex:1">+ Novo quadro</button>
-    <button class="btn o" data-acao="quadro-planta" style="flex:1">+ Sobre planta</button></div>
+    <button class="btn o" data-acao="quadro-planta" style="flex:1">+ Sobre planta</button>
+    <button class="btn o" data-acao="assinatura" style="flex:1">Assinatura</button></div>
     <h2 class="sec">Meus desenhos neste iPhone · ${lista.length}</h2>${lista.map(cartao).join("") || '<div class="vazio">Nenhum desenho ainda.</div>'}
     <h2 class="sec">Quadros do Dudoo · ${doDudoo.length}</h2>
     ${doDudoo.map((q) => `<div class="card"><div class="t"><b>${esc(q.nome)}</b><div class="p">${q.paginas} página(s)${q.projeto ? " · " + esc(q.projeto) : ""}</div></div></div>`).join("") || '<div class="vazio">Nenhum quadro no Dudoo.</div>'}
@@ -340,4 +341,75 @@ function enviarQuadro() {
   q.pendente = false; q.enviado_em = Date.now(); salvarRascunho(false);
   avisar(enviados ? "Quadro enviado. O Dudoo guarda quando estiver aberto." : "Nada pra enviar ainda.");
   fecharQuadro(false);
+}
+
+
+// ---------------------------------------------------------------- Assinatura do escritório (14/12/2026, Eduardo: a assinatura feita no quadro saía serrilhada)
+// Tela cheia só pra assinar: a precisão do iPad (pixel inteiro de tela) rende muito mais que numa folha A3 inteira. O resultado é um PNG transparente, recortado
+// no traço, que o Dudoo guarda como a assinatura do escritório (carimbo do contrato aceito).
+function abrirAssinatura() {
+  if (document.getElementById("assinatura-tela")) return;
+  const tela = document.createElement("div");
+  tela.id = "assinatura-tela";
+  tela.style.cssText = "position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;touch-action:none";
+  tela.innerHTML = '<div style="display:flex;gap:8px;padding:10px;align-items:center;background:#f4f2ec"><b style="flex:1;color:#141412">Assinatura do escritório: assine ocupando a tela</b>'
+    + '<button class="btn o peq" id="as-limpar">Limpar</button><button class="btn o peq" id="as-cancelar">Cancelar</button><button class="btn peq" id="as-enviar">Enviar ao Dudoo</button></div>'
+    + '<canvas id="as-canvas" style="flex:1;width:100%;touch-action:none"></canvas>';
+  document.body.appendChild(tela);
+  const c = tela.querySelector("#as-canvas"), g = c.getContext("2d"), tracos = [];
+  let atual = null, usouPencil = false;
+  const ajustar = () => { const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); repintar(); };
+  const curva = (ctx, p, k) => {                                   // curva suave passando pelos pontos (k = escala)
+    ctx.beginPath(); ctx.moveTo(p[0][0] * k, p[0][1] * k);
+    if (p.length < 3) { p.forEach((q) => ctx.lineTo(q[0] * k, q[1] * k)); }
+    else { for (let i = 1; i < p.length - 1; i++) ctx.quadraticCurveTo(p[i][0] * k, p[i][1] * k, (p[i][0] + p[i + 1][0]) / 2 * k, (p[i][1] + p[i + 1][1]) / 2 * k); ctx.lineTo(p[p.length - 1][0] * k, p[p.length - 1][1] * k); }
+    ctx.stroke();
+  };
+  const riscar = (ctx, k, largura) => {
+    ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#141412"; ctx.lineWidth = largura;
+    tracos.forEach((t) => { if (t.length === 1) { ctx.beginPath(); ctx.arc(t[0][0] * k, t[0][1] * k, largura / 2, 0, 6.2832); ctx.fillStyle = "#141412"; ctx.fill(); } else curva(ctx, t, k); });
+  };
+  function repintar() {
+    const dpr = window.devicePixelRatio || 1;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    riscar(g, 1, 3);
+  }
+  const ponto = (ev) => { const r = c.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  c.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "pen") usouPencil = true;
+    if (e.pointerType === "touch" && usouPencil) return;           // palma da mão
+    c.setPointerCapture(e.pointerId); atual = [ponto(e)]; tracos.push(atual); repintar();
+  });
+  c.addEventListener("pointermove", (e) => {
+    if (!atual) return;
+    for (const ev of (e.getCoalescedEvents ? e.getCoalescedEvents() : [e])) { const p = ponto(ev), u = atual[atual.length - 1]; if (Math.hypot(p[0] - u[0], p[1] - u[1]) >= 0.4) atual.push(p); }
+    repintar();
+  });
+  const soltar = () => { atual = null; };
+  c.addEventListener("pointerup", soltar); c.addEventListener("pointercancel", soltar);
+  window.addEventListener("resize", ajustar);
+  const fechar = () => { window.removeEventListener("resize", ajustar); tela.remove(); };
+  tela.querySelector("#as-limpar").onclick = () => { tracos.length = 0; repintar(); };
+  tela.querySelector("#as-cancelar").onclick = fechar;
+  tela.querySelector("#as-enviar").onclick = () => {
+    if (!tracos.length) { avisar("Assine na tela primeiro."); return; }
+    const suaves = tracos.map((t) => suavizarTraco(t)), xs = suaves.flat().map((p) => p[0]), ys = suaves.flat().map((p) => p[1]);
+    const x0 = Math.min(...xs) - 8, y0 = Math.min(...ys) - 8, larg = Math.max(...xs) - x0 + 8, alt = Math.max(...ys) - y0 + 8;
+    let escala = Math.min(3, 1400 / Math.max(larg, alt)), png = "";
+    for (let tent = 0; tent < 5; tent++) {                         // reduz até o comando caber no limite da fila
+      const o = document.createElement("canvas"); o.width = Math.max(1, Math.round(larg * escala)); o.height = Math.max(1, Math.round(alt * escala));
+      const og = o.getContext("2d"), original = tracos.slice();
+      tracos.length = 0; suaves.forEach((t) => tracos.push(t.map((p) => [p[0] - x0, p[1] - y0])));
+      riscar(og, escala, 3 * escala);
+      tracos.length = 0; original.forEach((t) => tracos.push(t));
+      png = o.toDataURL("image/png");
+      if (png.length <= 300000) break;
+      escala *= 0.7;
+    }
+    if (png.length > 300000) { avisar("A assinatura ficou grande demais; assine com menos voltas."); return; }
+    comando("assinatura_escritorio", { imagem: png }, null);
+    avisar("Assinatura enviada. O Dudoo guarda quando estiver aberto.");
+    fechar();
+  };
+  setTimeout(ajustar, 0);
 }
