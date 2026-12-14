@@ -72,7 +72,7 @@ function telaQuadroLista() {
 
 function novoRascunho(opcoes) {
   const retrato = window.innerHeight > window.innerWidth;
-  const q = Object.assign({ local_id: novoLocalId(), titulo: "Quadro do iPhone " + new Date().toLocaleDateString("pt-BR"), projeto: "",
+  const q = Object.assign({ local_id: novoLocalId(), titulo: "Quadro do iPhone " + new Date().toLocaleDateString("pt-BR") + " " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), projeto: "",
     formato: retrato ? "retrato_a3" : "paisagem_a3", paginas: [{ itens: [], fundo_planta: null }], pendente: true, atualizado: new Date().toISOString() }, opcoes || {});
   const lista = rascunhos(); lista.unshift(q); gravarRascunhos(lista);
   return q;
@@ -292,9 +292,20 @@ async function processarPlantasRecebidas(d) {
 }
 
 // ---------------------------------------------------------------- envio ao Dudoo (uma página por comando)
-function suavizarTraco(p) {                    // média móvel de 3 pontos: tira o serrilhado do toque quantizado; as pontas ficam
-  if (p.length < 5) return p;
-  return p.map((q, i) => (i === 0 || i === p.length - 1) ? q : [(p[i - 1][0] + q[0] + p[i + 1][0]) / 3, (p[i - 1][1] + q[1] + p[i + 1][1]) / 3]);
+function suavizarTraco(p) {                    // média móvel de 3 pontos (tira o serrilhado) + curva Catmull-Rom entre as amostras (traço rápido tem poucos pontos)
+  if (p.length < 3) return p;
+  const m = p.length < 5 ? p : p.map((q, i) => (i === 0 || i === p.length - 1) ? q : [(p[i - 1][0] + q[0] + p[i + 1][0]) / 3, (p[i - 1][1] + q[1] + p[i + 1][1]) / 3]);
+  const r = [m[0]];
+  for (let i = 0; i < m.length - 1; i++) {
+    const p0 = m[Math.max(0, i - 1)], p1 = m[i], p2 = m[i + 1], p3 = m[Math.min(m.length - 1, i + 2)];
+    const passos = Math.min(12, Math.floor(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 4));
+    for (let k = 1; k <= passos; k++) {
+      const t = k / (passos + 1), t2 = t * t, t3 = t2 * t;
+      r.push([0, 1].map((e) => 0.5 * ((2 * p1[e]) + (-p0[e] + p2[e]) * t + (2 * p0[e] - 5 * p1[e] + 4 * p2[e] - p3[e]) * t2 + (-p0[e] + 3 * p1[e] - 3 * p2[e] + p3[e]) * t3)));
+    }
+    r.push(p2);
+  }
+  return r;
 }
 function itensDaPagina(pg, tolerancia) {
   return pg.itens.map((it) => ((it.tipo === "lapis" || it.tipo === "marcador") ? Object.assign({}, it, { pontos: simplificarTraco(suavizarTraco(it.pontos), tolerancia).map((p) => [arred(p[0]), arred(p[1])]) }) : it));
