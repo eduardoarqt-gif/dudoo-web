@@ -67,11 +67,17 @@ function horaDoQuadro(q) {                        // título antigo não tem a h
   const t = String(q.titulo || "Quadro");
   return /[0-9]{2}:[0-9]{2}/.test(t) || !q.atualizado ? t : t + " " + new Date(q.atualizado).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
+function rotuloProjetoQuadro(v) {                // "032-26" ou "032-26 ELLIOTT" -> "032-26 · Elliott"; vazio -> "sem projeto"
+  const t = String(v || "").trim();
+  if (!t) return "sem projeto";
+  const p = ((estado.dados && estado.dados.projetos) || []).find((x) => x.codigo && (t === x.codigo || t.indexOf(x.codigo + " ") === 0));
+  return p ? p.codigo + (p.nome ? " · " + p.nome : "") : t;
+}
 function telaQuadroLista() {
   podarApagadosNoDudoo();
   const lista = rascunhos().filter((x) => x.tipo !== "pdf"), doDudoo = (estado.dados && estado.dados.quadros) || [];      // revisões de PDF ficam em Ferramentas → Revisar PDF
   const cartao = (q) => `<div class="card toque" data-quadro-abrir="${esc(q.local_id)}"><div class="linha"><div class="t"><b>${esc(horaDoQuadro(q))}</b>
-      <div class="p">${q.paginas.length} página(s)${q.projeto ? " · " + esc(q.projeto) : ""} · ${q.pendente ? "ainda não enviado" : "enviado ao Dudoo"}</div></div>
+      <div class="p">${q.paginas.length} página(s) · ${esc(rotuloProjetoQuadro(q.projeto))} · ${q.pendente ? "ainda não enviado" : "enviado ao Dudoo"}</div></div>
       <button class="btn o peq" data-quadro-apagar="${esc(q.local_id)}">Apagar</button></div></div>`;
   return `<div class="linha" style="margin-top:6px"><h2 class="sec" style="flex:1;margin:14px 0 8px">Desenhar</h2></div>
     <div class="linha" style="gap:8px"><button class="btn" data-acao="quadro-novo" style="flex:1">+ Novo quadro</button>
@@ -79,7 +85,7 @@ function telaQuadroLista() {
     <button class="btn o" data-acao="assinatura" style="flex:1">Assinatura</button></div>
     <h2 class="sec">Meus desenhos neste iPhone · ${lista.length}</h2>${lista.map(cartao).join("") || '<div class="vazio">Nenhum desenho ainda.</div>'}
     <h2 class="sec">Quadros do Dudoo · ${doDudoo.length}</h2>
-    ${doDudoo.map((q) => `<div class="card"><div class="t"><b>${esc(q.nome)}</b><div class="p">${q.paginas} página(s)${q.projeto ? " · " + esc(q.projeto) : ""}</div></div></div>`).join("") || '<div class="vazio">Nenhum quadro no Dudoo.</div>'}
+    ${doDudoo.map((q) => `<div class="card"><div class="t"><b>${esc(q.nome)}</b><div class="p">${q.paginas} página(s) · ${esc(rotuloProjetoQuadro(q.projeto))}</div></div></div>`).join("") || '<div class="vazio">Nenhum quadro no Dudoo.</div>'}
     <div class="mini" style="margin-top:6px">Aqui você cria quadros novos e desenha sobre as plantas dos projetos. Editar um quadro que já existe no computador fica pro próximo passo.</div>`;
 }
 
