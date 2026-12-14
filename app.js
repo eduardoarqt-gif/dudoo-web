@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '197';
+const VERSAO_WEB = '198';
 const VERSAO_WEB_DATA = '14/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -678,13 +678,20 @@ function linhaFollowup(l) {
   const proxima = f.proxima_numero ? ` · próxima: mensagem ${f.proxima_numero} de ${f.total} ${quando}${f.adiada ? " (adiada)" : ""}` : "";
   return `<div class="p" style="margin-top:4px">Follow-up ${nome} <b>ligado</b> · ${f.enviadas} de ${f.total} enviadas${proxima}</div>`;
 }
+// Pausar / retomar o follow-up automático pelo celular (14/12/2026): vira comando pro Dudoo do PC, que usa as mesmas funções da ficha.
+function botaoFollowup(l) {
+  const e = (l.followup || {}).estado;
+  if (e === "ativo") return `<button class="btn o peq" style="margin-left:6px" data-follow-pausar="${esc(l.id)}">Pausar follow-up</button>`;
+  if (e === "pausado") return `<button class="btn peq" style="margin-left:6px" data-follow-retomar="${esc(l.id)}">Retomar follow-up</button>`;
+  return "";
+}
 function telaLeads() {
   const aguarda = ler(CHAVE_LEAD_AGUARDA, null);
   const lista = leadsLista();
   const ligados = lista.filter((l) => (l.followup || {}).estado === "ativo").length;
   const cartao = (l) => `<div class="card"><div class="linha"><div class="t"><b>${esc(l.nome)}</b><div class="p">${esc(rotuloStatus(l.status))}${l.origem ? " · " + esc(l.origem) : ""}${l.ultimo_contato ? " · último contato " + esc(l.ultimo_contato.split("-").reverse().join("/")) : " · sem contato"}</div>${linhaFollowup(l)}</div>${l.devido ? `<span class="pill c dir">MSG ${l.numero}</span>` : ""}</div>
     ${l.devido && l.texto ? `<div class="p" style="margin:6px 0">${esc(l.texto.slice(0, 160))}${l.texto.length > 160 ? "…" : ""}</div>` : ""}
-    ${l.telefone ? `<button class="btn peq" data-lead-wa="${esc(l.id)}">WhatsApp${l.devido ? " com a mensagem" : ""}</button>` : '<div class="p">Sem telefone cadastrado.</div>'}${blocoProposta(l)}</div>`;
+    ${l.telefone ? `<button class="btn peq" data-lead-wa="${esc(l.id)}">WhatsApp${l.devido ? " com a mensagem" : ""}</button>` : '<div class="p">Sem telefone cadastrado.</div>'}${botaoFollowup(l)}${blocoProposta(l)}</div>`;
   return `<button class="voltar" data-acao="voltar-hoje">‹ Hoje</button><h1>Leads</h1><div class="mini">${lista.length} em andamento · ${leadsDevidos()} com follow-up hoje · ${ligados} com follow automático ligado</div>
     <button class="btn o atalho" data-acao="cadastro-lead">+ Cadastro de leads</button>
     ${aguarda ? `<div class="card toque" data-lead-confirmar="1"><div class="t"><b>Você enviou a mensagem para ${esc(aguarda.nome)}?</b><div class="p">Toque para confirmar e registrar o contato.</div></div></div>` : ""}
@@ -1305,6 +1312,15 @@ document.addEventListener("click", async (e) => {
   if ((el = q("[data-lead-wa]"))) {
     const l = leadsLista().find((x) => x.id === el.dataset.leadWa);
     if (l) { gravar(CHAVE_LEAD_AGUARDA, { id: l.id, nome: l.nome, numero: l.devido ? l.numero : 0 }); window.open(linkWhatsapp(l.telefone, l.devido ? l.texto : ""), "_blank"); }
+    return;
+  }
+  if ((el = q("[data-follow-pausar]")) || (el = q("[data-follow-retomar]"))) {
+    const pausar = el.hasAttribute("data-follow-pausar"), id = el.dataset.followPausar || el.dataset.followRetomar;
+    comando(pausar ? "lead_followup_pausar" : "lead_followup_retomar", { lead_id: id }, () => {
+      const l = leadsLista().find((x) => x.id === id);
+      if (l) l.followup = { ...(l.followup || {}), estado: pausar ? "pausado" : "ativo" };
+    });
+    avisar(pausar ? "Follow-up pausado." : "Follow-up retomado.");
     return;
   }
   if (q("[data-lead-confirmar]")) { perguntarEnviei(); return; }
