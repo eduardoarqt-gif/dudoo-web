@@ -178,7 +178,7 @@ function medGuardarNoCelular(info, jpeg) {
     c.width = Math.max(1, Math.round(img.width * f)); c.height = Math.max(1, Math.round(img.height * f));
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     const lista = ler(CHAVE_MEDIDAS, []);
-    lista.unshift({ ...info, imagem: c.toDataURL("image/jpeg", 0.7) });
+    lista.unshift({ ...info, salvo_em: Date.now(), imagem:c.toDataURL("image/jpeg", 0.7) });
     while (lista.length > MAX_MEDIDAS_NO_CELULAR) lista.pop();
     gravar(CHAVE_MEDIDAS, lista);
     if (estado.aba === "projetos" && estado.projeto === info.projeto) desenhar();
@@ -186,7 +186,18 @@ function medGuardarNoCelular(info, jpeg) {
   img.src = jpeg;
 }
 
+function podarMedidasApagadas() {                 // foto apagada no Dudoo sai da lista do celular (14/12/2026): só as dos últimos 45 dias, salvas há mais de 10 min e já fora da fila
+  const e = estado.dados && estado.dados.medidas_existentes;
+  if (!e || !Array.isArray(e.ids) || !e.desde) return;
+  const ids = new Set(e.ids), todas = ler(CHAVE_MEDIDAS, []);
+  const limpo = (v) => String(v || "").replace(/[^0-9A-Za-z]/g, "").slice(0, 12);
+  const ficam = todas.filter((m) => !m.id || String(m.data || "") < e.desde || ids.has(limpo(m.id)) || (m.salvo_em && Date.now() - m.salvo_em < 600000)
+    || estado.fila.some((f) => f.payload && limpo(f.payload.local_id) === limpo(m.id)));
+  if (ficam.length !== todas.length) gravar(CHAVE_MEDIDAS, ficam);
+}
+
 function listaDeMedidas(projetoId) {
+  podarMedidasApagadas();
   const lista = ler(CHAVE_MEDIDAS, []).filter((m) => m.projeto === projetoId);
   if (!lista.length) return "";
   const data = (iso) => String(iso || "").split("-").reverse().join("/");

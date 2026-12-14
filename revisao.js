@@ -130,7 +130,21 @@ const rvDados = () => (estado.dados && estado.dados.revisao_pdf) || {};
 const rvRascunhosPdf = () => rascunhos().filter((q) => q.tipo === "pdf");
 function rvDataHora(iso) { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); }
 
+let rvUltimaConferencia = 0;
+async function rvPodarApagadas() {               // revisão salva no Dropbox e apagada de lá (ou no Dudoo) sai da lista do iPad (14/12/2026); confere no máx. 1 vez por minuto
+  if (!rvConectado() || Date.now() - rvUltimaConferencia < 60000) return;
+  const alvo = rvRascunhosPdf().filter((q) => q.enviado_em && q.dbx_path && Date.now() - new Date(q.enviado_em).getTime() > 600000);
+  if (!alvo.length) return;
+  rvUltimaConferencia = Date.now();
+  const sumiram = [];
+  for (const q of alvo) {
+    try { await rvChamarDbx("https://api.dropboxapi.com/2/files/get_metadata", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: q.dbx_path }) }); }
+    catch (e) { if (/não está mais no Dropbox/.test(String(e.message || e))) sumiram.push(q.local_id); }
+  }
+  if (sumiram.length) { gravarRascunhos(rascunhos().filter((x) => !sumiram.includes(x.local_id))); desenhar(); }
+}
 function telaRevisar(codigo) {
+  rvPodarApagadas();
   // Dentro do projeto (30/10/2026, Eduardo: "deveria ficar dentro do projeto"): só os PDFs e as revisões DESTE projeto; o arquivo adicionado já vai pra ele.
   const d = rvDados(), todos = d.pdfs || [], pdfs = todos.map((p, i) => Object.assign({ i }, p)).filter((p) => !codigo || p.projeto === codigo),
     meus = rvRascunhosPdf().filter((q) => !codigo || q.projeto === codigo);
@@ -331,7 +345,7 @@ async function salvarRevisaoPdf() {
       try {
         avisoQuadro("Guardando no Dropbox…");
         const meta = await rvEnviar(`${q.pdf.projeto_pasta}/PROJETO/PDF/A revisar/${nome}`, bytes);
-        q.enviado_em = new Date().toISOString(); q.pendente = false; salvarRascunho(false);
+        q.enviado_em = new Date().toISOString(); q.dbx_path = meta.path_display || meta.path_lower || ""; q.pendente = false; salvarRascunho(false);
         guardado = true;
         avisar(`${anotadas} página(s) anotada(s). Salvo no Dropbox: PROJETO/PDF/A revisar/${meta.name || nome}`);
         fecharQuadro(false);
