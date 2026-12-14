@@ -353,7 +353,7 @@ function abrirAssinatura() {
   tela.id = "assinatura-tela";
   tela.style.cssText = "position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;touch-action:none";
   tela.innerHTML = '<div style="display:flex;gap:8px;padding:10px;align-items:center;background:#f4f2ec"><b style="flex:1;color:#141412">Assinatura do escritório: assine ocupando a tela</b>'
-    + '<button class="btn o peq" id="as-limpar">Limpar</button><button class="btn o peq" id="as-cancelar">Cancelar</button><button class="btn peq" id="as-enviar">Enviar ao Dudoo</button></div>'
+    + '<button class="btn o peq" id="as-limpar" style="color:#141412;border-color:#141412;background:#fff">Limpar</button><button class="btn o peq" id="as-cancelar" style="color:#141412;border-color:#141412;background:#fff">Cancelar</button><button class="btn peq" id="as-enviar" style="color:#fff;background:#141412">Enviar ao Dudoo</button></div>'
     + '<canvas id="as-canvas" style="flex:1;width:100%;touch-action:none"></canvas>';
   document.body.appendChild(tela);
   const c = tela.querySelector("#as-canvas"), g = c.getContext("2d"), tracos = [];
