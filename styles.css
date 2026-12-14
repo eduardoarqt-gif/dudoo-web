@@ -276,6 +276,12 @@ body.qd-aberto #abas{display:none}
 .ic-topo svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ic-topo:active{background:var(--borda)}
 .nb-ic{position:absolute;top:-5px;right:-5px;margin:0}
+/* Sincronizando… animado (14/12/2026): indicador na linha "N projetos ativos" + botão Atualizar girando, só enquanto <body> tem .sincronizando */
+@keyframes sync-giro{to{transform:rotate(360deg)}}
+.sync-ind{display:none;align-items:center;gap:7px;float:right;font-size:14px;font-style:normal;color:var(--texto2)}
+.sync-roda{width:13px;height:13px;border-radius:50%;border:2px solid var(--borda);border-top-color:var(--texto2);animation:sync-giro .8s linear infinite}
+body.sincronizando .sync-ind{display:inline-flex}
+body.sincronizando [data-acao="atualizar"] svg{animation:sync-giro 1s linear infinite}
 .saudacao{margin-top:14px}
 /* Telas de desenho do levantamento têm fundo claro fixo: com o iPad em modo escuro, o texto dos botões saía claro sobre claro (04/12/2026). Variáveis claras só aqui. */
 #levd,#leve,#levf{--texto:#141412;--texto2:#6F6D68;--borda:#B9B4A8;--bronze:#9C8A6E;--sobre-bronze:#FFFFFF;color:#141412}

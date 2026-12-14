@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '196';
+const VERSAO_WEB = '197';
 const VERSAO_WEB_DATA = '14/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -79,7 +79,19 @@ function normalizarFinanceiro(d) {
   return d;
 }
 
+// "Sincronizando…" animado (14/12/2026, Eduardo: igual ao do Life): classe no <body> enquanto busca os dados do Dudoo; o indicador do topo da Hoje e o
+// botão Atualizar giram por CSS. Fica ao menos 0,8 s para dar para ver mesmo quando a resposta é rápida.
+let sincronizandoDesde = 0, sincronizandoTimer = 0;
+function marcarSincronizando(ligado) {
+  clearTimeout(sincronizandoTimer);
+  if (ligado) { sincronizandoDesde = Date.now(); document.body.classList.add("sincronizando"); return; }
+  sincronizandoTimer = setTimeout(() => document.body.classList.remove("sincronizando"), Math.max(0, 800 - (Date.now() - sincronizandoDesde)));
+}
 async function carregar(forcar) {
+  marcarSincronizando(true);
+  try { return await carregarDados(forcar); } finally { marcarSincronizando(false); }
+}
+async function carregarDados(forcar) {
   const c = cfg();
   estado.erroConexao = "";
   if (!DudooPareamento.temCredencial(c)) {
@@ -458,7 +470,7 @@ function telaHoje() {
     <button class="ic-topo" data-aba-ir="notas" aria-label="Notas">${ICONES_TOPO.notas}${novasNotas() ? `<span class="nbadge nb-ic">${novasNotas()}</span>` : ""}</button>
     <button class="ic-topo" data-aba-ir="leads" aria-label="Leads">${ICONES_TOPO.leads}${leadsDevidos() ? `<span class="nbadge nb-ic">${leadsDevidos()}</span>` : ""}</button>
     <button class="ic-topo" data-acao="atualizar" aria-label="Atualizar">${ICONES_TOPO.atualizar}</button></div></div>
-    <div class="saudacao"><div class="saud-sub">${ativos === 1 ? "1 projeto ativo" : `${ativos} projetos ativos`}${estado.demo ? " · dados de exemplo" : ""}</div></div>
+    <div class="saudacao"><div class="saud-sub">${ativos === 1 ? "1 projeto ativo" : `${ativos} projetos ativos`}${estado.demo ? " · dados de exemplo" : ""}<span class="sync-ind" role="status"><i class="sync-roda"></i>Sincronizando…</span></div></div>
     <form class="barra-dudoo" data-form="barra"><input id="barra-texto" placeholder="Escreva aqui…" autocomplete="off" enterkeyhint="send">
       <div class="barra-bt"><button type="submit" data-modo="perguntar">Perguntar ao Dudoo</button><button type="submit" data-modo="anotar" class="sec2">Anotar no dia</button></div></form>
     <div class="atalhos"><button class="btn o atalho" data-acao="nova-tarefa">+ Nova tarefa</button>
