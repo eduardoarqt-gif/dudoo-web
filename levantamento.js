@@ -514,7 +514,7 @@ function levTelaPavimento(el) {
         <span class="lev-estado"><span class="lev-chip lev-st-${levEstadoAmb(a).k}">${levEstadoAmb(a).rotulo}</span>
         ${levEstadoAmb(a).k === "sem" ? "" : `<span class="lev-chip ${levCor(levFaltaAmb(a))}">${levFaltaAmb(a) ? "faltam " + levFaltaAmb(a) : "ok"}</span>`}</span></div>
         <div class="lev-acoes">
-        <button class="btn o peq" data-lev="amb-sobe" data-id="${a.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="amb-desce" data-id="${a.id}" ${i === pav.ambientes.length - 1 ? "disabled" : ""}>↓</button></div></div>`).join("")
+        <button class="btn o peq" data-lev="amb-sobe" data-id="${a.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="amb-desce" data-id="${a.id}" ${i === pav.ambientes.length - 1 ? "disabled" : ""}>↓</button>${levAmbTemAlgo(a) ? `<button class="btn o peq lev-zerar" data-lev="amb-zerar" data-id="${a.id}" aria-label="Zerar o ambiente: apaga o desenho e tudo que tem dentro" title="Zerar o ambiente: apaga o desenho e tudo que tem dentro" style="margin-left:auto"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="#B3261E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>` : ""}</div></div>`).join("")
         || '<div class="vazio">Nenhum ambiente neste pavimento.</div>'}
       <button class="btn" data-lev="amb-novo">+ Ambiente</button></div>`;
   levMontarPavimentoCanvas(pav);
@@ -903,6 +903,7 @@ function levEstrutura(acao, el) {
     case "amb": lev.tela = "amb"; lev.amb = id || lev.amb; levDesenhar(); break;
     case "amb-sobe": { const p = atual(); mover(p.ambientes, p.ambientes.findIndex((a) => a.id === id), -1); break; }
     case "amb-desce": { const p = atual(); mover(p.ambientes, p.ambientes.findIndex((a) => a.id === id), 1); break; }
+    case "amb-zerar": levAmbZerar(id); break;
     case "amb-nome": { const a = levAchar(lev.amb).amb; pedirNome("Renomear ambiente", a.nome, (nome) => { a.nome = nome; }); break; }
     case "amb-exclui": {
       const f = levAchar(lev.amb), a = f.amb, tem = levGeo(a).pontos.length || (a.foto.cotas || []).length || (a.piscinas || []).length;

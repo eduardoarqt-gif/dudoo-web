@@ -239,3 +239,36 @@ function levGemeoPropagar(antes) {
   Object.entries(estados).forEach(([k, e]) => { if (!guarda[k]) guarda[k] = e; });
   levMarcarSujo(); levFolhaVizinhos();
 }
+
+// ------------------------------------------------------------------ zerar o ambiente (lixeira da lista do pavimento, 15/12/2026)
+const LEV_ZERO_FICA = ["id", "amb_id", "nome", "nome_aplicado", "pos", "mudado_em", "ficha", "pe_direito", "espessura_parede", "origem_comodo"];
+// tem o que zerar? (desenho, rascunho, itens, cotas da foto do croqui)
+function levAmbTemAlgo(a) {
+  if (a.conjunto) return false;
+  const r = lev.local && lev.local.rasc && lev.local.rasc[a.id], tem = (x) => !!x && ((x.cantos || []).length || ((x.foto && x.foto.cotas) || []).length || LEV_FOLHA_DESENHO.some((k) => Array.isArray(x[k]) && x[k].length));
+  return !!(tem(a) || tem(r) || (a.piscinas || []).length);
+}
+// quantas aberturas dele estão também desenhadas num vizinho (parede em comum): [{ vizinho, n }]
+function levZerarVizinhos(pav, id) {
+  const cont = new Map();
+  levGemeas(pav, (x) => levDesenhoDoAmbiente(x).fonte || x).forEach((dona, k) => {
+    const [dup] = k.split("|"), outro = dup === id ? dona.amb : dona.amb === id ? dup : null; if (!outro) return;
+    cont.set(outro, (cont.get(outro) || 0) + 1);
+  });
+  return [...cont].map(([vid, n]) => ({ nome: (pav.ambientes.find((x) => x.id === vid) || {}).nome || "", n }));
+}
+function levAmbZerar(id) {
+  const f = levAchar(id); if (!f) return;
+  const a = f.amb, pav = f.pav, viz = levZerarVizinhos(pav, id), rasc = !!(lev.local.rasc && lev.local.rasc[id]);
+  const pend = (lev.local.fotosPend || []).filter((m) => m.ambiente === a.nome || String(m.ambiente || "").startsWith(a.nome + " - Detalhe D"));
+  const texto = `Zerar "${a.nome}"?\n\nSome TUDO que há dentro dele: cantos, paredes e medidas, aberturas, escadas, zonas de pé-direito, detalhes, desenho livre, diagonais${rasc ? ", o rascunho" : ""}${pend.length ? ` e ${pend.length} foto(s) ainda não enviadas` : ""}. NÃO dá para desfazer.\n\nFicam só o nome, a ficha, o pé-direito e o lugar dele na folha; o ambiente continua no projeto.`
+    + viz.map((v) => `\n\nA parede em comum com ${v.nome} continua lá: ${v.n} abertura(s) desenhadas também em ${v.nome} ficam desenhadas lá e seguem contadas uma vez só no quadro de esquadrias.`).join("");
+  if (!confirm(texto)) return;
+  const novo = levNovoAmb(a.nome);
+  Object.keys(a).forEach((k) => { if (!LEV_ZERO_FICA.includes(k)) delete a[k]; });
+  Object.keys(novo).forEach((k) => { if (!LEV_ZERO_FICA.includes(k)) a[k] = novo[k]; });
+  a.desenho_apagado = levAgora();                                       // o computador (e outro aparelho) entende que foi apagado de propósito
+  levRascApagar(id); delete levFolha.hist[id]; delete levFolha.colados[id];
+  pend.forEach((m) => levFotoApagarLocal(m.id));
+  levMarcarSujo(); levDesenhar(); avisar(`"${a.nome}" zerado.`);
+}
