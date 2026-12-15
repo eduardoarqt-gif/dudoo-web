@@ -27,6 +27,17 @@ function levPortaEscolher(nova, setores) {
     { dobradica: outro(base.dobradica, "inicio", "fim"), abertura: outro(base.abertura, "dentro", "fora") }];
   return opcoes.find((o) => { const s = levPortaSetor(Object.assign({}, nova, o)); return s && !setores.some((q) => levPortaBate(s, q)); }) || base;
 }
+// a porta está numa parede em comum com outra sala (parede de frente, a até duas espessuras, com trecho em comum)?
+function levPortaParaVizinho(nova, vizinhas, esp) {
+  const ux = -nova.nf[1], uy = nova.nf[0], [ini, fim] = [nova.p0[0] * ux + nova.p0[1] * uy, nova.p1[0] * ux + nova.p1[1] * uy].sort((a, b) => a - b);
+  return vizinhas.some((s) => { const pts = s.pts || [], sinal = levAnexoArea(pts) >= 0 ? 1 : -1; return pts.some((c, j) => {
+    const d = pts[(j + 1) % pts.length], comp = Math.hypot(d[0] - c[0], d[1] - c[1]); if (comp < 1) return false;
+    const vx = (d[0] - c[0]) / comp, vy = (d[1] - c[1]) / comp, n = [vy * sinal, -vx * sinal]; if (n[0] * nova.nf[0] + n[1] * nova.nf[1] > -0.98) return false;
+    const dist = (c[0] - nova.p0[0]) * nova.nf[0] + (c[1] - nova.p0[1]) * nova.nf[1]; if (dist < 0.5 || dist >= 2 * esp) return false;
+    const [a, b] = [c[0] * ux + c[1] * uy, d[0] * ux + d[1] * uy].sort((p, q) => p - q);
+    return Math.min(fim, b) - Math.max(ini, a) > 5;
+  }); });
+}
 const levPortaGira = (v) => (v.tipo === "porta" || v.tipo === "porta_janela") && LEV_ESQ_GIRAM.includes(v.folhas || (v.tipo === "porta" ? "abrir" : "correr"));
 function levPortaGeo(v, pts, esp) {                                      // vão do contorno fechado `pts` -> dados do setor
   const a = pts[v.parede], b = pts[(v.parede + 1) % pts.length]; if (!a || !b) return null;
@@ -38,6 +49,7 @@ function levPortaGeo(v, pts, esp) {                                      // vão
 function levPortaAjustar(id) {
   const a = ed.amb, v = (a.vaos || []).find((x) => x.id === id); if (!v || !levPortaGira(v) || !a.fechado) return;
   const esp = levAnexoEsp(), salas = levAnexoSalas(), nova = levPortaGeo(v, levDesPontosGeo(), esp); if (!nova) return;
+  if (levPortaParaVizinho(nova, salas.slice(1), esp)) nova.abertura = "fora";      // parede em comum: nasce abrindo para o vizinho (15/12/2026)
   const meio = (g) => [(g.p0[0] + g.p1[0]) / 2, (g.p0[1] + g.p1[1]) / 2], m = meio(nova), setores = [];
   salas.forEach((s, k) => (s.vaos || []).forEach((o) => {
     if (o.id === id || !levPortaGira(o)) return;
