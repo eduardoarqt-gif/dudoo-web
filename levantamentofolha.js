@@ -33,6 +33,7 @@ function levFolhaVizinhos() {
     const pos = a.pos || { x: 0, y: 0 }, pts = d.pontos.map((p) => { const r = levFolhaGirar(levFolhaGiro(a), p); return levFolhaDoPav([r[0] + pos.x, r[1] + pos.y]); });
     levFolha.viz.push({ id: a.id, nome: a.nome, pts, fechado: !!d.fechado });
   });
+  levEspelhosAplicar();                                                  // a porta do vizinho também aparece na parede em comum daqui
 }
 function levFolhaAbrir() { const pav = levFolhaPav(); if (pav) levFolhaSepararEmpilhados(pav); if (ed.orig.pos) ed.amb.pos = Object.assign({}, ed.orig.pos); ed.base0 = levFolhaOrigem(ed.amb); ed.veioDe = null; levFolhaVizinhos(); }
 function levFolhaPintar(ctx) {
@@ -236,7 +237,8 @@ function levFolhaPassarPara(id) {
   avisar("Desenho passado para " + alvo.amb.nome + ".");
 }
 // ------------------------------------------------------------------ Finalizar: grava também os outros desenhados nesta folha
-function levFolhaPendentesDeGravar() { const pav = levFolhaPav(); return pav ? pav.ambientes.filter((a) => a.id !== ed.orig.id && levFolha.novos.has(a.id) && lev.local.rasc[a.id] && (lev.local.rasc[a.id].cantos || []).length >= 3) : []; }
+function levFolhaPendentesDeGravar() { const pav = levFolhaPav(); return pav ? pav.ambientes.filter((a) => a.id !== ed.orig.id && (levFolha.novos.has(a.id) || (a.cantos || []).length < 3) && lev.local.rasc[a.id] && (lev.local.rasc[a.id].cantos || []).length >= 3) : []; }      // 15/12/2026: também o que já tinha rascunho de antes (Suíte 03 ficou rascunho porque só os criados nesta sessão eram oferecidos)
+function levFolhaAindaRascunho() { const pav = levFolhaPav(); return pav ? pav.ambientes.filter((a) => a.id !== ed.orig.id && lev.local.rasc[a.id] && (lev.local.rasc[a.id].cantos || []).length >= 3 && (a.cantos || []).length < 3).map((a) => a.nome) : []; }
 function levFolhaGravarOutros(lista) {
   lista.forEach((alvo) => {
     const r = levClone(lev.local.rasc[alvo.id]), pos = alvo.pos, nome = alvo.nome;

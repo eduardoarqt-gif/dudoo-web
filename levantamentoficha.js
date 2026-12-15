@@ -483,7 +483,7 @@ function levPinosAbrir() {
 }
 
 // ------------------------------------------------------------------ vista (elevação) da parede, com pontos existentes
-const LEV_PONTOS_ORDEM = ["TM", "TV", "IS", "TI", "AF", "AQ", "EG", "RG", "GS", "EVH", "QD", "OUT"];
+const LEV_PONTOS_ORDEM = ["TM", "TV", "IS", "TI", "AF", "AQ", "EG", "RG", "CB", "CH", "VS", "DH", "TN", "RL", "TQ", "GS", "EVH", "QD", "OUT"];
 const levVista = { aberto: false, parede: 0, tipo: "TB", escala: 1, ox: 0, oy: 0, modo: "ponto", livre: false, dd: null, z: 1, dx: 0, dy: 0, base: null };      // z/dx/dy: zoom (1x a 6x) e deslocamento da pinça sobre o enquadramento base
 function levVistaAbrir() {
   const a = levAmb(); if (!a || a.cantos.length < 3) return;
@@ -562,6 +562,9 @@ function levSimboloPonto(ctx, sigla, px, py, tam, pend, dpr) {
     const [tr, pre] = LEV_COR_HID[sigla], r = tam * (sigla === "RG" ? 0.2 : 0.3);
     ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fillStyle = pre; ctx.fill(); ctx.strokeStyle = cor(tr); ctx.stroke();
     ctx.lineWidth = lw * 0.7; ctx.beginPath(); if (sigla === "RG") { ctx.moveTo(px - r, py); ctx.lineTo(px + r * 3, py); } else { ctx.moveTo(px - r * 1.5, py); ctx.lineTo(px + r * 1.5, py); ctx.moveTo(px, py - r * 1.5); ctx.lineTo(px, py + r * 1.5); } ctx.stroke();
+  } else if (typeof LEV_INST_COR !== "undefined" && LEV_INST_COR[sigla] && sigla !== "GS" && sigla !== "EG") {                 // instalações (15/12/2026): círculo na cor do que levam, com a sigla
+    const r = tam * 0.4; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.strokeStyle = cor(LEV_INST_COR[sigla]); ctx.stroke();
+    ctx.fillStyle = cor(LEV_INST_COR[sigla]); ctx.font = `600 ${10 * dpr}px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillText(sigla, px, py + 3.5 * dpr);
   } else if (sigla === "GS") {
     const r = tam * 0.34; ctx.beginPath(); ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py); ctx.closePath(); ctx.fillStyle = "#FBE7C6"; ctx.fill(); ctx.strokeStyle = cor("#D9902B"); ctx.stroke();
   } else {
@@ -597,6 +600,9 @@ function levVistaPintar(cv, a, i, comp, pd, dpr) {
       ctx.save(); ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineWidth = 1 * dpr; ctx.font = `600 ${12 * dpr}px Jost, sans-serif`;
       if (hx1 - hx0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(hx0, py); ctx.lineTo(hx1, py); ctx.moveTo(hx0, py - tk); ctx.lineTo(hx0, py + tk); ctx.moveTo(hx1, py - tk); ctx.lineTo(hx1, py + tk); ctx.stroke(); ctx.textAlign = "center"; ctx.fillText(levFmt(t.x), (hx0 + hx1) / 2, py - 6 * dpr); }
       if (vy1 - vy0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(px, vy0); ctx.lineTo(px, vy1); ctx.moveTo(px - tk, vy0); ctx.lineTo(px + tk, vy0); ctx.moveTo(px - tk, vy1); ctx.lineTo(px + tk, vy1); ctx.stroke(); ctx.textAlign = "left"; ctx.fillText(levFmt(t.altura), px + 7 * dpr, (vy0 + vy1) / 2 + 4 * dpr); }
+      const hf0 = px + 13 * dpr, hf1 = X(comp);                                                    // e do outro canto (a parede perpendicular do fim) + afastamento do vaso/ralo
+      if (hf1 - hf0 > 6 * dpr) { ctx.beginPath(); ctx.moveTo(hf0, py); ctx.lineTo(hf1, py); ctx.moveTo(hf0, py - tk); ctx.lineTo(hf0, py + tk); ctx.moveTo(hf1, py - tk); ctx.lineTo(hf1, py + tk); ctx.stroke(); ctx.textAlign = "center"; ctx.fillText(levFmt(comp - t.x), (hf0 + hf1) / 2, py - 5 * dpr); }
+      if (t.afast != null) { ctx.textAlign = "center"; ctx.fillText("afast. " + levFmt(t.afast), px, py - 22 * dpr); }
       ctx.restore();
     }
   });
@@ -697,11 +703,13 @@ function levVistaToque(e, cv, a, i, comp, pd) {
 function levPontoEditar(a, i, t) {
   levForm(`${LEV_SIGLAS[t.sigla]} · parede ${LEV_PAR}${i + 1}`, [
     { html: levBotaoExcluir("Excluir este ponto").replace("margin-top:12px", "margin-top:0;margin-bottom:6px") },      // no topo: com as duas rodas o botão ficava fora da tela
-    { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: 100 } }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, roda: { min: 0, max: 400, passo: 1, passos: [1, 5, 10], padrao: 30 } },
+    { k: "x", rot: "Distância do canto de início da parede (cm)", v: t.x, roda: { min: 0, max: 1000, passo: 1, passos: [1, 5, 10], padrao: t.gx != null ? t.gx : 100 } }, { k: "a", rot: "Altura do piso (cm)", v: t.altura, roda: { min: 0, max: 400, passo: 1, passos: [1, 5, 10], padrao: t.gy != null ? t.gy : levInstAltura(t.sigla) } },
+    ...(LEV_INST_PISO.includes(t.sigla) ? [{ k: "af", rot: "Afastamento da parede ao centro (cm)", v: t.afast, roda: { min: 0, max: 300, passo: 1, passos: [1, 5, 10], padrao: 30 } }] : []),
     ...(t.sigla === "QD" ? [{ k: "ql", rot: "Quadro: largura (cm)", v: t.larg, roda: { min: 0, max: 300, passo: 1, passos: [1, 5, 10], padrao: 40, recolhida: true } }, { k: "qa", rot: "Quadro: altura (cm)", v: t.alt_q, roda: { min: 0, max: 300, passo: 1, passos: [1, 5, 10], padrao: 50, recolhida: true } }, { k: "qp", rot: "Quadro: profundidade (cm)", v: t.prof, roda: { min: 0, max: 100, passo: 1, passos: [1, 5], padrao: 12, recolhida: true } }] : []),
     { k: "s", rot: "Tipo", v: (t.sigla === "TB" || t.sigla === "TL") ? "TM" : t.sigla, op: LEV_PONTOS_ORDEM.map((s) => [s, s === "TM" ? "TOM · Tomada" : `${s} · ${LEV_SIGLAS[s]}`]) }, { k: "o", rot: "Nota curta", v: t.obs },
   ], "Salvar", (r) => {
     t.x = r.x; t.altura = r.a; t.sigla = r.s;
+    if (LEV_INST_PISO.includes(t.sigla)) { if (r.af != null) t.afast = r.af; } else delete t.afast;
     if (t.sigla === "QD") { if ("ql" in r) { t.larg = r.ql; t.alt_q = r.qa; t.prof = r.qp; } } else { delete t.larg; delete t.alt_q; delete t.prof; }
     if (t.sigla === "TB" || t.sigla === "TM" || t.sigla === "TL") t.sigla = t.altura == null ? "TM" : t.altura <= 35 ? "TB" : t.altura <= 150 ? "TM" : "TL";       // tomada é um botão só: baixa/média/alta sai da altura medida
     t.obs = r.o; if (r.x != null) t.gx = null; if (r.a != null) t.gy = null;

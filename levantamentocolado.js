@@ -272,3 +272,43 @@ function levAmbZerar(id) {
   pend.forEach((m) => levFotoApagarLocal(m.id));
   levMarcarSujo(); levDesenhar(); avisar(`"${a.nome}" zerado.`);
 }
+
+// ------------------------------------------------------------------ abertura em parede em comum aparece nos DOIS ambientes (15/12/2026, Eduardo: "a porta não aparece quando mudo pra editar dentro do outro ambiente")
+// A porta desenhada na Suíte tem que existir também na parede em comum do BWC: vão cortando a parede, arco, código, cotas. O espelho é DERIVADO (`espelho` = nome de quem a desenhou): nasce na
+// edição a partir das aberturas dos vizinhos, mesmo id e mesmos dados (o código P6 sai igual e o quadro conta uma vez), dobradiça pelo mesmo canto físico e lado de abertura invertido (a porta que
+// abre para o BWC desenha o arco dentro dele). Editar, arrastar ou apagar o espelho leva o outro lado junto (`levGemeoPropagar`). Não é gravado: `levEspelhosTirar` tira antes de guardar.
+// Espelho de `levantamentoparedescomuns.espelhos` (computador). pts/vaos de cada sala no referencial do ambiente aberto.
+function levEspelhosCalcular(pts, proprios, esp, salas) {
+  const saida = [], orient = (p) => (levAnexoArea(p) >= 0 ? 1 : -1), eu = orient(pts), familia = (t) => (t === "porta_janela" ? "porta" : t);
+  salas.forEach((s) => {
+    const o = orient(s.pts);
+    (s.vaos || []).forEach((v) => {
+      if (v.espelho) return;
+      const a = s.pts[v.parede], b = s.pts[(v.parede + 1) % s.pts.length]; if (!a || !b) return;
+      const comp = levAnexoD(a, b); if (comp < 1) return;
+      const ux = (b[0] - a[0]) / comp, uy = (b[1] - a[1]) / comp, n = [uy * o, -ux * o], [ini, fim] = levIntervalo(v, comp); if (!isFinite(ini) || !isFinite(fim)) return;
+      const p0 = [a[0] + ux * ini, a[1] + uy * ini], p1 = [a[0] + ux * fim, a[1] + uy * fim];
+      for (let j = 0; j < pts.length; j++) {
+        const c = pts[j], d = pts[(j + 1) % pts.length], len = levAnexoD(c, d); if (len < 1) continue;
+        const ex = (d[0] - c[0]) / len, ey = (d[1] - c[1]) / len, m = [ey * eu, -ex * eu]; if (m[0] * n[0] + m[1] * n[1] > -0.98) continue;
+        const g = (c[0] - p0[0]) * n[0] + (c[1] - p0[1]) * n[1]; if (g < -0.5 || g > 2 * esp) continue;
+        const t = [p0, p1].map((q) => (q[0] - c[0]) * ex + (q[1] - c[1]) * ey), lo = Math.max(0, Math.min(t[0], t[1])), hi = Math.min(len, Math.max(t[0], t[1])), larg = Math.abs(t[1] - t[0]);
+        if (hi - lo < 0.5 * larg || hi - lo < 5) continue;
+        if ((proprios || []).some((q) => q.parede === j && familia(q.tipo) === familia(v.tipo) && !q.espelho && (() => { const [qi, qf] = levIntervalo(q, len); return Math.min(qf, hi) - Math.max(qi, lo) > 0.5 * Math.min(qf - qi, hi - lo); })())) break;     // já está desenhada aqui: contam as duas, uma só no quadro
+        const th = v.dobradica === "fim" ? t[1] : t[0];
+        saida.push(Object.assign({}, v, { parede: j, centralizado: false, ref: "inicio", distancia: Math.round(lo * 10) / 10, largura: Math.round((hi - lo) * 10) / 10,
+          dobradica: Math.abs(th - lo) <= Math.abs(th - hi) ? "inicio" : "fim", abertura: v.abertura === "fora" ? "dentro" : "fora", espelho: s.nome || s.id || "vizinho" }));
+        break;
+      }
+    });
+  });
+  return saida;
+}
+function levEspelhosAplicar() {                                         // refaz os espelhos do ambiente aberto (sempre os de agora: o vizinho pode ter mudado)
+  const a = typeof ed !== "undefined" && ed.amb; if (!a) return;
+  a.vaos = (a.vaos || []).filter((v) => !v.espelho);
+  if (!a.fechado || (a.cantos || []).length < 3 || !levFolha.viz.length) return;
+  const salas = levFolha.viz.filter((v) => v.fechado && v.pts.length >= 3).map((v) => { const f = levAchar(v.id), d = f && levDesenhoDoAmbiente(f.amb); return { id: v.id, nome: v.nome, pts: v.pts, vaos: (d && d.fonte && d.fonte.vaos) || [] }; });
+  a.vaos.push(...levEspelhosCalcular(levDesPontosGeo(), a.vaos, levEsp(a) || lev.doc.espessura_parede, salas));
+}
+const levEspelhosTirar = (a) => { if (a && a.vaos) a.vaos = a.vaos.filter((v) => !v.espelho); return a; };

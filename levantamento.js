@@ -18,7 +18,7 @@ const levVaoFolha = (v) => { const lz = levVaoLuz(v), f = levVaoFolga(v); return
 const levVaoDeFolha = (v, l, h) => { const m = levVaoMarco(v), f = levVaoFolga(v); return { largura: l + 2 * f[0] + 2 * m, altura: h + f[1] + m }; };
 // a mesma regra de levantamentoobra.py (FOLHA_ESP_PADRAO, MARCO_ESP_PADRAO, GUARNICAO_LARG_PADRAO, GUARNICAO_ESP)
 const LEV_PADROES = { porta: [80, 210, 0], janela: [120, 120, 110], porta_janela: [200, 210, 0], vao_livre: [90, 210, 0] };
-const LEV_SIGLAS = { TB: "Tomada baixa", TM: "Tomada média", TL: "Tomada alta", IS: "Interruptor", TV: "TV / internet", TI: "Tomada + interruptor", RG: "Registro", AF: "Água fria", AQ: "Água quente", EG: "Esgoto", GS: "Gás", EVH: "Ar-condicionado", QD: "Quadro", OUT: "Outro" };
+const LEV_SIGLAS = { TB: "Tomada baixa", TM: "Tomada média", TL: "Tomada alta", IS: "Interruptor", TV: "TV / internet", TI: "Tomada + interruptor", RG: "Registro", AF: "Água fria", AQ: "Água quente", EG: "Esgoto", GS: "Gás", EVH: "Ar-condicionado", QD: "Quadro", OUT: "Outro", CB: "Cuba / lavatório", CH: "Chuveiro", VS: "Vaso sanitário", DH: "Ducha higiênica", TN: "Torneira", RL: "Ralo", TQ: "Tanque" };
 const LEV_FOLHAS = { abrir: "Abrir", correr: "Correr", maxim_ar: "Maxim-ar", fixa: "Fixa", pivotante: "Pivotante", sanfonada: "Sanfonada", guilhotina: "Guilhotina", basculante: "Basculante", embutida: "Embutida (correr na parede)", externa: "Correr externa", fixa_correr: "Correr: 1 fixa + 1 de correr", fixa_correr_fixa: "Correr: fixa + porta + fixa", sincronizada: "Correr sincronizada (4 folhas)", telescopica: "Correr telescópica", movel: "Parede móvel", moldura: "Só moldura", correr_sanfonada: "Correr + camarão" };
 const LEV_FOLHAS_DO_TIPO = { porta: ["abrir", "pivotante", "correr", "embutida", "externa", "sanfonada", "telescopica", "moldura"], janela: ["correr", "fixa", "maxim_ar", "basculante", "guilhotina", "pivotante", "abrir", "sanfonada", "correr_sanfonada", "moldura"], porta_janela: ["correr", "fixa_correr", "fixa_correr_fixa", "sincronizada", "telescopica", "movel", "abrir"] };
 const lev = { proj: null, doc: null, local: null, tela: "inicio", pav: "", amb: "", sel: "", vista: null };
@@ -193,6 +193,7 @@ function levPendentes(amb) {
   amb.paredes.forEach((p, i) => (p.pontos || []).forEach((t) => {
     if (t.x == null) f.push({ id: `ponto:${t.id}:x`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede ${LEV_PAR}${i + 1}: distância do canto` });
     if (t.altura == null) f.push({ id: `ponto:${t.id}:altura`, rotulo: `${LEV_SIGLAS[t.sigla] || "Ponto"} da parede ${LEV_PAR}${i + 1}: altura do piso` });
+    if ((t.sigla === "VS" || t.sigla === "RL") && t.afast == null) f.push({ id: `ponto:${t.id}:afast`, rotulo: `${LEV_SIGLAS[t.sigla]} da parede ${LEV_PAR}${i + 1}: afastamento da parede` });
   }));
   return f;
 }
