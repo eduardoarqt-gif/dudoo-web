@@ -158,7 +158,7 @@ function levFolhaRiscoSolto(g, rastro) {
     levDesTracoRecusado(`Para continuar ${v.nome}, toque primeiro duas vezes nele (ou no nome). Nada foi criado.`);
     return true;
   }
-  const proprios = levDesPontosGeo().map(tela), t = levTracoParedes(rastro, { livre: ed.livre, cantos: proprios.concat(levFolhaCantos().map(tela)) });
+  const proprios = levDesPontosGeo().map(tela), t = levTracoParedes(rastro, { esc: ed.esc, livre: ed.livre, cantos: proprios.concat(levFolhaCantos().map(tela)) });
   if (!t) { levDesTracoRecusado("Traço curto demais: nada foi criado. Risque uma parede inteira."); return true; }
   if (t.v.length < 3) return levAnexoGuardar(g, (ed.amb.anexo_traco || []).concat([mundo]));
   const novas = t.v.slice(1).map((q, k) => [t.v[k], q]).concat(t.fecha ? [[t.v[t.v.length - 1], t.v[0]]] : []);

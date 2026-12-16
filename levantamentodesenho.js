@@ -830,7 +830,7 @@ function levDesFimParede(g, cx, cy, eixo) {                           // UMA par
 function levDesLerTraco(g, cx, cy) {
   const a = ed.amb, n = a.cantos.length, ref = levDesIdxPonta(), outra = ref === 0 ? n - 1 : 0, rc = document.getElementById("levd-cv").getBoundingClientRect();
   const tela = (c) => { const [x, y] = levDesTela(c[0], c[1]); return [x + rc.left, y + rc.top]; };
-  const t = levTracoParedes(g.rastro.concat([[cx, cy]]), { livre: ed.livre, ancora: n ? tela(a.cantos[ref]) : null, alvo: n >= 2 ? tela(a.cantos[outra]) : null, cantos: a.cantos.filter((_, k) => k !== ref).concat(levFolhaCantos()).map(tela) });
+  const t = levTracoParedes(g.rastro.concat([[cx, cy]]), { esc: ed.esc, livre: ed.livre, ancora: n ? tela(a.cantos[ref]) : null, alvo: n >= 2 ? tela(a.cantos[outra]) : null, cantos: a.cantos.filter((_, k) => k !== ref).concat(levFolhaCantos()).map(tela) });
   if (!t || t.v.length < 3) {                                          // uma parede só: como sempre, com medida e ângulo na etiqueta
     if (n >= 3 && Math.hypot(cx - tela(a.cantos[outra])[0], cy - tela(a.cantos[outra])[1]) <= LEV_TRACO.ponta) return levDesFimParede(g, cx, cy);
     return levDesFimParede(g, cx, cy, t && !ed.livre && (g.daPonta || Math.round(t.ang[0]) % 90) ? Math.round(t.ang[0]) : null);

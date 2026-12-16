@@ -12,7 +12,7 @@ function levLinhaNovo(linha, w, e, extra) { return Object.assign({ tipo: "linha"
 function levLinhaLer(rastro, op) {
   const o = op || {}, a = ed.amb;
   const cantos = a.cantos.concat(levFolhaCantos(), (a.divisorias || []).flatMap((d) => levDivSeg(d) || [])).map(levLinhaTela);
-  const t = levTracoParedes(rastro, { livre: ed.livre, ancora: o.ancora ? levLinhaTela(o.ancora) : null, alvo: o.alvo ? levLinhaTela(o.alvo) : null, cantos });
+  const t = levTracoParedes(rastro, { esc: ed.esc, livre: ed.livre, ancora: o.ancora ? levLinhaTela(o.ancora) : null, alvo: o.alvo ? levLinhaTela(o.alvo) : null, cantos });
   if (!t) return null;
   const v = t.v.map((p) => levDesMundo(p[0], p[1]).map(Math.round)), voltou = t.fecha && !o.alvo, ate = v.length - 1;
   if (o.ancora) v[0] = o.ancora.slice();

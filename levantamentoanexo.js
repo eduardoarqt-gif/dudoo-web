@@ -171,7 +171,7 @@ function levAnexoTentar(g, rastro) {
   if (!ini && !fim && !juntou) return false;                             // não toca em parede nenhuma: segue a regra do risco solto
   if (!ini || !fim) return levAnexoGuardar(g, resto.concat([linha]));
   const rc = document.getElementById("levd-cv").getBoundingClientRect(), tela = (c) => { const [x, y] = levDesTela(c[0], c[1]); return [x + rc.left, y + rc.top]; };
-  const t = levTracoParedes(aparada.map(tela), { livre: ed.livre, cantos: salas.flatMap((s) => s.pts).map(tela) });
+  const t = levTracoParedes(aparada.map(tela), { esc: ed.esc, livre: ed.livre, cantos: salas.flatMap((s) => s.pts).map(tela) });
   if (!t) return false;
   const vs = t.v.concat(t.fecha ? [t.v[0]] : []).map((p) => levDesMundo(p[0], p[1]));
   const r = levAnexoMontar(vs, salas, esp, tol);
