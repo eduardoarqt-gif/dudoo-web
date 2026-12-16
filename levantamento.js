@@ -537,7 +537,7 @@ function levDesenhar() {
     <button class="btn" data-lev="pav-novo">+ Pavimento</button>
     <div class="mini" style="margin-top:12px">Espessura da parede (cm), para os desenhos e o DXF: <input class="campo lev-peq" id="lev-esp" readonly value="${levFmt(lev.doc.espessura_parede)}"></div>
     <div class="mini lev-tempo">Tempo no levantamento: <b id="lev-tempo-txt">${levFmtHora(levCronSeg())}</b> <button class="btn o peq" data-lev="cron-pausa">${lev.cron.pausado ? "Retomar" : "Pausar"}</button> <button class="btn o peq" data-lev="cron-ajusta">Ajustar</button></div>
-    <button class="btn o" data-lev="offline">Baixar projeto para a obra${lev.local.offlineOk ? " ✓" : ""}</button>
+    <button class="btn o" data-lev="offline">Baixar projeto para a obra${lev.local.offlineOk ? " ✓" : ""}</button><div class="mini" id="lev-lote">${typeof levLoteTexto === "function" ? esc(levLoteTexto()) : ""}</div>
     <button class="btn o" data-lev="enviar">Enviar ao Dudoo agora</button>${lev.local.sujo ? '<div class="mini">Há alterações ainda não enviadas ao computador.</div>' : ""}</div>`;
 }
 
@@ -1105,7 +1105,12 @@ async function levPrepararOffline() {
     if (faltam.length) falhas.push("o app ainda não foi guardado no aparelho (" + faltam.join(", ") + "): abra uma vez com internet e feche e abra de novo");
   } catch (e) { falhas.push("este navegador não guarda o app para uso sem internet"); }
   if (!lev.doc.pavimentos.length) falhas.push("o projeto ainda não tem pavimentos/ambientes: crie aqui mesmo, funciona sem internet");
+  let plantas = { faltam: [], semPlanta: [], total: 0 };
+  if (navigator.onLine && typeof levFundosLote === "function" && lev.proj) { try { plantas = await levFundosLote(); } catch (e) { plantas.faltam.push("plantas (" + String(e.message || e) + ")"); } }
+  else if (!navigator.onLine && typeof levFundosFaltando === "function") { const f = levFundosFaltando(); if (f.length) falhas.push("sem internet agora e ainda não baixei as plantas de " + f.join(", ") + " (baixe online, com o Dudoo do computador aberto)"); }
+  plantas.faltam.forEach((f) => falhas.push("falta a planta de " + f));
   levPersistir();
   lev.local.offlineOk = falhas.length ? "" : levAgora(); levGravar();
-  avisar(falhas.length ? "Atenção: " + falhas.join("; ") + "." : "Pronto para trabalhar offline: o app, o projeto e a estrutura estão neste aparelho.");
+  const sem = plantas.semPlanta.length ? " Sem planta cadastrada no computador (nada a baixar): " + plantas.semPlanta.join(", ") + "." : "";
+  avisar(falhas.length ? "Atenção: " + falhas.join("; ") + ". Toque em Baixar de novo: ele pede só o que falta." + sem : "Pronto para trabalhar offline: o app, o projeto, a estrutura e as plantas oficiais de " + (plantas.total - plantas.semPlanta.length) + " ambiente(s) estão neste aparelho." + sem);
 }

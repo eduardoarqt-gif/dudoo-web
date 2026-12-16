@@ -177,8 +177,9 @@ const levFundoAssinatura = (p) => [p.largura, p.altura, p.cm_por_px, String(p.im
 function levFundoJaVisto(chave, p) { return ler(levFundoChaveVistos(), {})[chave] === levFundoAssinatura(p); }
 function levFundoMarcarVisto(chave, p) { const v = ler(levFundoChaveVistos(), {}); v[chave] = levFundoAssinatura(p); gravar(levFundoChaveVistos(), v); }
 function levFundoEsquecerVisto(chave) { const v = ler(levFundoChaveVistos(), {}); if (v[chave] !== undefined) { delete v[chave]; gravar(levFundoChaveVistos(), v); } }
-function levFundoPedirOficial() {
+async function levFundoPedirOficial() {
   const f = levAchar(ed.orig.id); if (!f) return;
+  if (await levFundoUsarCache()) return;                                  // já baixada para a obra: aplica na hora, sem internet e sem o Dudoo do computador
   if (!navigator.onLine) { avisar("Sem internet agora: peça a planta quando estiver online."); return; }
   levFundoEsquecerVisto(lev.proj.id + ":" + ed.orig.id);                  // pedido novo: a planta que chegar agora é nova e vale de novo
   comando("pedir_fundo", { projeto: lev.proj.codigo, pavimento: f.pav.nome, ambiente: ed.orig.id, amb_id: ed.orig.amb_id || "" });
@@ -187,11 +188,23 @@ function levFundoPedirOficial() {
 }
 // Chamado a cada foto nova do Dudoo: guarda a imagem recebida e a calibração; se o ambiente está aberto, já aplica.
 async function levFundoReceber(d) {
+  levLoteErros(d);
   for (const p of (d && d.fundos_pedidos) || []) {
     if (!p || !p.imagem) continue;
     const proj = ((estado.dados && estado.dados.projetos) || []).find((x) => x.codigo === p.projeto); if (!proj) continue;
     const visto = proj.id + ":" + p.ambiente;
-    if (levFundoJaVisto(visto, p)) continue;                              // a mesma planta que já recebi: nada a regravar, avisar ou reencaixar
+    if (levFundoJaVisto(visto, p)) continue;
+    const lote = ler(levLoteChave(), {}), item = lote[visto];
+    if (!p.img && item && item.estado === "pedido") {                    // pedida pelo "Baixar projeto para a obra": só guarda, não aplica, não avisa e não mexe no desenho do ambiente
+      await levFotoGuardar("fundocache:" + visto, p.imagem);
+      await levFotoGuardar("fundocache:" + visto + ":vetor", p.vetor && p.vetor.length ? JSON.stringify(p.vetor) : "");
+      const meta = ler(levCacheMeta(), {}); meta[visto] = { larg: p.largura, alt: p.altura, esc: p.cm_por_px, contorno: p.contorno || null, inteira: !!p.inteira, em: levAgora() }; gravar(levCacheMeta(), meta);
+      item.estado = "chegou"; delete item.erro; gravar(levLoteChave(), lote);
+      levFundoMarcarVisto(visto, p);
+      comando("fundo_recebido", { projeto: p.projeto, pavimento: p.pavimento, ambiente: p.ambiente });
+      levLoteMostrar();
+      continue;
+    }                              // a mesma planta que já recebi: nada a regravar, avisar ou reencaixar
     if (p.img) {                                                          // a cópia pedida por este (ou outro) aparelho: a calibração já está no desenho
       const chave = "fundo:" + proj.id + ":" + p.ambiente;
       for (const [s, v] of [["", p.imagem], [":img", p.img], [":env", p.img], [":vetor", ""]]) await levFotoGuardar(chave + s, v);
@@ -208,6 +221,68 @@ async function levFundoReceber(d) {
     comando("fundo_recebido", { projeto: p.projeto, pavimento: p.pavimento, ambiente: p.ambiente });
     if (document.getElementById("levd")) levFundoAplicarPendente();
   }
+}
+// ------------------------------------------------------------------ Plantas de TODOS os ambientes para a obra (16/12/2026, botão "Baixar projeto para a obra")
+// O botão pede ao Dudoo a planta oficial recortada de cada ambiente cadastrado no computador (em fila: o Dudoo manda uma por foto) e guarda imagem, vetor e contorno em chaves PRÓPRIAS
+// (`fundocache:`), sem aplicar, sem aviso e sem tocar no que já está desenhado. Depois, em "Planta oficial", o editor usa o cache na hora, sem internet.
+const levLoteChave = () => "dudoo_lev_fundo_lote", levCacheMeta = () => "dudoo_lev_fundo_cache";
+const LEV_CACHE_FRESCO_MS = 12 * 3600 * 1000;
+function levLoteErros(d) {                                              // pedido que o Dudoo recusou (sem planta, sem escala...) vira "erro" com o motivo
+  const lote = ler(levLoteChave(), {}), erros = new Map((((d && d.comandos) || {}).erros || []).map((e) => [e.id, e.erro])); let mudou = false;
+  Object.values(lote).forEach((i) => { if (i.estado === "pedido" && i.cmd && erros.has(i.cmd)) { i.estado = "erro"; i.erro = String(erros.get(i.cmd)); mudou = true; } });
+  if (mudou) { gravar(levLoteChave(), lote); levLoteMostrar(); }
+}
+function levLoteResumo() {
+  const lote = Object.values(ler(levLoteChave(), {})), n = (e) => lote.filter((i) => i.estado === e);
+  return { total: lote.length, chegou: n("chegou").length, pedido: n("pedido"), erro: n("erro") };
+}
+const levLoteSemPlanta = (i) => /n[ãa]o tem planta|sem escala|n[ãa]o tem o pavimento/i.test(i.erro || "");        // não é falha: o PC não tem planta para esse pavimento
+function levLoteTexto() {
+  const r = levLoteResumo(); if (!r.total) return "";
+  const feitas = r.chegou, base = `Baixando plantas ${feitas}/${r.total}`;
+  if (r.pedido.length) return base + "…";
+  const faltam = r.erro.filter((i) => !levLoteSemPlanta(i)), sem = r.erro.filter(levLoteSemPlanta);
+  return (faltam.length ? `Plantas ${feitas}/${r.total}. Faltam: ${faltam.map((i) => i.nome + " (" + i.erro + ")").join("; ")}.` : `Plantas ${feitas}/${r.total} guardadas.`) + (sem.length ? ` Sem planta cadastrada no computador (nada a baixar): ${sem.map((i) => i.nome).join(", ")}.` : "");
+}
+function levLoteMostrar() { const el = document.getElementById("lev-lote"); if (el) el.textContent = levLoteTexto(); }
+function levFundosFaltando() {                                           // ambientes do computador cuja planta ainda não está guardada neste aparelho
+  const meta = ler(levCacheMeta(), {}), lote = ler(levLoteChave(), {});
+  return levAmbientesDe(lev.doc).filter(({ amb }) => amb.amb_id && !meta[lev.proj.id + ":" + amb.id] && !(lote[lev.proj.id + ":" + amb.id] && levLoteSemPlanta(lote[lev.proj.id + ":" + amb.id]))).map(({ amb }) => amb.nome);
+}
+// pede (ou repete só as que faltam) e acompanha até chegarem todas, ou até o tempo acabar; devolve { faltam: [nomes + motivo], semPlanta: [nomes] }
+async function levFundosLote(maxMs) {
+  const lote = ler(levLoteChave(), {}), meta = ler(levCacheMeta(), {}), agora = Date.now();
+  const itens = levAmbientesDe(lev.doc).filter(({ amb }) => amb.amb_id).map(({ pav, amb }) => ({ chave: lev.proj.id + ":" + amb.id, pav: pav.nome, amb }));
+  for (const it of itens) {
+    const fresco = meta[it.chave] && agora - Date.parse(meta[it.chave].em) < LEV_CACHE_FRESCO_MS;
+    if (fresco && !(lote[it.chave] && lote[it.chave].estado === "pedido")) { lote[it.chave] = Object.assign(lote[it.chave] || {}, { nome: it.amb.nome, estado: "chegou" }); continue; }
+    if (lote[it.chave] && lote[it.chave].estado === "pedido" && agora - (lote[it.chave].em || 0) < 15 * 60000) continue;      // já pedida há pouco: só espera chegar
+    levFundoEsquecerVisto(it.chave);
+    comando("pedir_fundo", { projeto: lev.proj.codigo, pavimento: it.pav, ambiente: it.amb.id, amb_id: it.amb.amb_id || "" });
+    lote[it.chave] = { nome: it.amb.nome, pav: it.pav, estado: "pedido", cmd: estado.fila[estado.fila.length - 1].id, em: agora };
+  }
+  Object.keys(lote).forEach((k) => { if (!itens.some((it) => it.chave === k)) delete lote[k]; });
+  gravar(levLoteChave(), lote); levLoteMostrar();
+  const fim = Date.now() + (maxMs || 20 * 60000);
+  while (levLoteResumo().pedido.length && Date.now() < fim && navigator.onLine) {
+    await (typeof enviarFila === "function" ? enviarFila() : null);
+    try { await carregar(true); } catch (e) { /* tenta de novo */ }
+    levLoteMostrar();
+    if (levLoteResumo().pedido.length) await new Promise((ok) => setTimeout(ok, 5000));
+  }
+  const r = levLoteResumo(), l = ler(levLoteChave(), {});
+  return { faltam: r.pedido.map((i) => i.nome + " (o Dudoo do computador não respondeu: deixe-o aberto)").concat(r.erro.filter((i) => !levLoteSemPlanta(i)).map((i) => i.nome + " (" + i.erro + ")")), semPlanta: r.erro.filter(levLoteSemPlanta).map((i) => i.nome), total: Object.keys(l).length };
+}
+// "Planta oficial" dentro do editor: se já foi baixada, aplica do aparelho (sem pedir nada ao computador)
+async function levFundoUsarCache() {
+  if (!ed.orig || !lev.proj) return false;
+  const visto = lev.proj.id + ":" + ed.orig.id, r = ler(levCacheMeta(), {})[visto]; if (!r) return false;
+  const url = await levFotoLer("fundocache:" + visto); if (!url) return false;
+  const vet = await levFotoLer("fundocache:" + visto + ":vetor"), chave = "fundo:" + visto;
+  await levFotoGuardar(chave + ":img", ""); await levFotoGuardar(chave, url); await levFotoGuardar(chave + ":vetor", vet || "");
+  const pend = ler(levFundoChavePend(), {}); pend[visto] = { larg: r.larg, alt: r.alt, esc: r.esc, contorno: r.contorno || null, inteira: !!r.inteira }; gravar(levFundoChavePend(), pend);
+  levFundoAplicarPendente();
+  return true;
 }
 function levFundoAplicarPendente() {
   if (!ed.orig || !ed.amb || !lev.proj || !document.getElementById("levd")) return;
