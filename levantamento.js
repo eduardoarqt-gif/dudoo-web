@@ -358,17 +358,45 @@ function levRascDoServidor(servidor, enviadoEm) {
 }
 // ------------------------------------------------------------------ junção entre aparelhos (08/12/2026), o par de levantamentojuncao.py
 // Cada ambiente leva `mudado_em` (quando o CONTEÚDO mudou): o Dudoo fica com o mais novo de cada um, e uma cópia velha deste aparelho não desfaz o que foi feito em outro.
-const LEV_FORA_DO_CONTEUDO = ["id", "amb_id", "nome", "nome_aplicado", "pos", "pos_em", "mudado_em", "desenho_apagado", "veio_de", "fechado", "_em", "_h", "_env", "_sent"];
+const LEV_FORA_DO_CONTEUDO = ["id", "amb_id", "nome", "nome_aplicado", "pos", "pos_em", "campos_em", "mudado_em", "desenho_apagado", "veio_de", "fechado", "_em", "_h", "_env", "_sent"];
 const levVazio = (v) => v === null || v === undefined || v === "" || v === false || (typeof v === "object" && (Array.isArray(v) ? !v.length : Object.values(v).every(levVazio)));
 const levEstavel = (v) => (Array.isArray(v) ? "[" + v.map(levEstavel).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().filter((k) => !levVazio(v[k])).map((k) => k + ":" + levEstavel(v[k])).join(",") + "}" : JSON.stringify(v));
 function levMarcaAmb(a) { const c = {}; Object.keys(a).forEach((k) => { if (!LEV_FORA_DO_CONTEUDO.includes(k) && !(k === "modo" && a[k] === "desenho")) c[k] = a[k]; }); return levHash(levEstavel(c)); }
 const levAmbientesDe = (doc) => ((doc && doc.pavimentos) || []).flatMap((p) => p.ambientes.map((a) => ({ pav: p, amb: a })));
 const levMarcaPos = (a) => JSON.stringify(a.pos || null);      // posição na folha: carimbo próprio (`pos_em`), para cópia velha de um aparelho não desgrudar o vizinho (16/12/2026)
-function levMarcarBase() { lev.marcas = {}; lev.marcasPos = {}; levAmbientesDe(lev.doc).forEach(({ amb }) => { lev.marcas[amb.id] = levMarcaAmb(amb); lev.marcasPos[amb.id] = levMarcaPos(amb); }); }
+// Carimbo POR CAMPO (16/12/2026; mesma regra de `levantamentojuncao.py`): cada campo abaixo tem em `campos_em` a hora em que ELE mudou, e o mais novo vale mesmo que o ambiente inteiro do outro lado seja mais novo.
+const LEV_CAMPOS = ["pe_direito", "espessura_parede", "vaos", "divisorias", "pinos", "objetos", "escadas", "ficha", "anotacoes", "estrutura", "instalacoes"], LEV_CAMPOS_DO_CONTORNO = ["vaos", "divisorias", "instalacoes"];
+const levValorCampo = (a, c) => (c === "instalacoes" ? (a.paredes || []).map((p) => p.pontos || []) : a[c]);
+function levGravarCampo(a, c, v) {
+  v = levClone(v);
+  if (c === "instalacoes") (a.paredes || []).forEach((p, i) => { if (v && v[i] && v[i].length) p.pontos = v[i]; else delete p.pontos; });
+  else if (levVazio(v)) delete a[c]; else a[c] = v;
+}
+const levHashCampo = (a, c) => { const v = levValorCampo(a, c); return levHash(levEstavel(v === undefined ? null : v)); };
+const levMarcaCampos = (a) => { const m = {}; LEV_CAMPOS.forEach((c) => { m[c] = levHashCampo(a, c); }); return m; };
+function levJuntarCampos(junto, vencedor, perdedor) {            // traz do perdedor o que tem carimbo PRÓPRIO mais novo que o do vencedor (sem carimbo no vencedor vale o `mudado_em` dele)
+  const carimbos = Object.assign({}, vencedor.campos_em || {}); let trouxe = false;
+  LEV_CAMPOS.forEach((c) => {
+    const tp = (perdedor.campos_em || {})[c]; if (!tp) return;
+    if (levInst(tp) <= levInst(carimbos[c] || vencedor.mudado_em)) return;
+    if (LEV_CAMPOS_DO_CONTORNO.includes(c) && (perdedor.paredes || []).length !== (vencedor.paredes || []).length) return;
+    if (levHashCampo(perdedor, c) !== levHashCampo(vencedor, c)) { levGravarCampo(junto, c, levValorCampo(perdedor, c)); trouxe = true; }
+    carimbos[c] = tp;
+  });
+  Object.keys(perdedor.campos_em || {}).forEach((c) => { if (LEV_CAMPOS.includes(c) && !carimbos[c]) carimbos[c] = perdedor.campos_em[c]; });
+  if (Object.keys(carimbos).length) junto.campos_em = carimbos;
+  return trouxe;
+}
+function levMarcarBase() { lev.marcas = {}; lev.marcasPos = {}; lev.marcasCampos = {}; levAmbientesDe(lev.doc).forEach(({ amb }) => { lev.marcas[amb.id] = levMarcaAmb(amb); lev.marcasPos[amb.id] = levMarcaPos(amb); lev.marcasCampos[amb.id] = levMarcaCampos(amb); }); }
 function levCarimbarAmbientes() {
   if (!lev.marcas) return;
   const vazio = levHash("{}");
   levAmbientesDe(lev.doc).forEach(({ amb }) => { const p = levMarcaPos(amb); if (lev.marcasPos && lev.marcasPos[amb.id] !== undefined && lev.marcasPos[amb.id] !== p) amb.pos_em = levAgora(); if (lev.marcasPos) lev.marcasPos[amb.id] = p; });
+  levAmbientesDe(lev.doc).forEach(({ amb }) => {
+    const m = levMarcaCampos(amb), antes = lev.marcasCampos && lev.marcasCampos[amb.id];
+    if (antes) LEV_CAMPOS.forEach((c) => { if (antes[c] !== m[c]) { amb.campos_em = amb.campos_em || {}; amb.campos_em[c] = levAgora(); } });
+    if (lev.marcasCampos) lev.marcasCampos[amb.id] = m;
+  });
   levAmbientesDe(lev.doc).forEach(({ amb }) => { const h = levMarcaAmb(amb); if (lev.marcas[amb.id] === h) return; if (lev.marcas[amb.id] !== undefined || h !== vazio) amb.mudado_em = levAgora(); lev.marcas[amb.id] = h; });
 }
 const levMesmoAmb = (r, a) => !!((r.id && r.id === a.id) || (r.amb_id && r.amb_id === a.amb_id));
@@ -387,7 +415,11 @@ function levTrazerDoDudoo(servidor) {                        // o que o Dudoo te
       const a = f.amb;
       if (!a.amb_id && sa.amb_id) { a.amb_id = sa.amb_id; a.nome_aplicado = sa.nome_aplicado || sa.nome; }
       if (sa.pos && levInst(sa.pos_em) > levInst(a.pos_em)) { a.pos = levClone(sa.pos); a.pos_em = sa.pos_em; }      // a posição mais recente vale, venha de onde vier (cópia velha daqui não desgruda o vizinho)
-      if (levInst(sa.mudado_em) > levInst(a.mudado_em) && !lev.local.rasc[a.id]) f.pav.ambientes[f.pav.ambientes.indexOf(a)] = Object.assign(levClone(sa), { id: a.id, nome: a.nome, pos: a.pos || sa.pos, pos_em: a.pos_em || sa.pos_em });
+      if (levInst(sa.mudado_em) > levInst(a.mudado_em) && !lev.local.rasc[a.id]) {
+        const novo = Object.assign(levClone(sa), { id: a.id, nome: a.nome, pos: a.pos || sa.pos, pos_em: a.pos_em || sa.pos_em });
+        levJuntarCampos(novo, sa, a);                                    // o que mexi aqui DEPOIS de o Dudoo mexer naquele campo não se perde
+        f.pav.ambientes[f.pav.ambientes.indexOf(a)] = novo;
+      } else if (!lev.local.rasc[a.id]) levJuntarCampos(a, a, sa);      // o daqui é mais novo, mas um campo que o Dudoo mexeu depois vale
       return;
     }
     let pav = lev.doc.pavimentos.find((p) => p.nome.toLowerCase() === sp.nome.toLowerCase());
