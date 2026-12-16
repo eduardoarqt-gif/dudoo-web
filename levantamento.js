@@ -537,7 +537,7 @@ function levDesenhar() {
     <button class="btn" data-lev="pav-novo">+ Pavimento</button>
     <div class="mini" style="margin-top:12px">Espessura da parede (cm), para os desenhos e o DXF: <input class="campo lev-peq" id="lev-esp" readonly value="${levFmt(lev.doc.espessura_parede)}"></div>
     <div class="mini lev-tempo">Tempo no levantamento: <b id="lev-tempo-txt">${levFmtHora(levCronSeg())}</b> <button class="btn o peq" data-lev="cron-pausa">${lev.cron.pausado ? "Retomar" : "Pausar"}</button> <button class="btn o peq" data-lev="cron-ajusta">Ajustar</button></div>
-    <button class="btn o" data-lev="offline">Preparar para trabalhar offline${lev.local.offlineOk ? " ✓" : ""}</button>
+    <button class="btn o" data-lev="offline">Baixar projeto para a obra${lev.local.offlineOk ? " ✓" : ""}</button>
     <button class="btn o" data-lev="enviar">Enviar ao Dudoo agora</button>${lev.local.sujo ? '<div class="mini">Há alterações ainda não enviadas ao computador.</div>' : ""}</div>`;
 }
 
@@ -1094,7 +1094,7 @@ function levRedeMudou() {
   if (navigator.onLine && lev.proj && lev.local) { if (lev.local.sujo) levEnviar(true); levFotosSoltar(); }
 }
 window.addEventListener("online", levRedeMudou); window.addEventListener("offline", levRedeMudou);
-// "Preparar para trabalhar offline": confere que o app está guardado no aparelho e que os dados do projeto (estrutura, ambientes) estão em cache; avisa se faltar algo.
+// "Baixar projeto para a obra": confere que o app está guardado no aparelho e que os dados do projeto (estrutura, ambientes) estão em cache; avisa se faltar algo.
 async function levPrepararOffline() {
   const falhas = [];
   if (navigator.onLine && typeof carregar === "function") { try { await carregar(true); lev.proj = ((estado.dados && estado.dados.projetos) || []).find((x) => x.id === lev.proj.id) || lev.proj; } catch (e) { falhas.push("não consegui atualizar os dados do projeto"); } }
