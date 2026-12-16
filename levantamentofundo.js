@@ -75,7 +75,26 @@ function levFundoPintar(ctx) {
     ctx.stroke();
   } else { ctx.globalAlpha = 0.45; ctx.drawImage(ed.fundoImg, -f.larg / 2, -f.alt / 2, f.larg, f.alt); }
   ctx.restore();
+  levFundoPintarCotas(ctx);
   (ed.fundoCal && ed.fundoCal.pts || []).forEach((p, i) => { const [x, y] = levDesTela(p[0], p[1]); ctx.save(); ctx.fillStyle = "#B3261E"; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.font = "700 11px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(i ? "B" : "A", x, y); ctx.restore(); });
+}
+// Medidas da PLANTA OFICIAL sobre o fundo (16/12/2026): o contorno do ambiente na planta (em pixels da imagem, `f.contorno`) vira cotas em cm (distância x cm por pixel), dentro do ambiente,
+// em marrom e com um "p" na frente, para o Eduardo conferir com a obra e digitar as medidas reais. Só existem quando a planta veio recortada em volta do ambiente (com contorno).
+function levFundoCotasDaPlanta(f) {
+  const c = f && f.contorno; if (!c || c.length < 3 || !f.esc) return [];
+  const rot = f.rot || 0, co = Math.cos(rot), si = Math.sin(rot);
+  const mundo = c.map((p) => { const dx = (p[0] - f.larg / 2) * f.esc, dy = (p[1] - f.alt / 2) * f.esc; return [f.x + dx * co - dy * si, f.y + dx * si + dy * co]; });
+  const cx = mundo.reduce((s, p) => s + p[0], 0) / mundo.length, cy = mundo.reduce((s, p) => s + p[1], 0) / mundo.length;
+  return c.map((p, i) => { const q = c[(i + 1) % c.length], a = mundo[i], b = mundo[(i + 1) % mundo.length]; return { cm: Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) * f.esc), meio: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], centro: [cx, cy] }; }).filter((x) => x.cm >= 10);
+}
+function levFundoPintarCotas(ctx) {
+  const f = ed.amb.fundo; if (!f || f.visivel === false || !ed.fundoImg) return;
+  ctx.save(); ctx.font = "700 11px Jost, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  levFundoCotasDaPlanta(f).forEach((k) => {
+    const [x, y] = levDesTela(...k.meio), [cx, cy] = levDesTela(...k.centro), d = Math.hypot(cx - x, cy - y) || 1, tx = x + (cx - x) / d * 16, ty = y + (cy - y) / d * 16, t = "p " + levFmt(k.cm), w = ctx.measureText(t).width + 8;
+    ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fillRect(tx - w / 2, ty - 8, w, 16); ctx.fillStyle = "#8A6D3B"; ctx.fillText(t, tx, ty);
+  });
+  ctx.restore();
 }
 function levFundoEscolher() {
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
@@ -152,9 +171,16 @@ function levFundoBotoes() {
 
 // ------------------------------------------------------------------ Planta oficial como fundo (05/12/2026): o Dudoo do computador corta a planta oficial do pavimento em volta do ambiente e manda já na escala real
 const levFundoChavePend = () => "dudoo_lev_fundo_pend";
+// Cada planta recebida vale UMA vez (16/12/2026): enquanto o Dudoo ainda manda a mesma planta (o `fundo_recebido` demora a chegar), ela não é regravada, não reaparece o aviso e o encaixe que o Eduardo arrastou não volta ao lugar.
+const levFundoChaveVistos = () => "dudoo_lev_fundo_vistos";
+const levFundoAssinatura = (p) => [p.largura, p.altura, p.cm_por_px, String(p.img || p.imagem || "").length, String(p.img || p.imagem || "").slice(-48)].join("|");
+function levFundoJaVisto(chave, p) { return ler(levFundoChaveVistos(), {})[chave] === levFundoAssinatura(p); }
+function levFundoMarcarVisto(chave, p) { const v = ler(levFundoChaveVistos(), {}); v[chave] = levFundoAssinatura(p); gravar(levFundoChaveVistos(), v); }
+function levFundoEsquecerVisto(chave) { const v = ler(levFundoChaveVistos(), {}); if (v[chave] !== undefined) { delete v[chave]; gravar(levFundoChaveVistos(), v); } }
 function levFundoPedirOficial() {
   const f = levAchar(ed.orig.id); if (!f) return;
   if (!navigator.onLine) { avisar("Sem internet agora: peça a planta quando estiver online."); return; }
+  levFundoEsquecerVisto(lev.proj.id + ":" + ed.orig.id);                  // pedido novo: a planta que chegar agora é nova e vale de novo
   comando("pedir_fundo", { projeto: lev.proj.codigo, pavimento: f.pav.nome, ambiente: ed.orig.id, amb_id: ed.orig.amb_id || "" });
   avisar("Pedi a planta ao Dudoo (o computador precisa estar aberto). Ela aparece aqui sozinha em instantes.");
   levFundoEsperar();
@@ -164,9 +190,12 @@ async function levFundoReceber(d) {
   for (const p of (d && d.fundos_pedidos) || []) {
     if (!p || !p.imagem) continue;
     const proj = ((estado.dados && estado.dados.projetos) || []).find((x) => x.codigo === p.projeto); if (!proj) continue;
+    const visto = proj.id + ":" + p.ambiente;
+    if (levFundoJaVisto(visto, p)) continue;                              // a mesma planta que já recebi: nada a regravar, avisar ou reencaixar
     if (p.img) {                                                          // a cópia pedida por este (ou outro) aparelho: a calibração já está no desenho
       const chave = "fundo:" + proj.id + ":" + p.ambiente;
       for (const [s, v] of [["", p.imagem], [":img", p.img], [":env", p.img], [":vetor", ""]]) await levFotoGuardar(chave + s, v);
+      levFundoMarcarVisto(visto, p);
       comando("fundo_recebido", { projeto: p.projeto, pavimento: p.pavimento, ambiente: p.ambiente });
       if (document.getElementById("levd") && ed.orig && ed.orig.id === p.ambiente) { clearInterval(lev.fundoRelogio); ed.fundoImg = null; levDesPintar(); }
       continue;
@@ -175,6 +204,7 @@ async function levFundoReceber(d) {
     await levFotoGuardar("fundo:" + proj.id + ":" + p.ambiente, p.imagem);
     await levFotoGuardar("fundo:" + proj.id + ":" + p.ambiente + ":vetor", p.vetor && p.vetor.length ? JSON.stringify(p.vetor) : "");
     const pend = ler(levFundoChavePend(), {}); pend[proj.id + ":" + p.ambiente] = { larg: p.largura, alt: p.altura, esc: p.cm_por_px, contorno: p.contorno || null, inteira: !!p.inteira }; gravar(levFundoChavePend(), pend);
+    levFundoMarcarVisto(visto, p);
     comando("fundo_recebido", { projeto: p.projeto, pavimento: p.pavimento, ambiente: p.ambiente });
     if (document.getElementById("levd")) levFundoAplicarPendente();
   }
