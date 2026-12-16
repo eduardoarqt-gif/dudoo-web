@@ -12,6 +12,8 @@ const LEV_PORTA_PADRAO = { folha_esp: 3.5, marco: 3, guarnicao: 7, guarnicao_esp
 //   vão = folha + folga (1 cm por lado, 2 em cima/baixo) + batente (3 cm por lado, 3 em cima). Ex.: folha 80 x 210 -> luz entre batentes 82 x 212 -> vão 88 x 215.
 // A distância do canto (05/12/2026, Eduardo) vai do canto da parede até a BORDA DO VÃO, onde começa a guarnição: porta encostada = a largura da guarnição (7).
 const levVaoMarco = (v) => (v.tipo === "porta" || v.tipo === "porta_janela" ? (v.marco ?? LEV_PORTA_PADRAO.marco) : 0);
+// Vista (guarnição) de 7 cm CONTANDO o marco (Eduardo, 16/12/2026): 4 cm para fora da borda do vão + 3 sobre o marco. O dado guardado segue `guarnicao` = 7. Mesma conta de `guarnicao_fora_do_vao` (levantamentomedidaporta.py).
+const levGuarnicaoFora = (v) => Math.max(0, (v.guarnicao || LEV_PORTA_PADRAO.guarnicao) - (v.marco || LEV_PORTA_PADRAO.marco));
 const levVaoFolga = (v) => (levVaoMarco(v) > 0 ? [LEV_PORTA_PADRAO.folga, LEV_PORTA_PADRAO.folga_alt] : [0, 0]);
 const levVaoLuz = (v) => ({ l: Math.round((v.largura - 2 * levVaoMarco(v)) * 10) / 10, h: Math.round((v.altura - levVaoMarco(v)) * 10) / 10 });
 const levVaoFolha = (v) => { const lz = levVaoLuz(v), f = levVaoFolga(v); return { l: Math.round((lz.l - 2 * f[0]) * 10) / 10, h: Math.round((lz.h - f[1]) * 10) / 10 }; };

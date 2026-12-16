@@ -357,7 +357,7 @@ function levDesPintar(semPrevia) {
 // Porta como na obra (04/12/2026): marco em C "abraçando" a ponta da parede nos dois lados do vão (batente dentro + guarnição nas duas faces) e a folha aberta a 90° com espessura,
 // em cinza claro. Mesma geometria de `desenho_da_porta` (levantamentoobra.py): q = distância a partir da face do batente para dentro da parede, t = para fora a partir da face interna.
 function levDesPintarPorta(ctx, v, g) {
-  const m = (v.marco || LEV_PORTA_PADRAO.marco) * g.esc, gu = (v.guarnicao || LEV_PORTA_PADRAO.guarnicao) * g.esc, eg = LEV_PORTA_PADRAO.guarnicao_esp * g.esc, f = (v.folha_esp || LEV_PORTA_PADRAO.folha_esp) * g.esc, E = g.esp;
+  const m = (v.marco || LEV_PORTA_PADRAO.marco) * g.esc, gu = levGuarnicaoFora(v) * g.esc, eg = LEV_PORTA_PADRAO.guarnicao_esp * g.esc, f = (v.folha_esp || LEV_PORTA_PADRAO.folha_esp) * g.esc, E = g.esp;
   const ini0 = v.dobradica === "inicio", ang = Math.atan2(g.y1 - g.y0, g.x1 - g.x0), base = ini0 ? ang : ang + Math.PI;
   const sinD = (g.orient > 0 ? -1 : 1) * (ini0 ? -1 : 1), inv = [Math.cos(base + sinD * Math.PI / 2), Math.sin(base + sinD * Math.PI / 2)];      // para dentro do ambiente (abertura "dentro")
   const nrm = [-inv[0], -inv[1]], tb = g.fechado ? 0 : -E / 2, w = [g.ux, g.uy], L = Math.hypot(g.x1 - g.x0, g.y1 - g.y0);
@@ -627,7 +627,7 @@ function levDesArrastarItem(g, w) {
   if (g.tipo === "vao") {
     const v = a.vaos.find((q) => q.id === g.id), pj = levDesProjetar(w); if (!v || !pj) return;
     let ini = Math.max(0, Math.min(Math.max(0, pj.c - v.largura), Math.round(pj.t * pj.c - v.largura / 2)));
-    const fimMax = Math.max(0, pj.c - v.largura), gu = levVaoMarco(v) > 0 ? (v.guarnicao || LEV_PORTA_PADRAO.guarnicao) : 0;
+    const fimMax = Math.max(0, pj.c - v.largura), gu = levVaoMarco(v) > 0 ? levGuarnicaoFora(v) : 0;
     if (gu && Math.abs(ini - gu) <= 3.5) ini = gu; else if (gu && Math.abs(fimMax - ini - gu) <= 3.5) ini = fimMax - gu;      // porta "encostada": a guarnição toca a parede ao lado (distância = guarnição, sem sobrar 1 ou 2 cm)
     else if (ini < 3) ini = 0; else if (fimMax - ini < 3) ini = fimMax;                       // encaixe leve nos cantos da parede (distância 0 é válida)
     // a distância é a cota temporária na tela: contada do canto MAIS PERTO (o rótulo da ficha diz qual é)

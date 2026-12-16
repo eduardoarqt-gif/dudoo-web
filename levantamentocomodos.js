@@ -248,7 +248,7 @@ function levDivVaoEm(w, raio) {                                          // { d,
 function levDivVaoMover(g, w) {                                          // arrastar a porta/janela ao longo da divisória (mesmo encaixe e mesmas cotas temporárias das paredes)
   const d = (ed.amb.divisorias || []).find((x) => x.id === g.did), v = d && (d.vaos || []).find((q) => q.id === g.id), s = d && levDivSeg(d); if (!v || !s) return;
   const c = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) || 1, ux = (s[1][0] - s[0][0]) / c, uy = (s[1][1] - s[0][1]) / c, t = Math.max(0, Math.min(1, ((w[0] - s[0][0]) * ux + (w[1] - s[0][1]) * uy) / c));
-  const fimMax = Math.max(0, c - v.largura), gu = levVaoMarco(v) > 0 ? (v.guarnicao || LEV_PORTA_PADRAO.guarnicao) : 0;
+  const fimMax = Math.max(0, c - v.largura), gu = levVaoMarco(v) > 0 ? levGuarnicaoFora(v) : 0;
   let ini = Math.max(0, Math.min(fimMax, Math.round(t * c - v.largura / 2)));
   if (gu && Math.abs(ini - gu) <= 3.5) ini = gu; else if (gu && Math.abs(fimMax - ini - gu) <= 3.5) ini = fimMax - gu; else if (ini < 3) ini = 0; else if (fimMax - ini < 3) ini = fimMax;
   v.distancia = ini; v.ref = "inicio"; v.centralizado = false; levVaoAprox(v, !d.medida);
