@@ -367,11 +367,12 @@ function levMarcaAmb(a) { const c = {}; Object.keys(a).forEach((k) => { if (!LEV
 const levAmbientesDe = (doc) => ((doc && doc.pavimentos) || []).flatMap((p) => p.ambientes.map((a) => ({ pav: p, amb: a })));
 const levMarcaPos = (a) => JSON.stringify(a.pos || null);      // posição na folha: carimbo próprio (`pos_em`), para cópia velha de um aparelho não desgrudar o vizinho (16/12/2026)
 // Carimbo POR CAMPO (16/12/2026; mesma regra de `levantamentojuncao.py`): cada campo abaixo tem em `campos_em` a hora em que ELE mudou, e o mais novo vale mesmo que o ambiente inteiro do outro lado seja mais novo.
-const LEV_CAMPOS = ["pe_direito", "espessura_parede", "vaos", "divisorias", "pinos", "objetos", "escadas", "ficha", "anotacoes", "estrutura", "instalacoes"], LEV_CAMPOS_DO_CONTORNO = ["vaos", "divisorias", "instalacoes"];
-const levValorCampo = (a, c) => (c === "instalacoes" ? (a.paredes || []).map((p) => p.pontos || []) : a[c]);
+const LEV_CAMPOS = ["pe_direito", "espessura_parede", "vaos", "divisorias", "pinos", "objetos", "escadas", "ficha", "anotacoes", "estrutura", "instalacoes", "espessuras"], LEV_CAMPOS_DO_CONTORNO = ["vaos", "divisorias", "instalacoes", "espessuras"];
+const levValorCampo = (a, c) => (c === "instalacoes" ? (a.paredes || []).map((p) => p.pontos || []) : c === "espessuras" ? (a.paredes || []).map((p) => p.espessura || null) : a[c]);
 function levGravarCampo(a, c, v) {
   v = levClone(v);
   if (c === "instalacoes") (a.paredes || []).forEach((p, i) => { if (v && v[i] && v[i].length) p.pontos = v[i]; else delete p.pontos; });
+  else if (c === "espessuras") (a.paredes || []).forEach((p, i) => { if (v && v[i]) p.espessura = v[i]; else delete p.espessura; });
   else if (levVazio(v)) delete a[c]; else a[c] = v;
 }
 const levHashCampo = (a, c) => { const v = levValorCampo(a, c); return levHash(levEstavel(v === undefined ? null : v)); };

@@ -7,7 +7,7 @@ const ed = { amb: null, orig: null, tool: "canto", vaoTipo: "porta", livre: fals
 const LEV_ENCAIXE_GRAUS = 8;                                       // desenhando a parede arrastando: dentro dessa folga o ângulo "encaixa" em 0/45/90...
 const levEsp = (a) => (a && a.espessura_parede > 0 ? a.espessura_parede : lev.doc.espessura_parede);   // espessura da parede: a do ambiente, senão a da obra
 // Espessura PRÓPRIA de cada parede (16/12/2026): `paredes[i].espessura` (cm; vazio = a do ambiente/obra). O alinhamento é sempre pela face de DENTRO do ambiente: a espessura cresce para fora.
-const LEV_ESP_PAREDE_ATIVA = false;      // liga quando o pipeline todo (PC, DXF, 3D) estiver pronto; até lá o campo não aparece (16/12/2026: em andamento)
+const LEV_ESP_PAREDE_ATIVA = true;       // espessura própria por parede (16/12/2026): desenho, junção por campo, PC, DXF e 3D prontos e testados; false esconde o campo
 const levEspP = (a, i) => { const p = a && a.paredes && a.paredes[i], e = p ? Number(p.espessura) : 0; return e > 0 ? e : levEsp(a); };
 const levEspTem = (a) => !!(a && a.paredes && a.paredes.some((p) => p && Number(p.espessura) > 0));
 // Contorno deslocado para fora com um afastamento por parede (tela): `ss` = [[A, B], ...] (tela), `nfs` = normais para fora, `offs` = afastamentos. Cantos em esquadro (interseção das retas deslocadas); paredes alinhadas com espessuras diferentes dão um degrau.
