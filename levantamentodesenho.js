@@ -412,16 +412,25 @@ function levDesAvisoAbrir(texto) {
   if (!det) { abrirFolha("Aviso", `<div class="mini">${esc(texto)}</div>`, "Entendi", () => {}); return; }
   ed.alerta = { texto, paredes: det.paredes }; levDesPintar();
   const lista = det.paredes.map((i) => `<button type="button" class="btn o peq" data-av-medir="${i}">Remedir ${LEV_PAR}${i + 1}</button>`).join(" ");
+  const vsInc = levVetores(a, true), inclinar = a.paredes.map((p, i) => ({ p, i, v: vsInc[i] })).filter((x) => x.p.medida && x.v && Math.abs(det.eixo ? x.v.ux : x.v.uy) > 0.9 && Math.abs(det.eixo ? x.v.uy : x.v.ux) < 0.3)
+    .map((x) => `<button type="button" class="btn o peq" data-av-incl="${x.i}">${LEV_PAR}${x.i + 1} (${levFmt(x.p.medida)} cm)</button>`).join(" ");
   abrirFolha("Medidas que não fecham", `<div class="mini" style="color:#B3261E">${esc(texto)}</div>
     <div class="mini">As paredes envolvidas estão em vermelho na planta. Uma delas está com a medida errada, ou há uma parede levemente torta (fora de esquadro). O que fazer:</div>
     <div class="levd-cota-l" style="flex-wrap:wrap;margin:8px 0">${lista}</div>
     <div class="mini">Se a trena confirma as medidas, a causa mais provável é uma parede torta:</div>
-    <div class="levd-cota-l" style="margin-top:6px"><button type="button" class="btn peq" data-av-torta="1">Marcar parede torta (fora de esquadro)</button></div>`, "Fechar", () => {});
+    <div class="levd-cota-l" style="margin-top:6px"><button type="button" class="btn peq" data-av-torta="1">Marcar parede torta (fora de esquadro)</button></div>
+    ${inclinar ? `<div class="mini" style="margin-top:10px">Ou deixe o Dudoo ajustar pelas suas medidas (a trena vale): qual destas paredes está inclinada?</div><div class="levd-cota-l" style="flex-wrap:wrap;margin:6px 0">${inclinar}</div>` : ""}`, "Fechar", () => {});
   const f = document.getElementById("folha"); if (!f) return;
   f.addEventListener("click", (ev) => {
-    const m = ev.target.closest("[data-av-medir]"), t = ev.target.closest("[data-av-torta]");
-    if (m) { fecharFolha(); levDesCota(+m.dataset.avMedir); } else if (t) { fecharFolha(); levAngulosAbrir(); }
+    const m = ev.target.closest("[data-av-medir]"), t = ev.target.closest("[data-av-torta]"), q = ev.target.closest("[data-av-incl]");
+    if (m) { fecharFolha(); levDesCota(+m.dataset.avMedir); } else if (t) { fecharFolha(); levAngulosAbrir(); } else if (q) { fecharFolha(); levDesInclinarParede(+q.dataset.avIncl, det.eixo); }
   });
+}
+function levDesInclinarParede(k, e) {                                  // gira só a parede escolhida até as medidas fecharem (desfazer volta ao que estava)
+  const a = ed.amb, antes = levDesSnap(), r = levAjustarInclinada(a, k, e);
+  if (!r.ok) { avisar(r.msg); return; }
+  levMarcarSujo(); levDesMudou(antes);
+  avisar(`Parede ${LEV_PAR}${k + 1} inclinada ${levFmt(r.graus)}° para fechar com as suas medidas. Toque em Desfazer para voltar.`);
 }
 function levDesPintarAlerta(ctx, a) {                                  // paredes do conflito em cor de alerta (some quando o conflito some)
   const al = ed.alerta; if (!al) return;
