@@ -358,7 +358,7 @@ function levDesPintar(semPrevia) {
     ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = pend && !sug ? "#B3261E" : sug ? "#8A8880" : est ? "#C27A00" : "#D2481C";
     ctx.fillText(txt, it.tx, it.ty + 4.5); ed.rotulos.push({ i, x: it.tx, y: it.ty, w: it.w, sug: !!sug });
     // nome da parede: etiqueta pequena do lado de dentro (paredes curtas dispensam: o número já identifica)
-    if (!it.curto) { const nome = `${LEV_PAR}${i + 1}`; ctx.font = "700 11px Jost, sans-serif"; const nw = ctx.measureText(nome).width + 10, bx = (A[0] + B[0]) / 2 - nx * 18, by = (A[1] + B[1]) / 2 - ny * 18; ctx.fillStyle = "rgba(31,30,27,.82)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - nw / 2, by - 9, nw, 18, 5) : ctx.rect(bx - nw / 2, by - 9, nw, 18); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(nome, bx, by + 4); ed.rotulos.push({ i, x: bx, y: by, w: nw, sug: !!sug, nome: true }); }
+    if (!it.curto) { const nome = `${LEV_PAR}${i + 1}`; ctx.font = "700 11px Jost, sans-serif"; const nw = ctx.measureText(nome).width + 10, bx = (A[0] + B[0]) / 2 - nx * 18, by = (A[1] + B[1]) / 2 - ny * 18; ctx.fillStyle = pend ? "rgba(179,38,30,.92)" : "rgba(46,125,50,.92)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - nw / 2, by - 9, nw, 18, 5) : ctx.rect(bx - nw / 2, by - 9, nw, 18); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(nome, bx, by + 4); ed.rotulos.push({ i, x: bx, y: by, w: nw, sug: !!sug, nome: true }); }
     if (ed.livre || p.angulo || ang) { const g = a.fechado ? levTrechoAngulo(a, i) : null; if (g) { ctx.fillStyle = "#555"; ctx.font = "11px Jost, sans-serif"; ctx.fillText(`${levFmt(g)}°`, it.tx, it.ty + 17); } }
     ctx.restore();
   });
