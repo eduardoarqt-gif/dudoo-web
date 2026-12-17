@@ -45,7 +45,7 @@ function levNovoPav(nome, tipo) { return { id: "p" + levId(), nome, tipo: tipo =
 function levOrientCroqui(c) { let d = 0; for (let i = 0; i < c.length; i++) { const a = c[i], b = c[(i + 1) % c.length]; d += a[0] * b[1] - b[0] * a[1]; } return d >= 0 ? 1 : -1; }
 function levGiroVet(u, g) { const r = (g * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return [u[0] * c - u[1] * s, u[0] * s + u[1] * c]; }
 // Parede em ângulo (igual a `trecho_angular` do Arq): catetos | triangulo | angulo. Devolve {ux, uy, c, angulo} ou null.
-function levTrecho(amb, i, uPrev, uNext, cPrev, orient) {
+function levTrecho(amb, i, uPrev, uNext, cPrev, orient, cCroqui) {
   const p = amb.paredes[i], ang = p && p.angular;
   if (ang && ang.metodo === "catetos") {
     if (!(ang.a && ang.b)) return null;
@@ -62,9 +62,10 @@ function levTrecho(amb, i, uPrev, uNext, cPrev, orient) {
     interno = (Math.acos(k) * 180) / Math.PI;
   } else if (p.angulo) interno = p.angulo;
   else if (ang && ang.metodo === "angulo") interno = ang.angulo;
-  if (!interno || !p.medida) return null;
+  const comp = p.medida || (p.angulo && !ang ? cCroqui : null);          // sem medida mas com ângulo: comprimento do croqui até levAjustarLivres fechar o contorno (17/12/2026)
+  if (!interno || !comp) return null;
   const u = levGiroVet(uPrev, (180 - interno) * orient);
-  return { ux: u[0], uy: u[1], c: p.medida, angulo: Math.round(interno * 100) / 100 };
+  return { ux: u[0], uy: u[1], c: comp, angulo: Math.round(interno * 100) / 100 };
 }
 function levVetores(amb, semAjuste) {
   const c = amb.cantos, n = c.length, base = c.map((p, i) => {
@@ -76,7 +77,7 @@ function levVetores(amb, semAjuste) {
     let v = base[i];
     const pa = amb.paredes[i];
     if (pa && (pa.angulo || pa.angular)) {
-      const ant = i ? saida[i - 1] : base[n - 1], seg = base[(i + 1) % n], t = levTrecho(amb, i, [ant.ux, ant.uy], [seg.ux, seg.uy], ant.c, orient);
+      const ant = i ? saida[i - 1] : base[n - 1], seg = base[(i + 1) % n], t = levTrecho(amb, i, [ant.ux, ant.uy], [seg.ux, seg.uy], ant.c, orient, v.c);
       if (t) v = { ux: t.ux, uy: t.uy, c: t.c };
     }
     saida.push(v);
@@ -88,7 +89,7 @@ function levVetores(amb, semAjuste) {
 // paredes livres não paralelas, senão não há como fechar (aparece a lacuna) e nada muda. Parede medida, em ângulo ou com ângulo informado nunca é mexida.
 function levAjustarLivres(amb, saida) {
   const n = saida.length; if (n < 3) return saida;
-  const livres = []; for (let i = 0; i < n; i++) { const pa = amb.paredes[i]; if (!(pa && (pa.medida || pa.angulo || pa.angular))) livres.push(i); }
+  const livres = []; for (let i = 0; i < n; i++) { const pa = amb.paredes[i]; if (!(pa && (pa.medida || pa.angular))) livres.push(i); }
   if (!livres.length) return saida;
   let ex = 0, ey = 0; saida.forEach((v) => { ex += v.ux * v.c; ey += v.uy * v.c; });
   if (Math.hypot(ex, ey) <= LEV_TOLERANCIA) return saida;
@@ -104,25 +105,29 @@ function levAjustarLivres(amb, saida) {
   for (const i of livres) { const v = novo[i]; v.c = v.c + muda(v); if (!(v.c >= 5)) return saida; }   // parede sumiria ou inverteria: não mexe
   return novo;
 }
-// "Ajustar pelas medidas da trena" (17/12/2026, Eduardo): as medidas digitadas estão certas e não fecham no eixo `e` (0 = horizontal, 1 = vertical) porque uma parede
-// perpendicular a ele está levemente inclinada. Gira a parede `k` (só ela, pelo ângulo interno do canto de início, o mesmo campo de "parede torta") o quanto basta para fechar o eixo.
-// O fechamento é medido sem o ajuste das paredes livres; vale só com as livres perpendiculares ao eixo (as livres no eixo mudariam o resultado).
-function levAjustarInclinada(amb, k, e) {
-  const n = amb.cantos.length, pa = amb.paredes[k]; if (!pa || !pa.medida || n < 3) return { ok: false, msg: "Esta parede precisa estar medida." };
+// "Ajustar pelas medidas da trena" (17/12/2026, Eduardo): as medidas digitadas estão certas e não fecham porque um lado inteiro (ex.: a lateral que segue o ângulo do terreno) é inclinado.
+// `ks` = paredes marcadas como inclinadas (todas na mesma direção). Essa direção sai do que sobra para fechar o contorno com as outras paredes (medidas); o ângulo entra no campo
+// "ângulo interno no início" de cada parede marcada (mesmo campo de "parede torta"; as sem medida ficam com o comprimento calculado pelo fechamento).
+function levAjustarInclinada(amb, ks, e) {
+  const n = amb.cantos.length; ks = [...new Set(ks)].sort((a, b) => a - b);
+  if (n < 3 || !ks.length) return { ok: false, msg: "Marque ao menos uma parede." };
   if ((amb.paredes || []).some((p) => p.angulo || p.angular)) return { ok: false, msg: "O ambiente já tem parede em ângulo: confira em 'Paredes em ângulo'." };
-  const livreNoEixo = amb.paredes.some((p, i) => { if (p.medida) return false; const v = levVetores(amb, true)[i]; return Math.abs(e ? v.uy : v.ux) > 0.5; });
-  if (livreNoEixo) return { ok: false, msg: "Há parede sem medida nesse eixo: meça-a antes de ajustar." };
-  const sem = (list) => list.reduce((t, v) => t + v.c * (e ? v.uy : v.ux), 0);
-  const vs = levVetores(amb, true), g = sem(vs), v = vs[k], L = v.c, ue = e ? v.uy : v.ux;
-  if (Math.abs(g) <= LEV_TOLERANCIA) return { ok: false, msg: "As medidas já fecham neste eixo." };
-  const we = ue - g / L; if (Math.abs(we) > 0.35) return { ok: false, msg: "A diferença é grande demais para ser parede inclinada: confira as medidas." };
-  const wo = Math.sign(e ? v.ux : v.uy || 1) * Math.sqrt(1 - we * we), w = e ? [wo, we] : [we, wo];
-  const prev = vs[(k - 1 + n) % n], giro = (Math.atan2(prev.ux * w[1] - prev.uy * w[0], prev.ux * w[0] + prev.uy * w[1]) * 180) / Math.PI, orient = levOrientCroqui(amb.cantos);
-  const interno = Math.round((180 - giro * orient) * 100) / 100, antes = pa.angulo;
-  pa.angulo = interno;
-  if (Math.abs(sem(levVetores(amb, true))) > 3) { pa.angulo = antes || null; return { ok: false, msg: "Não consegui fechar só inclinando esta parede: tente outra." }; }
-  const tort = Math.abs(Math.atan2(w[0] * v.uy - w[1] * v.ux, w[0] * v.ux + w[1] * v.uy) * 180 / Math.PI);
-  return { ok: true, graus: Math.round(tort * 10) / 10, interno };
+  const vs = levVetores(amb, true), fora = [];
+  for (let i = 0; i < n; i++) if (!ks.includes(i)) { if (!(amb.paredes[i] && amb.paredes[i].medida)) return { ok: false, msg: `A parede ${LEV_PAR}${i + 1} não está marcada e está sem medida: meça-a ou marque-a como inclinada.` }; fora.push(i); }
+  let sx = 0, sy = 0; fora.forEach((i) => { sx += vs[i].c * vs[i].ux; sy += vs[i].c * vs[i].uy; });
+  const S = Math.hypot(sx, sy); if (S < 5) return { ok: false, msg: "Não deu para achar a direção: confira as medidas." };
+  const w = [-sx / S, -sy / S];
+  if (ks.some((k) => vs[k].ux * w[0] + vs[k].uy * w[1] < 0.94)) return { ok: false, msg: "A diferença é grande demais para ser parede inclinada: confira as medidas." };
+  const orient = levOrientCroqui(amb.cantos), antes = ks.map((k) => amb.paredes[k].angulo);
+  ks.forEach((k) => {
+    const pk = (k - 1 + n) % n, prev = ks.includes(pk) ? { ux: w[0], uy: w[1] } : vs[pk];
+    const giro = (Math.atan2(prev.ux * w[1] - prev.uy * w[0], prev.ux * w[0] + prev.uy * w[1]) * 180) / Math.PI;
+    amb.paredes[k].angulo = Math.round((180 - giro * orient) * 100) / 100;
+  });
+  const g = levGeo(amb);
+  if (g.erro > 3) { ks.forEach((k, j) => { amb.paredes[k].angulo = antes[j] || null; }); return { ok: false, msg: "Não consegui fechar só inclinando estas paredes: marque também as outras do mesmo lado." }; }
+  const u0 = vs[ks[0]], graus = Math.abs(Math.atan2(w[0] * u0.uy - w[1] * u0.ux, w[0] * u0.ux + w[1] * u0.uy) * 180 / Math.PI);
+  return { ok: true, graus: Math.round(graus * 10) / 10 };
 }
 function levGeo(amb) {
   const n = amb.cantos.length;
