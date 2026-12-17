@@ -135,7 +135,7 @@ function levCotaPor(a, id, v) {
   const [t, x, y, z] = id.split(":");
   if (id === "pe_direito") a.pe_direito = v; else if (id === "geral_x") a.geral_x = v; else if (id === "geral_y") a.geral_y = v;
   else if (t === "diagonal") a.diagonais["d" + x] = v;
-  else if (t === "parede") { const p = a.paredes[+x]; if (!y) p.medida = v; else if (y === "diagonal") p.angular.d = v; else p.angular[y] = v; }
+  else if (t === "parede") { const p = a.paredes[+x]; if (!y) p.medida = v; else if (y === "altura") p.altura = v; else if (y === "diagonal") p.angular.d = v; else p.angular[y] = v; }
   else if (t === "zona") a.zonas_pd.find((q) => q.id === x).altura = v;
   else if (t === "div") a.divisorias.find((q) => q.id === x).medida = v;
   else if (t === "ponto") { for (const p of a.paredes) { const q = (p.pontos || []).find((k) => k.id === x); if (q) { q[y === "x" ? "x" : "altura"] = v; break; } } }

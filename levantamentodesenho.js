@@ -737,6 +737,7 @@ function levDesToque(cx, cy) {
   if ((ed.tool === "canto" && a.fechado) || ed.tool === "mover" || ed.tool === "divisoria") { const dv = levDivEm(w, raio * 0.7); if (dv) { levDivisoriaEditar(dv.id); return; } }
   if (rot && rot.i != null) { levCotaAbrir({ i: rot.i }, rot); return; }                 // tocar na etiqueta da parede abre direto a medida, em qualquer ferramenta
   if (ed.tool === "vao" || ed.tool === "mover" || (ed.tool === "canto" && a.fechado)) { const hit = levDesVaoEm(w, raio); if (hit) { levVaoEditar(a, hit.id); return; } }      // tocar num vão já desenhado (parede, arco ou folha) sempre edita
+  if ((ed.tool === "mover" || (ed.tool === "canto" && a.fechado)) && levDesDuploParede(w, raio, pts)) return;      // dois toques na parede: insere um nó
   if (ed.tool === "mover" && levSelToque(w, raio)) return;
   if (ed.tool === "canto") {
     const kc = pts.findIndex((c) => Math.hypot(c[0] - w[0], c[1] - w[1]) < raio);
@@ -819,11 +820,17 @@ function levDesCota(i, inicial) {
   const a = ed.amb, ang = a.paredes[i].angular, id = ang && ang.metodo === "catetos" ? null : "parede:" + i;
   if (!id) { levAngulosAbrirEm(i); return; }
   levForm(`Parede ${LEV_PAR}${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida || inicial, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300, mostrado: true } },
-    ...(!LEV_ESP_PAREDE_ATIVA ? [] : [{ k: "e", rot: `Espessura desta parede (cm; vazio = a do ambiente: ${levFmt(levEsp(a))})`, v: a.paredes[i].espessura || null, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: levEsp(a), recolhida: true } }])], "Salvar", (r) => {
-    const antes = levDesSnap(); a.paredes[i].medida = r.v; if (r.v && a.estimadas) delete a.estimadas["parede:" + i]; levDesEspessuraDaParede(a, i, r.e); levDesMudou(antes);
+    ...(!LEV_ESP_PAREDE_ATIVA ? [] : [{ k: "e", rot: `Espessura desta parede (cm; vazio = a do ambiente: ${levFmt(levEsp(a))})`, v: a.paredes[i].espessura || null, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: levEsp(a), recolhida: true } }]),
+    { k: "h", rot: `Altura desta parede (cm; vazio = pé-direito do ambiente${a.pe_direito ? ": " + levFmt(a.pe_direito) : ""})`, v: a.paredes[i].altura || null, roda: { min: 20, max: 1500, passo: 1, passos: [1, 5, 10, 50], padrao: a.pe_direito || 270, recolhida: true } }], "Salvar", (r) => {
+    const antes = levDesSnap(); a.paredes[i].medida = r.v; if (r.v && a.estimadas) delete a.estimadas["parede:" + i]; levDesEspessuraDaParede(a, i, r.e); levDesAlturaDaParede(a, i, r.h); levDesMudou(antes);
   });
 }
 // Espessura PRÓPRIA da parede i (16/12/2026): vazio (ou igual à do ambiente) apaga e volta a valer a geral; o carimbo por campo leva só ela na junção (`levJuntarCampos`, campo "paredes_espessura").
+function levDesAlturaDaParede(a, i, v) {                                 // altura PRÓPRIA do trecho (17/12/2026): vazio volta ao pé-direito do ambiente; o carimbo por campo é "alturas"
+  const p = a.paredes[i]; if (!p) return;
+  const h = Number(v) > 0 ? Math.round(Number(v) * 10) / 10 : 0;
+  if (h) p.altura = h; else delete p.altura;
+}
 function levDesEspessuraDaParede(a, i, v) {
   const p = a.paredes[i]; if (!p) return;
   const e = Number(v) > 0 ? Math.round(Number(v) * 10) / 10 : 0;
@@ -1297,7 +1304,8 @@ function levDesNoInfo(k) {
   const pa = a.paredes[w1] || {}, pb = a.paredes[w2] || {};
   if (Math.abs(cruz) > 0.02 || pont <= 0) return { ok: false, msg: "As duas paredes deste nó não estão alinhadas: ele é um canto de verdade e continua." };
   if (pa.angulo || pa.angular || pb.angulo || pb.angular) return { ok: false, msg: "Uma das paredes tem medida em ângulo: apague essa medida antes de juntar." };
-  return { ok: true, w1, w2 };
+  if (pa.altura && pb.altura && Math.abs(pa.altura - pb.altura) > 0.05) return { ok: false, msg: "As duas paredes têm alturas diferentes: o nó marca a mudança de altura e continua." };
+  return { ok: true, w1, w2, proprio: !!(pa.altura || pb.altura || pa.corte || pb.corte) };            // "proprio": nó de trecho com altura própria (ou inserido por dois toques) não é limpo pelo "Limpar nós"
 }
 function levDesUnirFazer(k, info) {                                  // muda ed.amb; quem chama cuida do desfazer e do redesenho
   const a = ed.amb, { w1, w2 } = info, vet = levDesVet(a), c1 = vet[w1].c, c2 = vet[w2].c, tot = c1 + c2;
@@ -1311,6 +1319,8 @@ function levDesUnirFazer(k, info) {                                  // muda ed.
   (a.divisorias || []).forEach((d) => [d.a, d.b].forEach((an) => { if (an.p === w1) an.t = Math.round(an.t * c1 / tot * 1e4) / 1e4; else if (an.p === w2) { an.p = w1; an.t = Math.round((c1 + an.t * c2) / tot * 1e4) / 1e4; } }));
   p1.pontos = (p1.pontos || []).concat((p2.pontos || []).map((q) => Object.assign({}, q, { x: q.x == null ? q.x : q.x + c1 })));
   p1.medida = p1.medida && p2.medida ? Math.round((p1.medida + p2.medida) * 10) / 10 : null;
+  if (!p1.altura && p2.altura) p1.altura = p2.altura;                  // a altura própria que sobra vale para a parede inteira; o marcador de corte some
+  delete p1.corte;
   if (a.fechado) { a.cantos = levDesPontosGeo().map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]); ed.base0 = [0, 0]; }
   a.cantos.splice(k, 1); a.paredes.splice(w2, 1);
   const est = a.estimadas || {}; delete est["parede:" + w1]; delete est["parede:" + w2];
@@ -1322,12 +1332,61 @@ function levDesUnirNo(k) {
   const antes = levDesSnap(); levDesUnirFazer(k, info);
   ed.selCanto = -1; ed.sel = ""; levDesMudou(antes);
 }
-function levDesNosColineares() { const r = []; for (let k = 0; k < ed.amb.cantos.length; k++) if (levDesNoInfo(k).ok) r.push(k); return r; }
+function levDesNosColineares() { const r = []; for (let k = 0; k < ed.amb.cantos.length; k++) { const i = levDesNoInfo(k); if (i.ok && !i.proprio) r.push(k); } return r; }
 function levDesLimparNos() {
   const a = ed.amb, antes = levDesSnap(); let n = 0;
   for (let guarda = 0; guarda < 200; guarda++) { const ks = levDesNosColineares(); if (!ks.length) break; levDesUnirFazer(ks[ks.length - 1], levDesNoInfo(ks[ks.length - 1])); n++; }
   if (!n) { avisar("Nenhum nó para limpar: todos os cantos são cantos de verdade."); return; }
   ed.selCanto = -1; ed.sel = ""; levDesMudou(antes); levDesEnquadrar(); avisar(`${n} nó(s) juntado(s).`);
+}
+
+// ------------------------------------------------------------------ dois toques na parede: insere um nó e divide a parede em duas (17/12/2026)
+// Para marcar alturas diferentes no mesmo muro/platibanda. Cada trecho fica com `corte: true` (protegido do "Limpar nós"; a altura dele vira cota a medir). Medidas dos dois trechos
+// somam a da parede (proporcionais até medir); vãos, pontos, pinos e divisórias vão para o trecho certo (distância sempre do início). Um desfazer volta tudo.
+function levDesDuploParede(w, raio, pts) {                               // true = o 2º toque inseriu o nó; false = foi só o 1º (o toque comum segue)
+  const i = levDesParedeEm(w, raio * 1.4);
+  if (i < 0 || pts.some((c) => Math.hypot(c[0] - w[0], c[1] - w[1]) < raio)) { ed.duploPar = null; return false; }
+  const agora = Date.now(), d = ed.duploPar;
+  if (d && d.i === i && agora - d.t < 800 && Math.hypot(d.w[0] - w[0], d.w[1] - w[1]) < raio * 1.5) { ed.duploPar = null; levDesNoInserir(i, w); return true; }
+  ed.duploPar = { i, t: agora, w }; return false;
+}
+function levDesNoInserir(i, w) {
+  const a = ed.amb, par = a.paredes[i] || (a.paredes[i] = levNovaParede()), seg = levDesParedeSeg(i); if (!seg) return;
+  if (par.angulo || par.angular) { avisar("A parede tem medida em ângulo: apague essa medida antes de dividir."); return; }
+  const c = levDesVet(a)[i].c, dx = seg[1][0] - seg[0][0], dy = seg[1][1] - seg[0][1];
+  const t = Math.max(0, Math.min(1, ((w[0] - seg[0][0]) * dx + (w[1] - seg[0][1]) * dy) / (dx * dx + dy * dy || 1))), corte = Math.round(t * c);
+  if (corte < 20 || c - corte < 20) { avisar("Toque mais para o meio da parede: cada trecho precisa de pelo menos 20 cm."); return; }
+  if (a.vaos.some((v) => { if (v.parede !== i) return false; const [ini, fim] = levIntervalo(v, c); return ini - 2 < corte && corte < fim + 2; })) { avisar("O ponto cai dentro de uma porta ou janela: toque em outro lugar da parede."); return; }
+  const antes = levDesSnap(), n = a.cantos.length, ca = a.cantos[i], cb = a.cantos[(i + 1) % n], f = corte / c, medida = par.medida;
+  a.cantos.splice(i + 1, 0, [Math.round((ca[0] + (cb[0] - ca[0]) * f) * 10) / 10, Math.round((ca[1] + (cb[1] - ca[1]) * f) * 10) / 10]);
+  a.paredes.splice(i + 1, 0, levNovaParede());
+  levDesRemapear(a, (q) => (q > i ? q + 1 : q), false, 0);
+  const p1 = a.paredes[i], p2 = a.paredes[i + 1];
+  if (p1.espessura) p2.espessura = p1.espessura;
+  if (p1.altura) p2.altura = p1.altura;
+  p1.corte = p2.corte = true;
+  if (medida) { p1.medida = Math.round(medida * f * 10) / 10; p2.medida = Math.round((medida - p1.medida) * 10) / 10; }
+  a.vaos.forEach((v) => {
+    if (v.parede !== i) return;
+    const ini = Math.round(levIntervalo(v, c)[0] * 10) / 10; v.ref = "inicio"; v.centralizado = false;
+    if (ini >= corte) { v.parede = i + 1; v.distancia = Math.round((ini - corte) * 10) / 10; } else v.distancia = ini;
+  });
+  (a.pinos || []).forEach((q) => { if (q.parede === i && q.x != null && q.x >= corte) { q.parede = i + 1; q.x -= corte; } });
+  const resto = (p1.pontos || []).filter((q) => q.x != null && q.x >= corte);
+  if (resto.length) { p1.pontos = p1.pontos.filter((q) => !(q.x != null && q.x >= corte)); p2.pontos = resto.map((q) => Object.assign({}, q, { x: q.x - corte })); }
+  (a.divisorias || []).forEach((d) => [d.a, d.b].forEach((an) => { if (an.p !== i) return; const pos = an.t * c; if (pos > corte) { an.p = i + 1; an.t = Math.round((pos - corte) / (c - corte) * 1e4) / 1e4; } else an.t = Math.round(pos / corte * 1e4) / 1e4; }));
+  if (a.estimadas) delete a.estimadas["parede:" + i];
+  ed.selParede = -1; ed.selCanto = -1; ed.sel = "";
+  levDesMudou(antes);
+  if (medida) levDesMedirTrecho(i); else avisar("Nó inserido: a parede virou duas. Meça os dois trechos e a altura de cada um.");
+}
+function levDesMedirTrecho(i) {                                          // a medida real do 1º trecho; o 2º fica com o que sobra da parede original
+  const a = ed.amb, p1 = a.paredes[i], p2 = a.paredes[i + 1]; if (!p1 || !p2 || !p1.medida || !p2.medida) return;
+  const total = Math.round((p1.medida + p2.medida) * 10) / 10;
+  levForm("Nó inserido: medir os dois trechos", [{ k: "v", rot: `A parede tinha ${levFmt(total)} cm. Quanto mede o 1º trecho (do canto ${i + 1} ao nó)? O 2º fica com o resto.`, v: p1.medida, roda: { min: 5, max: Math.max(10, total - 5), passo: 1, passos: [1, 5, 10, 50], padrao: Math.round(p1.medida), mostrado: true } }], "Salvar", (r) => {
+    if (!(r.v > 0 && r.v < total)) { avisar("O 1º trecho precisa ser menor que a parede inteira."); return false; }
+    const antes = levDesSnap(); p1.medida = Math.round(r.v * 10) / 10; p2.medida = Math.round((total - p1.medida) * 10) / 10; levDesMudou(antes);
+  });
 }
 
 // ------------------------------------------------------------------ numeração na planta e destaque (lista "Faltam N" <-> planta)
@@ -1478,7 +1537,7 @@ document.addEventListener("click", (e) => {
     case "limparnos": levDesLimparNos(); break;
     case "cantofecha": ed.selCanto = -1; levDesPintar(); levDesPainelCanto(); break;
     case "vaotipo": ed.vaoTipo = b.dataset.t; levDesFerramentas(); break;
-    case "fundooficial": case "fundocontorno": case "fundomodo": case "fundoescolher": case "fundocal": case "fundovis": case "fundogiro": case "fundoremover": levFundoAcao(b.dataset.levd); break;
+    case "fundooficial": case "fundocontorno": case "fundomodo": case "fundoescolher": case "fundocal": case "fundovis": case "fundogiro": case "fundozerar": case "fundoremover": levFundoAcao(b.dataset.levd); break;
     case "objtipo": ed.objTipo = b.dataset.t; levDesFerramentas(); break;
     case "estipo": ed.estTipo = b.dataset.t; levDesFerramentas(); break;
     case "insttipo": ed.instTipo = b.dataset.t; levDesFerramentas(); break;
