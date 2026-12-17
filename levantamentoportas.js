@@ -48,7 +48,7 @@ function levPortaGeo(v, pts, esp) {                                      // vão
 // a porta recém-inserida `id` (no ambiente aberto) muda de dobradiça/lado se bater em outra, daqui ou do vizinho
 function levPortaAjustar(id) {
   const a = ed.amb, v = (a.vaos || []).find((x) => x.id === id); if (!v || !levPortaGira(v) || !a.fechado) return;
-  const esp = levAnexoEsp(), salas = levAnexoSalas(), nova = levPortaGeo(v, levDesPontosGeo(), esp); if (!nova) return;
+  const esp = levAnexoEsp(), salas = levAnexoSalas(), nova = levPortaGeo(v, levDesPontosGeo(), levEspP(a, v.parede)); if (!nova) return;
   if (levPortaParaVizinho(nova, salas.slice(1), esp)) nova.abertura = "fora";      // parede em comum: nasce abrindo para o vizinho (15/12/2026)
   const meio = (g) => [(g.p0[0] + g.p1[0]) / 2, (g.p0[1] + g.p1[1]) / 2], m = meio(nova), setores = [];
   salas.forEach((s, k) => (s.vaos || []).forEach((o) => {

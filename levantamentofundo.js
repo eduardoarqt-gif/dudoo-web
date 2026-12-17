@@ -239,12 +239,21 @@ function levLoteResumo() {
 const levLoteSemPlanta = (i) => /n[ãa]o tem planta|sem escala|n[ãa]o tem o pavimento/i.test(i.erro || "");        // não é falha: o PC não tem planta para esse pavimento
 const levLoteTempo = () => { const s = Math.max(0, Math.round((Date.now() - (lev.loteEstado.inicio || Date.now())) / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const LEV_LOTE_AVISO = "Deixe esta tela aberta e o iPad desbloqueado até terminar (o app mantém a tela ligada).";
+// Onde o pedido está de verdade (16/12/2026): ainda no iPad, no servidor sem o computador ter lido, ou lido pelo computador (que manda as plantas aos poucos). Nunca culpa o computador sem prova.
+function levLoteSituacao(r, feitas) {
+  const fila = (typeof estado !== "undefined" && estado.fila) || [], c = (typeof estado !== "undefined" && estado.dados && estado.dados.comandos) || {};
+  const ok = new Set(c.ok || []), erros = new Set((c.erros || []).map((e) => e.id)), cmds = r.pedido.map((i) => i.cmd).filter(Boolean);
+  const naFila = cmds.filter((id) => fila.some((q) => q.id === id && q.status === "pendente")).length, lidos = cmds.filter((id) => ok.has(id) || erros.has(id)).length;
+  if (naFila) return `${naFila} pedido(s) AINDA NÃO SAÍRAM do iPad (envio parado: confira a internet e toque em "Enviar agora" no topo). Sigo tentando. `;
+  if (lidos || feitas) return `O computador já leu ${lidos + feitas} dos pedidos e manda as plantas aos poucos (algumas por minuto). `;
+  if (Date.now() - lev.loteEstado.inicio > 180000) return "Os pedidos saíram do iPad, mas o computador ainda não confirmou ter lido: confira se o Dudoo do computador está aberto e com internet. Sigo tentando. ";
+  return "Pedidos enviados; esperando o computador ler (até 1 minuto). ";
+}
 function levLoteTexto() {
   const r = levLoteResumo(); if (!r.total) return "";
   const feitas = r.chegou, base = `Baixando plantas ${feitas}/${r.total}`;
   if (lev.loteEstado && lev.loteEstado.rodando) {                         // sempre diz o que está acontecendo: nunca fica só em "0/21"
-    const sem = feitas === 0 && Date.now() - lev.loteEstado.inicio > 120000;
-    return `${base} · ${levLoteTempo()}. ` + (sem ? "O Dudoo do computador não respondeu: confira se está aberto e com internet. Se ele estava aberto desde antes de hoje à noite, FECHE e ABRA o Dudoo no computador (ele precisa carregar a versão nova). Sigo tentando. " : "Pedido enviado; o computador manda as plantas aos poucos (cerca de 1 minuto por lote). ")
+    return `${base} · ${levLoteTempo()}. ` + levLoteSituacao(r, feitas)
       + (lev.tela_ligada ? "" : "ATENÇÃO: a tela não está presa ligada, toque nela de vez em quando. ") + LEV_LOTE_AVISO;
   }
   if (r.pedido.length) return base + ": parado. Toque em Baixar de novo para continuar (pede só as que faltam).";

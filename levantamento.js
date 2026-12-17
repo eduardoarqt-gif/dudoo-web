@@ -672,7 +672,13 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
   const esp = Math.max(2, levEsp(a) * s);
   const fc = !!o.fechado && n >= 3;                                                                 // fechado: a espessura vai para FORA da face interna (recorta o lado de dentro)
   if (fc) { ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); ctx.clip("evenodd"); ctx.beginPath(); m.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.closePath(); }
-  ctx.lineWidth = fc ? esp * 2 : esp; ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.miterLimit = 4; ctx.stroke();
+  if (levEspTem(a) && fc && m.length === (a.cantos || m).length) {                                   // espessura própria por parede: anel com o afastamento de cada uma (levContornoDeslocado)
+    ctx.restore(); ctx.save();
+    const T = m.map((p, i) => [[X(p), Y(p)], [X(m[(i + 1) % n]), Y(m[(i + 1) % n])]]), NF = m.map((p, i) => levForaNormal([p, m[(i + 1) % n]], m)), E = m.map((p, i) => Math.max(2, levEspP(a, i) * s));
+    ctx.beginPath(); T.forEach((q, k) => { k ? ctx.lineTo(q[0][0], q[0][1]) : ctx.moveTo(q[0][0], q[0][1]); }); ctx.closePath(); levContornoDeslocado(T, NF, E).forEach((q, k) => { k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fillStyle = "#555"; ctx.fill("evenodd");
+  } else if (levEspTem(a) && !fc) {
+    ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.strokeStyle = "#555"; for (let i = 0; i < n - 1; i++) { ctx.lineWidth = Math.max(2, levEspP(a, i) * s); ctx.beginPath(); ctx.moveTo(X(m[i]), Y(m[i])); ctx.lineTo(X(m[i + 1]), Y(m[i + 1])); ctx.stroke(); }
+  } else { ctx.lineWidth = fc ? esp * 2 : esp; ctx.strokeStyle = "#555"; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; ctx.miterLimit = 4; ctx.stroke(); }
   if (fc) ctx.restore();
   levMiniDivisorias(ctx, a, m, s, ox, oy, o, fc, esp);
   const desl = (sg) => { if (!fc) return [0, 0]; const nf = levForaNormal(sg, m); return [nf[0] * esp / 2, nf[1] * esp / 2]; };        // meia espessura para fora (px)
@@ -681,6 +687,7 @@ function levMiniAmbiente(ctx, a, m, s, ox, oy, o) {
   if (o.extra) {
     (a.vaos || []).forEach((v) => {
       const sg = seg(v.parede); if (!sg) return;
+      const esp = Math.max(2, levEspP(a, v.parede) * s), desl = (g) => { if (!fc) return [0, 0]; const nf0 = levForaNormal(g, m); return [nf0[0] * esp / 2, nf0[1] * esp / 2]; };      // a esquadria segue a espessura da parede dela
       const L = Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) || 1, ux = (sg[1][0] - sg[0][0]) / L, uy = (sg[1][1] - sg[0][1]) / L, [ini, fim] = levIntervalo(v, L);
       const p0 = [sg[0][0] + ux * ini, sg[0][1] + uy * ini], p1 = [sg[0][0] + ux * fim, sg[0][1] + uy * fim];
       const [sx, sy] = desl(sg);

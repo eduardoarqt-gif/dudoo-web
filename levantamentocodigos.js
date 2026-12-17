@@ -67,7 +67,7 @@ function levEsqPintarCodigos(ctx) {
   a.vaos.forEach((v) => {
     const s = levDesParedeSeg(v.parede), vt = vet && vet[v.parede], c = cod(v); if (!s || !vt || !c) return;
     const [ini, fim] = levIntervalo(v, vt.c), m = (ini + fim) / 2, p = [s[0][0] + vt.ux * m, s[0][1] + vt.uy * m], [x, y] = levDesTela(...p), nf = a.fechado && pts.length >= 3 ? levForaNormal(s, pts) : [vt.uy, -vt.ux];
-    const d = esp + (v.abertura === "fora" ? 52 : 18);                   // porta para fora: as cotas ficam por dentro, o selo vai além delas
+    const d = levEspP(a, v.parede) * ed.esc + (v.abertura === "fora" ? 52 : 18);                   // porta para fora: as cotas ficam por dentro, o selo vai além delas
     tag(v.id, x - nf[0] * d, y - nf[1] * d, vt.ux, vt.uy, -nf[0], -nf[1], x, y, c);
   });
   (a.divisorias || []).forEach((d) => (d.vaos || []).forEach((v) => {

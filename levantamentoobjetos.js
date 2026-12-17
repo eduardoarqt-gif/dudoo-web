@@ -99,15 +99,16 @@ function levEstBandas(desenho) {
   const a = ed.amb, pts = levDesPontosGeo(), fc = a.fechado && pts.length >= 3, r = [];
   const larg = (e) => (desenho ? Math.max(3 / ed.esc, e) : e), li = 1.4 / ed.esc, vao = (e) => levPocheFaixa(e * ed.esc) / ed.esc;
   const desl = (p, n, d) => [p[0] + n[0] * d, p[1] + n[1] * d];
-  const segs = []; for (let i = 0; i < a.cantos.length; i++) { const s = levDesParedeSeg(i); if (s) segs.push({ s, n: fc ? levDesForaNormal(s, pts) : null }); }
-  const E = larg(levEsp(a)), gp = fc ? vao(E) : 0;
+  const segs = []; for (let i = 0; i < a.cantos.length; i++) { const s = levDesParedeSeg(i); if (s) segs.push({ s, i, n: fc ? levDesForaNormal(s, pts) : null }); }
+  const Ek = (k) => larg(levEspP(a, segs[k].i)), E = larg(levEsp(a));                  // espessura própria de cada parede (16/12/2026)
   const quina = (k, j, d) => {                                           // ponto da paralela a `d` da parede k no encontro com a vizinha j (esquadro)
     const A = segs[k], B = segs[j], p = desl(A.s[j === (k + 1) % segs.length ? 1 : 0], A.n, d), u = [A.s[1][0] - A.s[0][0], A.s[1][1] - A.s[0][1]], v = [B.s[1][0] - B.s[0][0], B.s[1][1] - B.s[0][1]], q = desl(B.s[0], B.n, d), den = u[0] * v[1] - u[1] * v[0];
     if (Math.abs(den) < 1e-6) return p;
     const t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / den, c = [p[0] + u[0] * t, p[1] + u[1] * t];
-    return Math.hypot(c[0] - p[0], c[1] - p[1]) > 4 * E ? p : c;
+    return Math.hypot(c[0] - p[0], c[1] - p[1]) > 4 * Math.max(Ek(k), Ek(j)) ? p : c;
   };
   segs.forEach(({ s, n }, k) => {
+    const E = Ek(k), gp = fc ? vao(E) : 0;
     if (fc) { const ant = (k + segs.length - 1) % segs.length, seg = (k + 1) % segs.length, q = (d0, d1) => [quina(k, ant, d0), quina(k, seg, d0), quina(k, seg, d1), quina(k, ant, d1)]; r.push({ full: q(0, E), dentro: q(li, E - li), core: q(gp, E - gp), gp }); return; }
     const l = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) || 1, m = [-(s[1][1] - s[0][1]) / l, (s[1][0] - s[0][0]) / l], q = (h) => [desl(s[0], m, h), desl(s[1], m, h), desl(s[1], m, -h), desl(s[0], m, -h)];
     r.push({ full: q(E / 2), dentro: q(E / 2 - li), core: q(E / 2), gp: 0 });

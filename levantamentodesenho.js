@@ -6,6 +6,24 @@
 const ed = { amb: null, orig: null, tool: "canto", vaoTipo: "porta", livre: false, painel: false, hist: [], fut: [], esc: 0.45, ox: 40, oy: 40, ptrs: new Map(), arrasto: null, zonaPts: [], sel: "", croqui: false, dd: null, selCanto: -1, cantoLivre: false, ponta: "fim", projModo: "unica", projCadeia: null };
 const LEV_ENCAIXE_GRAUS = 8;                                       // desenhando a parede arrastando: dentro dessa folga o ângulo "encaixa" em 0/45/90...
 const levEsp = (a) => (a && a.espessura_parede > 0 ? a.espessura_parede : lev.doc.espessura_parede);   // espessura da parede: a do ambiente, senão a da obra
+// Espessura PRÓPRIA de cada parede (16/12/2026): `paredes[i].espessura` (cm; vazio = a do ambiente/obra). O alinhamento é sempre pela face de DENTRO do ambiente: a espessura cresce para fora.
+const LEV_ESP_PAREDE_ATIVA = false;      // liga quando o pipeline todo (PC, DXF, 3D) estiver pronto; até lá o campo não aparece (16/12/2026: em andamento)
+const levEspP = (a, i) => { const p = a && a.paredes && a.paredes[i], e = p ? Number(p.espessura) : 0; return e > 0 ? e : levEsp(a); };
+const levEspTem = (a) => !!(a && a.paredes && a.paredes.some((p) => p && Number(p.espessura) > 0));
+// Contorno deslocado para fora com um afastamento por parede (tela): `ss` = [[A, B], ...] (tela), `nfs` = normais para fora, `offs` = afastamentos. Cantos em esquadro (interseção das retas deslocadas); paredes alinhadas com espessuras diferentes dão um degrau.
+function levContornoDeslocado(ss, nfs, offs) {
+  const n = ss.length, saida = [];
+  for (let k = 0; k < n; k++) {
+    const j = (k + n - 1) % n, A = ss[j], B = ss[k];
+    const pa = [A[1][0] + nfs[j][0] * offs[j], A[1][1] + nfs[j][1] * offs[j]], da = [A[1][0] - A[0][0], A[1][1] - A[0][1]];
+    const pb = [B[0][0] + nfs[k][0] * offs[k], B[0][1] + nfs[k][1] * offs[k]], db = [B[1][0] - B[0][0], B[1][1] - B[0][1]];
+    const cr = da[0] * db[1] - da[1] * db[0];
+    if (Math.abs(cr) < 1e-6 * (Math.hypot(...da) * Math.hypot(...db) || 1)) { saida.push(pa, pb); continue; }
+    const t = ((pb[0] - pa[0]) * db[1] - (pb[1] - pa[1]) * db[0]) / cr;
+    saida.push([pa[0] + da[0] * t, pa[1] + da[1] * t]);
+  }
+  return saida;
+}
 const LEV_PADROES_CHAVE = "dudoo_lev_padroes";
 const levPadroes = () => Object.assign({}, LEV_PADROES, ler(LEV_PADROES_CHAVE, {}));
 
@@ -240,6 +258,19 @@ function levDesPintar(semPrevia) {
     const fc = a.fechado && pts.length >= 3 && ss.length === n;       // fechado: a espessura vai para fora da face (recorta o lado de dentro)
     ctx.save();
     if (fc) { ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); pts.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.clip("evenodd"); }
+    const propria = levEspTem(a) && ss.length === n;                      // alguma parede com espessura própria: desenha por anéis com o afastamento de cada parede
+    if (propria && fc) {
+      ctx.restore(); ctx.save();
+      const T = ss.map((s) => [levDesTela(...s[0]), levDesTela(...s[1])]), NF = ss.map((s) => levDesForaNormal(s, pts)), E = ss.map((s, k) => Math.max(3, levEspP(a, k) * ed.esc)), G = E.map((e) => levPocheFaixa(e));
+      const anel = (offs, cor) => { ctx.beginPath(); T.forEach((s, k) => { k ? ctx.lineTo(s[0][0], s[0][1]) : ctx.moveTo(s[0][0], s[0][1]); }); ctx.closePath(); levContornoDeslocado(T, NF, offs).forEach((q, k) => { k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.fillStyle = cor; ctx.fill("evenodd"); };
+      if (G.some((g) => g > 0)) { anel(E, "#1F1E1B"); anel(E.map((e) => e - 1.4), "#EFEEEA"); anel(E.map((e, k) => e - G[k]), "#555"); anel(G, "#EFEEEA"); }
+      else anel(E, "#555");
+      ctx.restore();
+      ctx.beginPath(); pts.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.lineWidth = 1.4; ctx.lineJoin = "miter"; ctx.strokeStyle = "#1F1E1B"; ctx.stroke();
+    } else if (propria) {                                                  // contorno aberto: cada parede com a sua largura
+      ctx.lineCap = "butt"; ss.forEach((s, k) => { const [x0, y0] = levDesTela(...s[0]), [x1, y1] = levDesTela(...s[1]); ctx.lineWidth = Math.max(3, levEspP(a, k) * ed.esc); ctx.strokeStyle = "#555"; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); });
+      ctx.restore();
+    } else {
     ctx.lineCap = "butt"; ctx.lineJoin = "miter"; ctx.miterLimit = 4; ctx.beginPath();
     ss.forEach((s, k) => {
       const [x0, y0] = levDesTela(...s[0]), [x1, y1] = levDesTela(...s[1]), ant = k ? levDesTela(...ss[k - 1][1]) : null;
@@ -252,11 +283,13 @@ function levDesPintar(semPrevia) {
     else traco(esp, "#555");
     ctx.restore();
     if (fc && pocheOn) { ctx.beginPath(); pts.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); ctx.lineWidth = 1.4; ctx.lineJoin = "miter"; ctx.strokeStyle = "#1F1E1B"; ctx.stroke(); }     // face de dentro
+    }
   }
   // vãos
   const vaosSug = [];
   a.vaos.forEach((v) => {
     const s = levDesParedeSeg(v.parede); if (!s || !vet) return;
+    const esp = Math.max(3, levEspP(a, v.parede) * ed.esc), gpx = levPocheFaixa(esp);                // a esquadria segue a espessura da parede onde está
     const comp = vet[v.parede].c, [ini, fim] = levIntervalo(v, comp), ux = vet[v.parede].ux, uy = vet[v.parede].uy, p0 = [s[0][0] + ux * ini, s[0][1] + uy * ini], p1 = [s[0][0] + ux * fim, s[0][1] + uy * fim];
     const [x0, y0] = levDesTela(...p0), [x1, y1] = levDesTela(...p1);
     const nf = a.fechado && pts.length >= 3 ? levDesForaNormal(s, pts) : null, sx = nf ? nf[0] * esp / 2 : 0, sy = nf ? nf[1] * esp / 2 : 0;      // centro da espessura (fechado: meia espessura para fora da face)
@@ -272,7 +305,7 @@ function levDesPintar(semPrevia) {
       if (v.tipo === "porta" || v.tipo === "porta_janela") levDesPintarPorta(ctx, v, { x0, y0, x1, y1, ux, uy, esp, esc: ed.esc, orient: levDesOrient(a), fechado: !!nf });
     }
     if (v.tipo === "vao_livre") { ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); }
-    vaosSug.push({ v, x0: x0 + sx, y0: y0 + sy, x1: x1 + sx, y1: y1 + sy, ux, uy, nf, ini, fim, comp });
+    vaosSug.push({ v, esp, x0: x0 + sx, y0: y0 + sy, x1: x1 + sx, y1: y1 + sy, ux, uy, nf, ini, fim, comp });
   });
   // lacuna do fechamento
   if (a.fechado) { const g = levGeo(a); if (!g.fecha && pts.length) { const fim = [g.pontos[n - 1][0] + vet[n - 1].ux * vet[n - 1].c, g.pontos[n - 1][1] + vet[n - 1].uy * vet[n - 1].c], [x0, y0] = levDesTela(...fim), [x1, y1] = levDesTela(...g.pontos[0]); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#B3261E"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]); } }
@@ -293,7 +326,7 @@ function levDesPintar(semPrevia) {
     const txt = sug ? `${levFmt(sug.valor)}?` : pend ? "?" : `${est}${levFmt(v)}`;
     ctx.font = `${sug || calc ? "italic " : ""}600 13px Jost, sans-serif`; const w = ctx.measureText(txt).width + 12;
     const A = levDesTela(...s[0]), B = levDesTela(...s[1]), ux = (B[0] - A[0]) / (Math.hypot(B[0] - A[0], B[1] - A[1]) || 1), uy = (B[1] - A[1]) / (Math.hypot(B[0] - A[0], B[1] - A[1]) || 1);
-    const dist = (a.fechado ? esp : esp / 2) + 24;                    // do contorno até a linha de cota: passa a espessura da parede (fechado: toda para fora)
+    const espi = Math.max(3, levEspP(a, i) * ed.esc), dist = (a.fechado ? espi : espi / 2) + 24;                    // do contorno até a linha de cota: passa a espessura da parede (fechado: toda para fora)
     itens.push({ i, A, B, nx, ny, ux, uy, dist, txt, w, sug, calc, pend, est, p, ang, curto: Math.hypot(B[0] - A[0], B[1] - A[1]) < w + 12, off: 0 });
   }
   const cen = itens.length ? [itens.reduce((t, it) => t + (it.A[0] + it.B[0]) / 2, 0) / itens.length, itens.reduce((t, it) => t + (it.A[1] + it.B[1]) / 2, 0) / itens.length] : [0, 0];
@@ -753,7 +786,7 @@ function levDesPintarVaosSug(ctx, lista, esp) {
   const sugs = levSugestoes(ed.amb);
   lista.forEach((q) => {
     const v = q.v, sug = !v.confirmado, sinal = v.abertura === "fora" ? -1 : 1;
-    const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = esp / 2 + 14 + (ext > 0 ? 46 : 0), ox = nx * ext * off, oy = ny * ext * off;
+    const nx = q.nf ? q.nf[0] : -q.uy, ny = q.nf ? q.nf[1] : q.ux, ext = q.nf ? sinal : 1, off = (q.esp || esp) / 2 + 14 + (ext > 0 ? 46 : 0), ox = nx * ext * off, oy = ny * ext * off;
     const dl = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1, dx = (q.x1 - q.x0) / dl, dy = (q.y1 - q.y0) / dl, O = [q.x0 - dx * q.ini * ed.esc, q.y0 - dy * q.ini * ed.esc];
     const ts = [0, q.ini, q.fim, q.comp], pt = (t) => [O[0] + dx * t * ed.esc + ox, O[1] + dy * t * ed.esc + oy], cor = sug ? "#F0A58C" : "#E2572B";
     const real = levCotasDoVao(v, levParedeMedida(ed.amb, v.parede));           // trecho que não é medida real não vira número
@@ -785,9 +818,16 @@ function levVaoConfirmar(id) {
 function levDesCota(i, inicial) {
   const a = ed.amb, ang = a.paredes[i].angular, id = ang && ang.metodo === "catetos" ? null : "parede:" + i;
   if (!id) { levAngulosAbrirEm(i); return; }
-  levForm(`Parede ${LEV_PAR}${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida || inicial, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300, mostrado: true } }], "Salvar", (r) => {
-    const antes = levDesSnap(); a.paredes[i].medida = r.v; if (r.v && a.estimadas) delete a.estimadas["parede:" + i]; levDesMudou(antes);
+  levForm(`Parede ${LEV_PAR}${i + 1}: medida (cm)`, [{ k: "v", rot: "Do canto " + (i + 1) + " ao " + ((i + 1) % a.cantos.length + 1), v: a.paredes[i].medida || inicial, roda: { min: 10, max: 3000, passo: 1, passos: [1, 5, 10, 50], padrao: 300, mostrado: true } },
+    ...(!LEV_ESP_PAREDE_ATIVA ? [] : [{ k: "e", rot: `Espessura desta parede (cm; vazio = a do ambiente: ${levFmt(levEsp(a))})`, v: a.paredes[i].espessura || null, roda: { min: 5, max: 60, passo: 0.5, passos: [0.5, 1], padrao: levEsp(a), recolhida: true } }])], "Salvar", (r) => {
+    const antes = levDesSnap(); a.paredes[i].medida = r.v; if (r.v && a.estimadas) delete a.estimadas["parede:" + i]; levDesEspessuraDaParede(a, i, r.e); levDesMudou(antes);
   });
+}
+// Espessura PRÓPRIA da parede i (16/12/2026): vazio (ou igual à do ambiente) apaga e volta a valer a geral; o carimbo por campo leva só ela na junção (`levJuntarCampos`, campo "paredes_espessura").
+function levDesEspessuraDaParede(a, i, v) {
+  const p = a.paredes[i]; if (!p) return;
+  const e = Number(v) > 0 ? Math.round(Number(v) * 10) / 10 : 0;
+  if (e && e !== levEsp(a)) p.espessura = e; else delete p.espessura;
 }
 function levAngulosAbrirEm(i) { avisar("Parede em ângulo por catetos: digite as duas medidas na lista de cotas."); ed.painel = true; levDesPainel(); }
 
@@ -981,11 +1021,11 @@ function levDivisoriaEditar(id) {
   levLigarExcluir("Excluir esta divisória?", () => levExcluirItem(ed.amb, "divisorias", id));
 }
 function levDesPintarDivisorias(ctx) {
-  const a = ed.amb, esp = Math.max(3, levEsp(a) * ed.esc), pts = levDesPontosGeo(), fc = a.fechado && pts.length >= 3, gpw = fc ? levPocheFaixa(esp) : 0, divs = [], paredes = [];
+  const a = ed.amb, esp = Math.max(3, levEsp(a) * ed.esc), pts = levDesPontosGeo(), fc = a.fechado && pts.length >= 3, divs = [], paredes = [];
   for (let i = 0; i < a.cantos.length; i++) {
     const s = levDesParedeSeg(i); if (!s) continue;
-    const nf = fc ? levDesForaNormal(s, pts) : null;
-    paredes.push({ p0: levDesTela(...s[0]), p1: levDesTela(...s[1]), meia: fc ? 0 : esp / 2, m: nf ? [-nf[0], -nf[1]] : null, branco: gpw ? 0.9 : 0, miolo: gpw ? gpw + 0.6 : 0.6 });
+    const nf = fc ? levDesForaNormal(s, pts) : null, espi = Math.max(3, levEspP(a, i) * ed.esc), gpw = fc ? levPocheFaixa(espi) : 0;
+    paredes.push({ p0: levDesTela(...s[0]), p1: levDesTela(...s[1]), meia: fc ? 0 : espi / 2, m: nf ? [-nf[0], -nf[1]] : null, branco: gpw ? 0.9 : 0, miolo: gpw ? gpw + 0.6 : 0.6 });
   }
   (a.divisorias || []).forEach((d) => { const s = levDivSeg(d); if (s) divs.push({ a: levDesTela(...s[0]), b: levDesTela(...s[1]), w: Math.max(3, (d.espessura || levEsp(a)) * ed.esc) }); });
   levJuncoesPintar(ctx, levJuncoes(divs, paredes));                  // todas juntas: encontros limpos (levantamentotraco.js)
