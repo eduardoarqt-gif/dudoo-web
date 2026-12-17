@@ -680,9 +680,11 @@ function levDesArrastarItem(g, w) {
 }
 function levDesPintarCotasArr(ctx) {                                   // cotas do arrasto e, depois de soltar, as do elemento (tocáveis)
   const l = levLivreAtuais(); ed.cotaCaixas = []; if (!l.length) return;
-  ctx.save(); ctx.font = "700 13px Jost, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = "#E2572B";
-  l.forEach((c) => { const [x0, y0] = levDesTela(...c.a), [x1, y1] = levDesTela(...c.b); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); });
-  ctx.setLineDash([]);
+  ctx.save(); ctx.font = "700 13px Jost, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.setLineDash([]); ctx.lineWidth = 1.5; ctx.strokeStyle = "#E2572B";
+  l.forEach((c) => {                                                    // linha de cota de verdade: contínua, com traço perpendicular nas DUAS pontas (na face do elemento e na do obstáculo)
+    const [x0, y0] = levDesTela(...c.a), [x1, y1] = levDesTela(...c.b), cp = Math.hypot(x1 - x0, y1 - y0) || 1, tx = -(y1 - y0) / cp * 6, ty = (x1 - x0) / cp * 6;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.moveTo(x0 - tx, y0 - ty); ctx.lineTo(x0 + tx, y0 + ty); ctx.moveTo(x1 - tx, y1 - ty); ctx.lineTo(x1 + tx, y1 + ty); ctx.stroke();
+  });
   l.forEach((c) => {
     const [x0, y0] = levDesTela(...c.a), [x1, y1] = levDesTela(...c.b), w = ctx.measureText(c.txt).width + 12, comp = Math.hypot(x1 - x0, y1 - y0) || 1, nx = -(y1 - y0) / comp, ny = (x1 - x0) / comp;
     let lugar = null;

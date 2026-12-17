@@ -5,6 +5,11 @@
 "use strict";
 
 const LEV_LIVRE = { folga: 0.5, minimo: 1, paralela: Math.sin(10 * Math.PI / 180) };
+// De onde do ELEMENTO a medida conta (17/12/2026): a borda que olha para o obstáculo (padrão, face a face), o centro ou a borda oposta. Vale enquanto o editor está aberto.
+const LEV_LIVRE_REFS = [["borda", "Borda"], ["centro", "Centro"], ["oposta", "Borda oposta"]], LEV_LIVRE_REF_NOME = { borda: "da borda", centro: "do centro", oposta: "da borda oposta" };
+const levLivreRef = (campo, id, k) => ((ed.cotaRef || {})[`${campo}:${id}:${k}`]) || "borda";
+function levLivreRefDefinir(campo, id, k, ref) { ed.cotaRef = ed.cotaRef || {}; ed.cotaRef[`${campo}:${id}:${k}`] = LEV_LIVRE_REF_NOME[ref] ? ref : "borda"; }
+const levLivreTexto = (c) => (c.aprox ? "≈ aproximada pelo desenho. " : "") + (c.ext >= 1 ? `De face a face: ${LEV_LIVRE_REF_NOME[c.ref]} do elemento até ${c.nome}.` : "De face a face.");
 
 function levLivreElemento(campo, id) {                                   // { pts, eixos } do elemento medido, ou null
   const q = (ed.amb[campo] || []).find((x) => x.id === id); if (!q) return null;
@@ -58,9 +63,10 @@ function levLivreCotas(campo, id) {
       if (perto && perto.gap >= -LEV_LIVRE.folga && (!melhor || perto.gap < melhor.gap)) melhor = perto;      // sobreposto ao elemento não conta
     });
     if (!melhor || melhor.gap < LEV_LIVRE.minimo) return;
-    const real = levLivreReal(d), gap = Math.round(melhor.gap * 10) / 10, s = lado(melhor.ponto);
-    const de = [d[0] * face + n[0] * s, d[1] * face + n[1] * s];
-    saida.push({ a: de, b: [de[0] + d[0] * melhor.gap, de[1] + d[1] * melhor.gap], gap: melhor.gap, txt: (real ? "" : "≈ ") + levFmt(gap), aprox: !real, nome: melhor.nome, d, livre: { campo, id, k } });
+    const real = levLivreReal(d), s = lado(melhor.ponto);
+    const ext = face - Math.min(...el.pts.map(ao)), ref = ext >= 1 ? levLivreRef(campo, id, k) : "borda", recuo = ref === "centro" ? ext / 2 : ref === "oposta" ? ext : 0;      // a linha nasce na referência escolhida
+    const de = [d[0] * (face - recuo) + n[0] * s, d[1] * (face - recuo) + n[1] * s], gapRef = melhor.gap + recuo, gap = Math.round(gapRef * 10) / 10;
+    saida.push({ a: de, b: [de[0] + d[0] * gapRef, de[1] + d[1] * gapRef], gap: gapRef, txt: (real ? "" : "≈ ") + levFmt(gap), aprox: !real, nome: melhor.nome, d, livre: { campo, id, k }, ref, ext });
   });
   return saida;
 }
@@ -98,13 +104,22 @@ function levNomeLugar(x, y, w) {                                         // nome
 }
 function levLivreAbrir(alvo) {                                           // tocou na cota: digitar a distância e o elemento anda até ela
   const raiz = document.getElementById("levd"), cv = document.getElementById("levd-cv"), a = ed.amb; if (!raiz || !cv) return;
-  const c = levLivreCotas(alvo.livre.campo, alvo.livre.id).find((q) => q.livre.k === alvo.livre.k); if (!c) return;
+  let c = levLivreCotas(alvo.livre.campo, alvo.livre.id).find((q) => q.livre.k === alvo.livre.k); if (!c) return;
   levCotaFechar(); fecharFolha();
   const box = document.createElement("div"); box.id = "levd-cota"; const titulo = `Distância até ${c.nome}`;
   box.innerHTML = `<div class="levd-cota-l"><b>${esc(titulo)}</b><button type="button" class="btn o peq" data-cota-ac="fechar" aria-label="Cancelar">×</button></div>
     <div class="levd-cota-l"><input type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${esc(titulo)} em cm" placeholder="cm"><button type="button" class="btn peq" data-cota-ac="ok">OK</button></div>
-    <div class="levd-cota-aviso">${c.aprox ? "≈ aproximada pelo desenho. De face a face." : "De face a face."}</div>`;
+    ${c.ext >= 1 ? `<div class="levd-cota-l levd-cota-ref">${LEV_LIVRE_REFS.map(([k, t]) => `<button type="button" class="btn ${k === c.ref ? "" : "o "}peq" data-liv-ref="${k}">${t}</button>`).join("")}</div>` : ""}
+    <div class="levd-cota-aviso">${esc(levLivreTexto(c))}</div>`;
   raiz.appendChild(box);
+  box.querySelectorAll("[data-liv-ref]").forEach((b) => b.addEventListener("click", (ev) => {      // trocar a referência: a linha, o número e o campo seguem
+    ev.stopPropagation(); levLivreRefDefinir(alvo.livre.campo, alvo.livre.id, alvo.livre.k, b.dataset.livRef);
+    const n = levLivreCotas(alvo.livre.campo, alvo.livre.id).find((q) => q.livre.k === alvo.livre.k); if (!n) return; c = n;
+    box.querySelectorAll("[data-liv-ref]").forEach((x) => x.classList.toggle("o", x !== b));
+    box.querySelector(".levd-cota-aviso").textContent = levLivreTexto(n);
+    const campo = box.querySelector("input"); if (campo) campo.value = levFmt(Math.round(n.gap * 10) / 10);
+    levDesPintar();
+  }));
   const f = levCotaCampo(box, {
     atual: Math.round(c.gap * 10) / 10, zero: true, fechar: levCotaFechar,
     gravar: (cm) => {
