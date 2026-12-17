@@ -237,14 +237,26 @@ function levLoteResumo() {
   return { total: lote.length, chegou: n("chegou").length, pedido: n("pedido"), erro: n("erro") };
 }
 const levLoteSemPlanta = (i) => /n[ãa]o tem planta|sem escala|n[ãa]o tem o pavimento/i.test(i.erro || "");        // não é falha: o PC não tem planta para esse pavimento
+const levLoteTempo = () => { const s = Math.max(0, Math.round((Date.now() - (lev.loteEstado.inicio || Date.now())) / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const LEV_LOTE_AVISO = "Deixe esta tela aberta e o iPad desbloqueado até terminar (o app mantém a tela ligada).";
 function levLoteTexto() {
   const r = levLoteResumo(); if (!r.total) return "";
   const feitas = r.chegou, base = `Baixando plantas ${feitas}/${r.total}`;
-  if (r.pedido.length) return base + "…";
+  if (lev.loteEstado && lev.loteEstado.rodando) {                         // sempre diz o que está acontecendo: nunca fica só em "0/21"
+    const sem = feitas === 0 && Date.now() - lev.loteEstado.inicio > 120000;
+    return `${base} · ${levLoteTempo()}. ` + (sem ? "O Dudoo do computador não respondeu: confira se está aberto e com internet (sigo tentando). " : "Pedido enviado; o computador manda as plantas aos poucos (cerca de 1 minuto por lote). ")
+      + (lev.tela_ligada ? "" : "ATENÇÃO: a tela não está presa ligada, toque nela de vez em quando. ") + LEV_LOTE_AVISO;
+  }
+  if (r.pedido.length) return base + ": parado. Toque em Baixar de novo para continuar (pede só as que faltam).";
   const faltam = r.erro.filter((i) => !levLoteSemPlanta(i)), sem = r.erro.filter(levLoteSemPlanta);
   return (faltam.length ? `Plantas ${feitas}/${r.total}. Faltam: ${faltam.map((i) => i.nome + " (" + i.erro + ")").join("; ")}.` : `Plantas ${feitas}/${r.total} guardadas.`) + (sem.length ? ` Sem planta cadastrada no computador (nada a baixar): ${sem.map((i) => i.nome).join(", ")}.` : "");
 }
-function levLoteMostrar() { const el = document.getElementById("lev-lote"); if (el) el.textContent = levLoteTexto(); }
+function levLoteMostrar() {
+  const el = document.getElementById("lev-lote"), pa = document.getElementById("lev-lote-parar");
+  if (el) el.textContent = levLoteTexto();
+  if (pa) pa.hidden = !(lev.loteEstado && lev.loteEstado.rodando);
+}
+function levLoteParar() { if (lev.loteEstado && lev.loteEstado.rodando) { lev.loteEstado.parar = true; avisar("Parando: as plantas que já chegaram ficam guardadas."); } }
 function levFundosFaltando() {                                           // ambientes do computador cuja planta ainda não está guardada neste aparelho
   const meta = ler(levCacheMeta(), {}), lote = ler(levLoteChave(), {});
   return levAmbientesDe(lev.doc).filter(({ amb }) => amb.amb_id && !meta[lev.proj.id + ":" + amb.id] && !(lote[lev.proj.id + ":" + amb.id] && levLoteSemPlanta(lote[lev.proj.id + ":" + amb.id]))).map(({ amb }) => amb.nome);
@@ -258,20 +270,25 @@ async function levFundosLote(maxMs) {
     if (fresco && !(lote[it.chave] && lote[it.chave].estado === "pedido")) { lote[it.chave] = Object.assign(lote[it.chave] || {}, { nome: it.amb.nome, estado: "chegou" }); continue; }
     if (lote[it.chave] && lote[it.chave].estado === "pedido" && agora - (lote[it.chave].em || 0) < 15 * 60000) continue;      // já pedida há pouco: só espera chegar
     levFundoEsquecerVisto(it.chave);
-    comando("pedir_fundo", { projeto: lev.proj.codigo, pavimento: it.pav, ambiente: it.amb.id, amb_id: it.amb.amb_id || "" });
+    comando("pedir_fundo", { projeto: lev.proj.codigo, pavimento: it.pav, ambiente: it.amb.id, amb_id: it.amb.amb_id || "", lote: true });
     lote[it.chave] = { nome: it.amb.nome, pav: it.pav, estado: "pedido", cmd: estado.fila[estado.fila.length - 1].id, em: agora };
   }
   Object.keys(lote).forEach((k) => { if (!itens.some((it) => it.chave === k)) delete lote[k]; });
-  gravar(levLoteChave(), lote); levLoteMostrar();
-  const fim = Date.now() + (maxMs || 20 * 60000);
-  while (levLoteResumo().pedido.length && Date.now() < fim && navigator.onLine) {
-    await (typeof enviarFila === "function" ? enviarFila() : null);
-    try { await carregar(true); } catch (e) { /* tenta de novo */ }
-    levLoteMostrar();
-    if (levLoteResumo().pedido.length) await new Promise((ok) => setTimeout(ok, 5000));
-  }
+  gravar(levLoteChave(), lote);
+  lev.loteEstado = { rodando: true, inicio: Date.now(), parar: false };
+  if (!lev.tela_ligada && typeof levTelaLigada === "function") await levTelaLigada(true);        // tela sempre ligada enquanto baixa
+  levLoteMostrar();
+  const relogio = setInterval(levLoteMostrar, 1000), fim = Date.now() + (maxMs || 30 * 60000);
+  try {
+    while (levLoteResumo().pedido.length && Date.now() < fim && navigator.onLine && !lev.loteEstado.parar) {
+      await (typeof enviarFila === "function" ? enviarFila() : null);
+      try { await carregar(true); } catch (e) { /* tenta de novo */ }
+      levLoteMostrar();
+      for (let k = 0; k < 10 && levLoteResumo().pedido.length && !lev.loteEstado.parar; k++) await new Promise((ok) => setTimeout(ok, 500));
+    }
+  } finally { clearInterval(relogio); lev.loteEstado.rodando = false; levLoteMostrar(); }
   const r = levLoteResumo(), l = ler(levLoteChave(), {});
-  return { faltam: r.pedido.map((i) => i.nome + " (o Dudoo do computador não respondeu: deixe-o aberto)").concat(r.erro.filter((i) => !levLoteSemPlanta(i)).map((i) => i.nome + " (" + i.erro + ")")), semPlanta: r.erro.filter(levLoteSemPlanta).map((i) => i.nome), total: Object.keys(l).length };
+  return { faltam: r.pedido.map((i) => i.nome + (lev.loteEstado.parar ? " (você parou o download)" : " (o Dudoo do computador não respondeu: confira se está aberto e com internet)")).concat(r.erro.filter((i) => !levLoteSemPlanta(i)).map((i) => i.nome + " (" + i.erro + ")")), semPlanta: r.erro.filter(levLoteSemPlanta).map((i) => i.nome), total: Object.keys(l).length };
 }
 // "Planta oficial" dentro do editor: se já foi baixada, aplica do aparelho (sem pedir nada ao computador)
 async function levFundoUsarCache() {
