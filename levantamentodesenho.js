@@ -414,17 +414,25 @@ function levDesAvisoAbrir(texto) {
   const lista = det.paredes.map((i) => `<button type="button" class="btn o peq" data-av-medir="${i}">Remedir ${LEV_PAR}${i + 1}</button>`).join(" ");
   const vsInc = levVetores(a, true), inclinar = a.paredes.map((p, i) => ({ p, i, v: vsInc[i] })).filter((x) => x.v && Math.abs(det.eixo ? x.v.ux : x.v.uy) > 0.9 && Math.abs(det.eixo ? x.v.uy : x.v.ux) < 0.3)
     .map((x) => `<button type="button" class="btn o peq" data-av-incl="${x.i}" data-on="0">${LEV_PAR}${x.i + 1} (${x.p.medida ? levFmt(x.p.medida) + " cm" : "?"})</button>`).join(" ");
+  // Atalhos por lado (17/12/2026, Eduardo: "toda a lateral direita"): as paredes perpendiculares ao eixo que ficam na borda do desenho.
+  const eixoC = det.eixo ? 1 : 0, cs = a.cantos.map((c) => c[eixoC]), mn = Math.min(...cs), mx = Math.max(...cs), faixa = Math.max(1, (mx - mn) * 0.08), n = a.cantos.length;
+  const ladoDe = (i) => { const m = (a.cantos[i][eixoC] + a.cantos[(i + 1) % n][eixoC]) / 2; return m >= mx - faixa ? "max" : m <= mn + faixa ? "min" : ""; };
+  const idxInc = inclinar.match(/data-av-incl="(\d+)"/g) ? [...inclinar.matchAll(/data-av-incl="(\d+)"/g)].map((m) => +m[1]) : [];
+  const nomeLado = det.eixo ? { max: "Todo o fundo (embaixo)", min: "Todo o topo" } : { max: "Toda a lateral direita", min: "Toda a lateral esquerda" };
+  const atalhos = ["max", "min"].filter((l) => idxInc.some((i) => ladoDe(i) === l)).map((l) => `<button type="button" class="btn peq" data-av-lado="${l}">${nomeLado[l]}</button>`).join(" ");
   abrirFolha("Medidas que não fecham", `<div class="mini" style="color:#B3261E">${esc(texto)}</div>
     <div class="mini">As paredes envolvidas estão em vermelho na planta. Uma delas está com a medida errada, ou há uma parede levemente torta (fora de esquadro). O que fazer:</div>
     <div class="levd-cota-l" style="flex-wrap:wrap;margin:8px 0">${lista}</div>
     <div class="mini">Se a trena confirma as medidas, a causa mais provável é uma parede torta:</div>
     <div class="levd-cota-l" style="margin-top:6px"><button type="button" class="btn peq" data-av-torta="1">Marcar parede torta (fora de esquadro)</button></div>
-    ${inclinar ? `<div class="mini" style="margin-top:10px">Ou deixe o Dudoo ajustar pelas suas medidas (a trena vale): marque TODAS as paredes que seguem inclinadas (ex.: a lateral inteira) e toque em Ajustar.</div><div class="levd-cota-l" style="flex-wrap:wrap;margin:6px 0">${inclinar}</div><div class="levd-cota-l"><button type="button" class="btn peq" data-av-ajustar="1">Ajustar pelas minhas medidas</button></div>` : ""}`, "Fechar", () => {});
+    ${inclinar ? `<div class="mini" style="margin-top:10px">Ou deixe o Dudoo ajustar pelas suas medidas (a trena vale): marque TODAS as paredes que seguem inclinadas (ex.: a lateral inteira) e toque em Ajustar.</div><div class="levd-cota-l" style="flex-wrap:wrap;margin:6px 0">${atalhos}</div><div class="levd-cota-l" style="flex-wrap:wrap;margin:6px 0">${inclinar}</div><div class="mini">As paredes marcadas ficam em vermelho na planta (acima).</div><div class="levd-cota-l"><button type="button" class="btn peq" data-av-ajustar="1">Ajustar pelas minhas medidas</button></div>` : ""}`, "Fechar", () => {});
   const f = document.getElementById("folha"); if (!f) return;
   f.addEventListener("click", (ev) => {
-    const m = ev.target.closest("[data-av-medir]"), t = ev.target.closest("[data-av-torta]"), q = ev.target.closest("[data-av-incl]"), z = ev.target.closest("[data-av-ajustar]");
+    const m = ev.target.closest("[data-av-medir]"), t = ev.target.closest("[data-av-torta]"), q = ev.target.closest("[data-av-incl]"), z = ev.target.closest("[data-av-ajustar]"), lado = ev.target.closest("[data-av-lado]");
+    const marcar = () => { const on = [...f.querySelectorAll("[data-av-incl]")].filter((b) => b.dataset.on === "1").map((b) => +b.dataset.avIncl); ed.alerta = { texto, paredes: on.length ? on : det.paredes }; levDesPintar(); };
     if (m) { fecharFolha(); levDesCota(+m.dataset.avMedir); } else if (t) { fecharFolha(); levAngulosAbrir(); }
-    else if (q) { q.classList.toggle("o"); q.dataset.on = q.dataset.on === "1" ? "0" : "1"; }
+    else if (q) { q.classList.toggle("o"); q.dataset.on = q.dataset.on === "1" ? "0" : "1"; marcar(); }
+    else if (lado) { f.querySelectorAll("[data-av-incl]").forEach((b) => { const on = ladoDe(+b.dataset.avIncl) === lado.dataset.avLado; b.dataset.on = on ? "1" : "0"; b.classList.toggle("o", !on); }); marcar(); }
     else if (z) { const ks = [...f.querySelectorAll("[data-av-incl]")].filter((b) => b.dataset.on === "1").map((b) => +b.dataset.avIncl); if (!ks.length) { avisar("Marque ao menos uma parede."); return; } fecharFolha(); levDesInclinarParede(ks, det.eixo); }
   });
 }
