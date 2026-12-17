@@ -62,7 +62,7 @@ const DudooPush = (() => {
     ["recebimento", "Recebimento confirmado"], ["conta_pagar", "Conta a pagar vencendo hoje ou amanhã"],
     ["rt_pendente", "RT esperando depósito"], ["tarefa_hoje", "Tarefa com prazo hoje"], ["etapa_obra", "Etapa da obra começando"],
     ["visita_amanha", "Visita de obra amanhã"], ["aniversario", "Aniversário de cliente"],
-    ["fila_parada", "Fila de comandos do app parada"], ["pergunta_pronta", "Resposta do Pergunte ao Dudoo"],
+    ["fila_parada", "Fila de comandos do app parada"], ["post_publicado", "Dudoo publicou um post agendado no Instagram"], ["pergunta_pronta", "Resposta do Pergunte ao Dudoo"],
   ].map(([id, rotulo]) => ({ id, rotulo, ligada: true }));
 
   function mesclar(push, local) {
