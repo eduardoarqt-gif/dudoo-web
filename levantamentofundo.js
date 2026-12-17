@@ -121,6 +121,10 @@ function levFundoEscolher() {
   };
   inp.click();
 }
+function levFundoAjusteEscala(f, A, B, D) {                              // calibrar = só escala, em torno do ponto A; devolve esc/x/y (sem rot)
+  const k = D / Math.hypot(B[0] - A[0], B[1] - A[1]);
+  return { esc: f.esc * k, x: Math.round(A[0] + (f.x - A[0]) * k), y: Math.round(A[1] + (f.y - A[1]) * k) };
+}
 function levFundoCalibrar() {
   if (!ed.amb.fundo) { avisar("Escolha a imagem da planta primeiro."); return; }
   ed.fundoCal = { pts: [] }; levDesPintar(); avisar("Toque o ponto A (uma medida conhecida da planta do cliente, ex.: uma parede com cota).");
@@ -133,10 +137,8 @@ function levFundoToque(w) {
   if (dw < 1) { ed.fundoCal = null; levDesPintar(); avisar("Os dois pontos ficaram no mesmo lugar."); return; }
   levForm("Calibrar a planta de fundo", [{ k: "d", rot: "Distância real entre A e B (cm)", v: "", roda: { min: 1, max: 5000, passo: 1, passos: [1, 10, 50, 100], padrao: 300, recolhida: true } }], "Calibrar", (r) => {
     const D = r.d; ed.fundoCal = null; if (!(D > 0)) { levDesPintar(); return; }
-    const antes = levDesSnap(), f = ed.amb.fundo, k = D / dw, th = -Math.atan2(B[1] - A[1], B[0] - A[0]);       // escala em torno de A e giro para a medida ficar na horizontal
-    let cx = A[0] + (f.x - A[0]) * k, cy = A[1] + (f.y - A[1]) * k; const dx = cx - A[0], dy = cy - A[1];
-    cx = A[0] + dx * Math.cos(th) - dy * Math.sin(th); cy = A[1] + dx * Math.sin(th) + dy * Math.cos(th);
-    Object.assign(f, { esc: f.esc * k, x: Math.round(cx), y: Math.round(cy), rot: (f.rot || 0) + th });
+    const antes = levDesSnap(), f = ed.amb.fundo;
+    Object.assign(f, levFundoAjusteEscala(f, A, B, D));                                                         // SÓ escala (em torno de A): a rotação nunca muda
     levDesMudou(antes); avisar("Planta calibrada. Na ferramenta Fundo, arraste para encaixar o desenho por cima.");
   });
 }
@@ -155,6 +157,7 @@ function levFundoAcao(acao) {
   else if (acao === "fundomodo") { ed.fundoModo = ed.fundoModo === "imagem" ? "" : "imagem"; levDesPintar(); levDesFerramentas(); }
   else if (acao === "fundovis") { const antes = levDesSnap(); a.fundo.visivel = a.fundo.visivel === false; levDesMudou(antes); }
   else if (acao === "fundogiro") levForm("Girar a planta de fundo", [{ k: "g", rot: "Giro adicional (graus, sentido horário)", v: 0, num: true }], "Girar", (r) => { const antes = levDesSnap(); a.fundo.rot = (a.fundo.rot || 0) + (r.g || 0) * Math.PI / 180; levDesMudou(antes); });
+  else if (acao === "fundozerar") { const antes = levDesSnap(); a.fundo.rot = 0; levDesMudou(antes); avisar("Giro da planta zerado."); }
   else if (acao === "fundoremover") { if (!confirm("Tirar a planta de fundo deste desenho?")) return; const antes = levDesSnap(); delete a.fundo; ed.fundoImg = null; ed.fundoVet = null; ed.fundoCal = null; levFotoApagarLocalFundo(); levDesMudou(antes); }
 }
 function levFundoRemoverChave() { return levFundoChave(); }
@@ -165,7 +168,7 @@ function levFundoBotoes() {
     + (ed.amb.fundo && ed.amb.fundo.contorno && !ed.amb.cantos.length ? b("fundocontorno", "Desenhar pelo contorno", "Traça as paredes seguindo o contorno do ambiente na planta oficial; as medidas você digita depois") : "")
     + b("fundoescolher", ed.amb.fundo ? "Trocar imagem" : "Escolher imagem", "Foto ou captura da planta do cliente") + b("fundocal", "Calibrar (2 pontos)", "Marque dois pontos de uma medida conhecida da planta e digite a distância real")
     + (ed.amb.fundo && ed.fundoVet && ed.fundoVet.length ? b("fundomodo", ed.fundoModo === "imagem" ? "Ver paredes (vetor)" : "Ver imagem", "Alterna entre as paredes da planta oficial em vetor (nítidas) e a imagem inteira da planta") : "")
-    + (ed.amb.fundo ? b("fundovis", ed.amb.fundo.visivel === false ? "Mostrar" : "Ocultar", "Liga/desliga a planta de fundo") + b("fundogiro", "Girar", "Gira a planta de fundo") + b("fundoremover", "Remover", "Tira a planta de fundo deste desenho") : "");
+    + (ed.amb.fundo ? b("fundovis", ed.amb.fundo.visivel === false ? "Mostrar" : "Ocultar", "Liga/desliga a planta de fundo") + b("fundogiro", "Girar", "Gira a planta de fundo") + ((ed.amb.fundo.rot || 0) ? b("fundozerar", "Zerar giro", "Volta a planta de fundo para sem giro") : "") + b("fundoremover", "Remover", "Tira a planta de fundo deste desenho") : "");
 }
 
 
