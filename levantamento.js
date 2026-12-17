@@ -360,7 +360,7 @@ function levRascDoServidor(servidor, enviadoEm) {
 }
 // ------------------------------------------------------------------ junção entre aparelhos (08/12/2026), o par de levantamentojuncao.py
 // Cada ambiente leva `mudado_em` (quando o CONTEÚDO mudou): o Dudoo fica com o mais novo de cada um, e uma cópia velha deste aparelho não desfaz o que foi feito em outro.
-const LEV_FORA_DO_CONTEUDO = ["id", "amb_id", "nome", "nome_aplicado", "pos", "pos_em", "campos_em", "mudado_em", "desenho_apagado", "veio_de", "fechado", "_em", "_h", "_env", "_sent"];
+const LEV_FORA_DO_CONTEUDO = ["id", "amb_id", "nome", "nome_aplicado", "pos", "pos_em", "nome_em", "campos_em", "mudado_em", "desenho_apagado", "veio_de", "fechado", "_em", "_h", "_env", "_sent"];
 const levVazio = (v) => v === null || v === undefined || v === "" || v === false || (typeof v === "object" && (Array.isArray(v) ? !v.length : Object.values(v).every(levVazio)));
 const levEstavel = (v) => (Array.isArray(v) ? "[" + v.map(levEstavel).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().filter((k) => !levVazio(v[k])).map((k) => k + ":" + levEstavel(v[k])).join(",") + "}" : JSON.stringify(v));
 function levMarcaAmb(a) { const c = {}; Object.keys(a).forEach((k) => { if (!LEV_FORA_DO_CONTEUDO.includes(k) && !(k === "modo" && a[k] === "desenho")) c[k] = a[k]; }); return levHash(levEstavel(c)); }
@@ -403,6 +403,36 @@ function levCarimbarAmbientes() {
   levAmbientesDe(lev.doc).forEach(({ amb }) => { const h = levMarcaAmb(amb); if (lev.marcas[amb.id] === h) return; if (lev.marcas[amb.id] !== undefined || h !== vazio) amb.mudado_em = levAgora(); lev.marcas[amb.id] = h; });
 }
 const levMesmoAmb = (r, a) => !!((r.id && r.id === a.id) || (r.amb_id && r.amb_id === a.amb_id));
+// Excluir ambiente (17/12/2026): confirmação clara, reforçada quando há desenho/fotos; DESFAZER por 20 s (o ambiente volta com a hora de agora, mais nova que a exclusão, e o Dudoo o traz de volta).
+// O envio leva `removidos`: o Dudoo apaga o ambiente do levantamento (com cópia do desenho em versões) e, no projeto, ARQUIVA se tiver imagens/itens ou apaga se estiver vazio.
+function levAmbExcluir(id) {
+  const f = levAchar(id); if (!f) return; const a = f.amb;
+  const fotos = (lev.local.fotosPend || []).filter((m) => m.ambiente === a.id).length, tem = levAmbTemAlgo(a) || fotos > 0;
+  const texto = tem ? `Excluir ${a.nome}?
+
+O desenho, as medidas e as fotos deste ambiente também saem. No projeto, se ele tiver imagens ou itens, só é arquivado (nada se perde lá).
+
+Depois de excluir, você tem alguns segundos para desfazer.`
+    : `Excluir ${a.nome}?
+
+Depois de excluir, você tem alguns segundos para desfazer.`;
+  if (!confirm(texto)) return;
+  lev.lixeira = { pavId: f.pav.id, idx: f.pav.ambientes.indexOf(a), amb: levClone(a), rasc: lev.local.rasc[a.id] ? levClone(lev.local.rasc[a.id]) : null, em: Date.now(), nome: a.nome };
+  levAnotarRemovido(f.pav, a); f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== a.id); levRascApagar(a.id);
+  lev.tela = "pav"; lev.pav = f.pav.id; levMarcarSujo(); levDesenhar();
+  clearTimeout(lev.lixeiraT); lev.lixeiraT = setTimeout(() => { lev.lixeira = null; const el = document.getElementById("lev-desfazer"); if (el) el.remove(); }, 20000);
+}
+function levAmbDesfazerExclusao() {
+  const x = lev.lixeira; if (!x || Date.now() - x.em > 20000) { lev.lixeira = null; return; }
+  const pav = lev.doc.pavimentos.find((p) => p.id === x.pavId); if (!pav) { avisar("O pavimento não existe mais: não deu para desfazer."); return; }
+  const a = x.amb, igual = (r) => levMesmoAmb(r, a);
+  a.mudado_em = levAgora();                                                // mais nova que a exclusão: nenhuma cópia velha o mantém apagado
+  lev.doc.removidos = (lev.doc.removidos || []).filter((r) => !igual(r)); lev.local.apagados = (lev.local.apagados || []).filter((r) => !igual(r));
+  pav.ambientes.splice(Math.min(Math.max(x.idx, 0), pav.ambientes.length), 0, a);
+  if (x.rasc) lev.local.rasc[a.id] = x.rasc;
+  lev.lixeira = null; clearTimeout(lev.lixeiraT); levMarcarSujo(); levDesenhar(); avisar(`${a.nome} voltou.`);
+}
+const levLixeiraHtml = () => (lev.lixeira && Date.now() - lev.lixeira.em < 20000 ? `<div class="mini" id="lev-desfazer" style="display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--borda);border-radius:8px"><span>${esc(lev.lixeira.nome)} excluído.</span><button class="btn peq" data-lev="amb-desfaz">Desfazer</button></div>` : "");
 function levAnotarRemovido(pav, a) { lev.doc.removidos.push({ id: a.id, amb_id: a.amb_id || "", nome: a.nome, pavimento: (pav && pav.nome) || "", em: levAgora() }); }
 // Apagado aqui e ainda na foto do Dudoo (o computador não leu o envio): não volta. Mexido DEPOIS em outro aparelho volta.
 const levApagadoAqui = (a) => (lev.local.apagados || []).concat(lev.doc.removidos || []).some((r) => levMesmoAmb(r, a) && levInst(a.mudado_em) <= levInst(r.em));
@@ -417,9 +447,10 @@ function levTrazerDoDudoo(servidor) {                        // o que o Dudoo te
     if (f) {
       const a = f.amb;
       if (!a.amb_id && sa.amb_id) { a.amb_id = sa.amb_id; a.nome_aplicado = sa.nome_aplicado || sa.nome; }
+      if (sa.nome && sa.nome_em && levInst(sa.nome_em) > levInst(a.nome_em)) { a.nome = sa.nome; a.nome_em = sa.nome_em; a.nome_aplicado = sa.nome_aplicado || sa.nome; }      // renomeado no Dudoo depois do renomear daqui: vale o mais novo
       if (sa.pos && levInst(sa.pos_em) > levInst(a.pos_em)) { a.pos = levClone(sa.pos); a.pos_em = sa.pos_em; }      // a posição mais recente vale, venha de onde vier (cópia velha daqui não desgruda o vizinho)
       if (levInst(sa.mudado_em) > levInst(a.mudado_em) && !lev.local.rasc[a.id]) {
-        const novo = Object.assign(levClone(sa), { id: a.id, nome: a.nome, pos: a.pos || sa.pos, pos_em: a.pos_em || sa.pos_em });
+        const novo = Object.assign(levClone(sa), { id: a.id, nome: a.nome, nome_em: a.nome_em || sa.nome_em, pos: a.pos || sa.pos, pos_em: a.pos_em || sa.pos_em });
         levJuntarCampos(novo, sa, a);                                    // o que mexi aqui DEPOIS de o Dudoo mexer naquele campo não se perde
         f.pav.ambientes[f.pav.ambientes.indexOf(a)] = novo;
       } else if (!lev.local.rasc[a.id]) levJuntarCampos(a, a, sa);      // o daqui é mais novo, mas um campo que o Dudoo mexeu depois vale
@@ -458,7 +489,7 @@ function levPuxarDesenhos(servidor) {
 
 function levCarregar(proj) {
   const local = ler("dudoo_lev_" + proj.id, null), servidor = proj.levantamento || null;
-  lev.proj = proj;
+  lev.proj = proj; lev.lixeira = null;
   lev.local = { sujo: !!(local && local.sujo), rasc: (local && local.rasc) || {}, cron: (local && local.cron) || null, fotosPend: (local && local.fotosPend) || [], fundosPend: (local && local.fundosPend) || [], apagados: (local && local.apagados) || [] };
   lev.marcas = null;
   const enviadoEm = (local && local.doc && local.doc.atualizado_em) || "";
@@ -545,7 +576,7 @@ function levDesenhar() {
 function levTelaPavimento(el) {
   const pav = lev.doc.pavimentos.find((p) => p.id === lev.pav); if (!pav) { lev.tela = "inicio"; return levDesenhar(); }
   el.innerHTML = `${levTopo(pav.nome, "inicio", levChipPav(pav))}
-    <div class="lev-corpo lev-pav"><div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar; dois toques abrem o desenho dele; dois dedos ampliam e movem a área.</div>
+    <div class="lev-corpo lev-pav">${levLixeiraHtml()}<div class="mini">Arraste os ambientes para ver como se conectam; ao soltar, eles encaixam pela parede em comum. Toque num ambiente para selecionar e girar; dois toques abrem o desenho dele; dois dedos ampliam e movem a área.</div>
       <div class="lev-quadro"><canvas id="lev-cv"></canvas></div>
       <div class="lev-acoes"><button class="btn o peq" data-lev="girar">Girar 90°</button><button class="btn o peq" data-lev="enquadrar">Enquadrar</button><button class="btn o peq" data-lev="arrumar">Arrumar em fila</button><button class="btn o peq" data-lev="pavdesfaz">Desfazer movimento</button><button class="btn o peq" data-lev="quadro">Quadro de esquadrias</button><button class="btn o peq" data-lev="norte">Norte</button><button class="btn o peq" data-lev="areas">Quadro de áreas</button></div>
       ${pav.ambientes.map((a, i) => `<div class="card lev-card toque" data-lev="amb" data-id="${a.id}"><div class="linha"><div class="t"><b>${esc(a.nome)}</b>
@@ -553,7 +584,7 @@ function levTelaPavimento(el) {
         <span class="lev-estado"><span class="lev-chip lev-st-${levEstadoAmb(a).k}">${levEstadoAmb(a).rotulo}</span>
         ${levEstadoAmb(a).k === "sem" ? "" : `<span class="lev-chip ${levCor(levFaltaAmb(a))}">${levFaltaAmb(a) ? "faltam " + levFaltaAmb(a) : "ok"}</span>`}</span></div>
         <div class="lev-acoes">
-        <button class="btn o peq" data-lev="amb-sobe" data-id="${a.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="amb-desce" data-id="${a.id}" ${i === pav.ambientes.length - 1 ? "disabled" : ""}>↓</button>${levAmbTemAlgo(a) ? `<button class="btn o peq lev-zerar" data-lev="amb-zerar" data-id="${a.id}" aria-label="Zerar o ambiente: apaga o desenho e tudo que tem dentro" title="Zerar o ambiente: apaga o desenho e tudo que tem dentro" style="margin-left:auto"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="#B3261E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>` : ""}</div></div>`).join("")
+        <button class="btn o peq" data-lev="amb-sobe" data-id="${a.id}" ${i === 0 ? "disabled" : ""}>↑</button><button class="btn o peq" data-lev="amb-desce" data-id="${a.id}" ${i === pav.ambientes.length - 1 ? "disabled" : ""}>↓</button><button class="btn o peq" data-lev="amb-nome" data-id="${a.id}">Renomear</button><button class="btn o peq" data-lev="amb-exclui" data-id="${a.id}" style="color:#B3261E">Excluir</button>${levAmbTemAlgo(a) ? `<button class="btn o peq lev-zerar" data-lev="amb-zerar" data-id="${a.id}" aria-label="Zerar o ambiente: apaga o desenho e tudo que tem dentro" title="Zerar o ambiente: apaga o desenho e tudo que tem dentro" style="margin-left:auto"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="#B3261E" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>` : ""}</div></div>`).join("")
         || '<div class="vazio">Nenhum ambiente neste pavimento.</div>'}
       <button class="btn" data-lev="amb-novo">+ Ambiente</button></div>`;
   levMontarPavimentoCanvas(pav);
@@ -950,13 +981,16 @@ function levEstrutura(acao, el) {
     case "amb-sobe": { const p = atual(); mover(p.ambientes, p.ambientes.findIndex((a) => a.id === id), -1); break; }
     case "amb-desce": { const p = atual(); mover(p.ambientes, p.ambientes.findIndex((a) => a.id === id), 1); break; }
     case "amb-zerar": levAmbZerar(id); break;
-    case "amb-nome": { const a = levAchar(lev.amb).amb; pedirNome("Renomear ambiente", a.nome, (nome) => { a.nome = nome; }); break; }
-    case "amb-exclui": {
-      const f = levAchar(lev.amb), a = f.amb, tem = levGeo(a).pontos.length || (a.foto.cotas || []).length || (a.piscinas || []).length;
-      if (!confirm(tem ? `"${a.nome}" já tem levantamento. Excluir mesmo? Isso apaga o desenho e as medidas (no projeto, se tiver imagens ou itens, o ambiente só é arquivado).` : `Excluir "${a.nome}"?`)) break;
-      levAnotarRemovido(f.pav, a); f.pav.ambientes = f.pav.ambientes.filter((x) => x.id !== a.id); levRascApagar(a.id);
-      lev.tela = "pav"; levMarcarSujo(); levDesenhar(); break;
+    case "amb-nome": {                                                    // da lista do pavimento (data-id) ou da tela do ambiente; o nome leva a hora do renomear (`nome_em`)
+      const f = levAchar(id || lev.amb); if (!f) break; const a = f.amb;
+      pedirNome("Renomear ambiente", a.nome, (nome) => {
+        if (levAmbientesDe(lev.doc).some((x) => x.amb !== a && x.pav === f.pav && x.amb.nome.trim().toLowerCase() === nome.toLowerCase())) { avisar("Já existe um ambiente com esse nome neste pavimento. Nada foi renomeado."); return; }
+        if (nome !== a.nome) { a.nome = nome; a.nome_em = levAgora(); }
+      });
+      break;
     }
+    case "amb-exclui": levAmbExcluir(id || lev.amb); break;
+    case "amb-desfaz": levAmbDesfazerExclusao(); break;
     case "modo": { const a = levAchar(lev.amb).amb; a.modo = el.dataset.modo; levMarcarSujo(); levDesenhar(); break; }
     case "converter": {
       const a = levAchar(lev.amb).amb, ps = (a.foto.cotas || []).filter((c) => c.tipo === "parede" && c.medida).map((c) => c.medida);
