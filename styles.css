@@ -346,3 +346,5 @@ body.sincronizando [data-acao="atualizar"] svg{animation:sync-giro 1s linear inf
 #levd-apagou .btn{margin:0;width:auto}
 #levd button.levd-nome{border:0;background:transparent;font-family:inherit;color:inherit;min-height:32px;cursor:pointer}
 #levf-lupa{display:block}.levf-det .levd-ferr{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px;flex:none}.levf-det .levd-ferr .btn{width:auto;margin:0;flex:none}#levf-cota{width:272px}#levf-cota input.levf-nome{font:500 15px Jost,sans-serif;border:1px solid #B9B4A8;width:100%}.levf-det{z-index:60!important;color:#141412}.lev-foto-par{display:inline-flex;flex-direction:column;gap:4px;align-items:center}
+
+[hidden]{display:none!important}
