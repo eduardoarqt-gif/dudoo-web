@@ -538,7 +538,7 @@ function levDesenhar() {
     <button class="btn" data-lev="pav-novo">+ Pavimento</button>
     <div class="mini" style="margin-top:12px">Espessura da parede (cm), para os desenhos e o DXF: <input class="campo lev-peq" id="lev-esp" readonly value="${levFmt(lev.doc.espessura_parede)}"></div>
     <div class="mini" style="margin-top:8px">Dudoo Web v${typeof VERSAO_WEB !== "undefined" ? VERSAO_WEB : "?"} · <button class="btn o peq" data-atualizar-app="1">Atualizar app</button></div>
-    <button class="btn o" data-lev="offline">Baixar projeto para a obra${lev.local.offlineOk ? " ✓" : ""}</button><div class="mini" id="lev-lote">${typeof levLoteTexto === "function" ? esc(levLoteTexto()) : ""}</div><button class="btn o peq" id="lev-lote-parar" data-lev="lote-parar" ${lev.loteEstado && lev.loteEstado.rodando ? "" : "hidden"}>Parar</button>
+    <button class="btn o" data-lev="offline">Baixar projeto para a obra${lev.local.offlineOk ? " ✓" : ""}</button><div class="mini" id="lev-lote">${typeof levLoteTexto === "function" ? esc(levLoteTexto()) : ""}</div><div id="lev-lote-res">${typeof levLoteResultadoHtml === "function" ? levLoteResultadoHtml() : ""}</div><button class="btn o peq" id="lev-lote-parar" data-lev="lote-parar" ${lev.loteEstado && lev.loteEstado.rodando ? "" : "hidden"}>Parar</button>
     <button class="btn o" data-lev="enviar">Enviar ao Dudoo agora</button>${lev.local.sujo ? '<div class="mini">Há alterações ainda não enviadas ao computador.</div>' : ""}</div>`;
 }
 
@@ -969,6 +969,7 @@ function levEstrutura(acao, el) {
     case "enviar-agora": levEnviarAgora(); break;
     case "offline": levPrepararOffline().then(() => levDesenhar()); break;
     case "lote-parar": levLoteParar(); break;
+    case "lote-res-fechar": if (typeof levLoteResultadoFechar === "function") levLoteResultadoFechar(); break;
     case "quadro": levQuadroEsquadrias(); break;
     case "norte": levNorteEditar(levPav.pav); break;
     case "areas": levQuadroDeAreas(); break;
@@ -1126,5 +1127,6 @@ async function levPrepararOffline() {
   levPersistir();
   lev.local.offlineOk = falhas.length ? "" : levAgora(); levGravar();
   const sem = plantas.semPlanta.length ? " Sem planta cadastrada no computador (nada a baixar): " + plantas.semPlanta.join(", ") + "." : "";
-  avisar(falhas.length ? "Atenção: " + falhas.join("; ") + ". Toque em Baixar de novo: ele pede só o que falta." + sem : "Pronto para trabalhar offline: o app, o projeto, a estrutura e as plantas oficiais de " + (plantas.total - plantas.semPlanta.length) + " ambiente(s) estão neste aparelho." + sem);
+  if (typeof levLoteResultado === "function") levLoteResultado(falhas, plantas);                     // resultado fixo abaixo do botão (nunca toast gigante)
+  else avisar(falhas.length ? "Atenção: " + falhas.length + " pendência(s)." : "Pronto para trabalhar offline.");
 }

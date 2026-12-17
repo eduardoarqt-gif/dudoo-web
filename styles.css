@@ -72,7 +72,9 @@ details.nota .p{display:block}
 #abas button{position:relative}
 #abas .n{position:absolute;top:-4px;left:50%;margin-left:6px;background:var(--verm);color:#fff;border-radius:99px;font-size:9.5px;padding:1px 5px}
 #aviso{position:fixed;left:16px;right:16px;bottom:calc(var(--aba-h) + env(safe-area-inset-bottom) + 70px);background:var(--texto);color:var(--fundo);
-  padding:11px 14px;border-radius:10px;font-size:13.5px;z-index:120;text-align:center}
+  padding:11px 40px 11px 14px;border-radius:10px;font-size:13.5px;z-index:120;text-align:center;max-height:38vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#aviso .aviso-x{position:absolute;top:2px;right:4px;background:none;border:0;color:inherit;font-size:26px;line-height:1;padding:6px 10px;cursor:pointer}
+#aviso .aviso-texto{overflow-wrap:anywhere}
 .campo{width:100%;background:var(--branco);border:1px solid var(--borda);border-radius:8px;padding:11px 12px;font:inherit;color:var(--texto);margin-top:8px}
 textarea.campo{min-height:96px;resize:vertical}
 .bloqueio{text-align:center;padding:60px 10px}

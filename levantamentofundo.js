@@ -260,6 +260,27 @@ function levLoteTexto() {
   const faltam = r.erro.filter((i) => !levLoteSemPlanta(i)), sem = r.erro.filter(levLoteSemPlanta);
   return (faltam.length ? `Plantas ${feitas}/${r.total}. Faltam: ${faltam.map((i) => i.nome + " (" + i.erro + ")").join("; ")}.` : `Plantas ${feitas}/${r.total} guardadas.`) + (sem.length ? ` Sem planta cadastrada no computador (nada a baixar): ${sem.map((i) => i.nome).join(", ")}.` : "");
 }
+// Resultado do "Baixar projeto para a obra" (17/12/2026): bloco FIXO abaixo do botão, resumido numa frase, com "Ver quais faltam" (rolável) e Tentar de novo / Fechar. Nunca vira toast.
+function levLoteResultado(falhas, plantas) {
+  const r = levLoteResumo(), nomes = (plantas && plantas.faltam) || [], outras = (falhas || []).filter((f) => !/^falta a planta de /.test(f));
+  const semPlanta = (plantas && plantas.semPlanta) || [], faltam = nomes.length;
+  let frase;
+  if (!faltam && !outras.length) frase = `Pronto: ${r.chegou} planta(s) guardada(s) neste aparelho. O app, o projeto e a estrutura funcionam sem internet.`;
+  else {
+    const parou = nomes.some((n) => /você parou/.test(n)), semResposta = nomes.some((n) => /não respondeu/.test(n));
+    frase = `Baixadas ${r.chegou} de ${r.total}.` + (faltam ? ` Faltam ${faltam}: ${parou ? "você parou o download" : semResposta ? "o Dudoo do computador ainda não mandou (ele manda poucas por minuto; deixe aberto e toque em Tentar de novo)" : "veja a lista"}.` : "") + (outras.length ? ` ${outras.length} outra(s) pendência(s).` : "");
+  }
+  lev.loteRes = { frase, ok: !faltam && !outras.length, lista: [...nomes.map((n) => "Falta: " + n.replace(/ \(o Dudoo do computador não respondeu[^)]*\)/, "")), ...outras], semPlanta };
+  levLoteResultadoMostrar();
+  avisar(lev.loteRes.ok ? "Plantas baixadas." : "Download terminou com pendências: veja abaixo do botão.");
+}
+function levLoteResultadoHtml() {
+  const x = lev.loteRes; if (!x) return "";
+  const lista = x.lista.length || x.semPlanta.length ? `<details style="margin-top:6px"><summary>Ver quais faltam</summary><div style="max-height:160px;overflow-y:auto;margin-top:4px">${x.lista.map((l) => `<div>${esc(l)}</div>`).join("")}${x.semPlanta.length ? `<div style="margin-top:4px">Sem planta cadastrada no computador (nada a baixar): ${esc(x.semPlanta.join(", "))}</div>` : ""}</div></details>` : "";
+  return `<div class="mini" style="margin-top:8px;padding:8px 10px;border:1px solid var(--borda);border-radius:8px"><div>${esc(x.frase)}</div>${lista}<div style="margin-top:8px;display:flex;gap:8px">${x.ok ? "" : '<button class="btn peq" data-lev="offline">Tentar de novo</button>'}<button class="btn o peq" data-lev="lote-res-fechar">Fechar</button></div></div>`;
+}
+function levLoteResultadoMostrar() { const el = document.getElementById("lev-lote-res"); if (el) el.innerHTML = levLoteResultadoHtml(); }
+function levLoteResultadoFechar() { lev.loteRes = null; levLoteResultadoMostrar(); }
 function levLoteMostrar() {
   const el = document.getElementById("lev-lote"), pa = document.getElementById("lev-lote-parar");
   if (el) el.textContent = levLoteTexto();
@@ -284,6 +305,7 @@ async function levFundosLote(maxMs) {
   }
   Object.keys(lote).forEach((k) => { if (!itens.some((it) => it.chave === k)) delete lote[k]; });
   gravar(levLoteChave(), lote);
+  lev.loteRes = null; levLoteResultadoMostrar();
   lev.loteEstado = { rodando: true, inicio: Date.now(), parar: false };
   if (!lev.tela_ligada && typeof levTelaLigada === "function") await levTelaLigada(true);        // tela sempre ligada enquanto baixa
   levLoteMostrar();

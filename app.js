@@ -4,8 +4,8 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '222';
-const VERSAO_WEB_DATA = '16/12/2026';
+const VERSAO_WEB = '223';
+const VERSAO_WEB_DATA = '17/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
 const $ = (s) => document.querySelector(s);
@@ -283,9 +283,13 @@ async function copiarTexto(texto) {
   } catch (e) { avisar("Não consegui copiar: segure o texto e escolha Copiar."); }
 }
 
+// Aviso (toast): texto longo rola (altura limitada), tem botão Fechar e fecha ao toque; some sozinho. Resultado longo NÃO vai aqui: fica num bloco fixo na tela (17/12/2026).
 function avisar(texto) {
-  const a = $("#aviso"); a.textContent = texto; a.hidden = false;
-  clearTimeout(avisar.t); avisar.t = setTimeout(() => { a.hidden = true; }, Math.max(3200, String(texto).length * 55));
+  const a = $("#aviso"); if (!a.dataset.pronto) { a.dataset.pronto = "1"; a.addEventListener("click", () => { a.hidden = true; clearTimeout(avisar.t); }); }
+  a.innerHTML = ""; const t = document.createElement("div"); t.className = "aviso-texto"; t.textContent = texto; a.appendChild(t);
+  const x = document.createElement("button"); x.type = "button"; x.className = "aviso-x"; x.setAttribute("aria-label", "Fechar aviso"); x.textContent = "×"; a.appendChild(x);
+  a.hidden = false; a.scrollTop = 0;
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => { a.hidden = true; }, Math.min(15000, Math.max(3200, String(texto).length * 55)));
 }
 
 // ---------------------------------------------------------------- Face ID (WebAuthn) com PIN de reserva
