@@ -8,7 +8,19 @@ const levDF = { a: null, p: null, fid: "", img: null, sel: "", arr: null, hist: 
 const levDetMedidasDe = (p, fid) => (p.medidas_foto || []).filter((m) => m.foto === fid);
 const levDetNumero = (p) => (p.medidas_foto || []).reduce((n, m) => Math.max(n, m.numero || 0), 0) + 1;      // M01, M02... por detalhe; nunca renumera
 const levDetRotulo = (m) => "M" + String(m.numero).padStart(2, "0") + (m.nome ? " · " + m.nome : "");
-const levDetValor = (m) => (m.medida == null ? "?" : levFmt(m.medida) + " cm");
+const levDetValor = (m) => (m.medida == null ? "?" : (m.estimada ? "≈ " : "") + levFmt(m.medida) + " cm" + (m.ref ? " · ref" : ""));
+// Escala pela REFERÊNCIA (17/12/2026): uma medida conhecida (`ref`) dá cm por pixel; as outras da mesma foto saem por proporção (`estimada`, mostradas com "≈"; digitar tira a marca).
+// Espelho de `app/core/nucleo_arq/levantamentofotoescala.py`. Vale no plano da referência (sem correção de perspectiva).
+const levDetPx = (m) => Math.hypot((m.x2 - m.x1) * levDF.img.width, (m.y2 - m.y1) * levDF.img.height);
+function levDetEscala() {
+  if (!levDF.img) return null;
+  const ref = levDetMedidasDe(levDF.p, levDF.fid).find((m) => m.ref && m.medida && !m.estimada); if (!ref) return null;
+  const px = levDetPx(ref); return px >= 1 ? ref.medida / px : null;
+}
+function levDetRecalcular() {
+  const e = levDetEscala(); if (!e) return;
+  levDetMedidasDe(levDF.p, levDF.fid).forEach((m) => { if (m.estimada && !m.ref) m.medida = Math.round(levDetPx(m) * e); });
+}
 const levDetMedida = (id) => (levDF.p.medidas_foto || []).find((m) => m.id === id);
 
 async function levDetFotoAbrir(a, p, fid, sair) {
@@ -31,6 +43,7 @@ function levDetGravar() {
 function levDetMudar(fazer, antes) {
   levDF.hist.push(antes || JSON.stringify(levDF.p.medidas_foto || [])); if (levDF.hist.length > 60) levDF.hist.shift();
   if (fazer) fazer();
+  levDetRecalcular();
   levDetGravar(); levDetMontar();
 }
 function levDetDesfazer() {
@@ -43,9 +56,9 @@ function levDetMontar() {
   levDetCampoFechar();
   const p = levDF.p, i = p.fotos.indexOf(levDF.fid), lista = levDetMedidasDe(p, levDF.fid);
   el.innerHTML = `<div class="levd-barra"><button class="btn peq" data-levdf="pronto">Pronto</button><button class="btn o peq" data-levdf="desfaz" ${levDF.hist.length ? "" : "disabled"}>↶ Desfazer</button><span class="levd-nome">D${p.numero}${p.titulo ? " " + esc(p.titulo) : ""} · foto ${i + 1} de ${p.fotos.length}</span></div>
-    <div class="levd-ferr">${p.fotos.length > 1 ? `<button class="btn o peq" data-levdf="ant" aria-label="Foto anterior">◀</button><button class="btn o peq" data-levdf="prox" aria-label="Próxima foto">▶</button>` : ""}<label class="btn o peq">Outra foto<input type="file" accept="image/*" id="levdf-arq" hidden></label><button class="btn o peq" data-levdf="apaga" ${levDF.sel ? "" : "disabled"}>Apagar medida</button></div>
+    <div class="levd-ferr">${p.fotos.length > 1 ? `<button class="btn o peq" data-levdf="ant" aria-label="Foto anterior">◀</button><button class="btn o peq" data-levdf="prox" aria-label="Próxima foto">▶</button>` : ""}<label class="btn o peq">Outra foto<input type="file" accept="image/*" id="levdf-arq" hidden></label><button class="btn o peq" data-levdf="apaga" ${levDF.sel ? "" : "disabled"}>Apagar medida</button>${(() => { const s = levDetMedida(levDF.sel); const ok = s && s.medida && !s.estimada; return `<button class="btn o peq" data-levdf="ref" ${ok ? "" : "disabled"} title="Marque dois pontos de uma medida conhecida, digite o valor e toque aqui: as outras medidas da foto saem por proporção">${s && s.ref ? "Tirar referência" : "Usar como referência"}</button>`; })()}</div>
     ${levDF.img ? '<canvas id="levf-cv"></canvas>' : '<div class="card">Esta foto não está neste aparelho: ela já foi para a pasta de fotos de obra do projeto. Meça no aparelho que tirou a foto, ou no Dudoo do computador.</div>'}
-    <div class="levd-painel" style="display:block;position:static">${lista.map((m) => `<div class="levd-p-item ${m.medida == null ? "lev-falta-borda" : ""}" data-levdf="digita" data-id="${m.id}">${esc(levDetRotulo(m))}: <b>${m.medida == null ? "? tocar para digitar" : levDetValor(m)}</b></div>`).join("") || (levDF.img ? '<div class="mini">Arraste de um ponto a outro da foto e digite a medida.</div>' : "")}</div>`;
+    <div class="levd-painel" style="display:block;position:static">${lista.map((m) => `<div class="levd-p-item ${m.medida == null ? "lev-falta-borda" : ""}" data-levdf="digita" data-id="${m.id}">${esc(levDetRotulo(m))}: <b>${m.medida == null ? "? tocar para digitar" : levDetValor(m)}</b></div>`).join("") || (levDF.img ? '<div class="mini">Arraste de um ponto a outro da foto e digite a medida. Para calcular as outras: digite uma medida conhecida e toque em "Usar como referência".</div>' : "")}</div>`;
   const arq = document.getElementById("levdf-arq"); if (arq) arq.addEventListener("change", (e) => levDetNovaFoto(e.target.files[0]));
   const cv = document.getElementById("levf-cv"); if (!cv) return;
   cv.addEventListener("pointerdown", levDetDown); cv.addEventListener("pointermove", levDetMove); cv.addEventListener("pointerup", levDetUp); cv.addEventListener("pointercancel", levDetUp);
@@ -123,7 +136,9 @@ function levDetUp(e) {
     if (Math.hypot((m.x2 - m.x1) * r.width, (m.y2 - m.y1) * r.height) < 14) {      // só um toque: não cria nada
       levDF.p.medidas_foto = JSON.parse(g.antes); if (!levDF.p.medidas_foto.length) delete levDF.p.medidas_foto; levDF.sel = ""; levDetMontar(); return;
     }
-    levDetArredondar(m); levDetMudar(null, g.antes); levDetCampo(g.id); levDF.focoNovo = true; return;
+    levDetArredondar(m);
+    if (levDetEscala()) { m.estimada = true; levDetMudar(null, g.antes); avisar("Medida calculada pela referência (≈). Toque nela para digitar o valor da trena."); return; }      // com referência, a medida já nasce calculada
+    levDetMudar(null, g.antes); levDetCampo(g.id); levDF.focoNovo = true; return;
   }
   if (g.mexeu) { levDetArredondar(m); levDetMudar(null, g.antes); return; }
   levDetMontar(); levDetCampo(g.id); levDF.focoNovo = true;
@@ -149,7 +164,7 @@ function levDetCampo(id) {
   const aplicar = (mudaMedida, cm) => {
     const n = nome.value.trim().slice(0, 60), alvo = levDetMedida(id); levDetCampoFechar();
     if (!alvo || (n === (alvo.nome || "") && (!mudaMedida || cm === alvo.medida))) return;
-    levDetMudar(() => { alvo.nome = n; if (mudaMedida) alvo.medida = cm; });
+    levDetMudar(() => { alvo.nome = n; if (mudaMedida) { alvo.medida = cm; delete alvo.estimada; if (!cm) delete alvo.ref; } });
   };
   const f = levCotaCampo(box, { atual: m.medida, fechar: levDetCampoFechar, gravar: (cm) => aplicar(true, cm), semMudar: () => aplicar(false) });
   box.style.left = Math.max(8, Math.round((el.clientWidth - 272) / 2)) + "px"; box.style.top = "56px";      // metade de cima: o teclado cobre a de baixo
@@ -177,6 +192,21 @@ async function levDetGuardarFoto(a, p, arq) {
   p.novas = p.novas.filter((x) => x !== fid); levMarcarSujo();
   return fid;
 }
+// Botão "Foto com medidas" da grade do ambiente (17/12/2026): reaproveita o Detalhe (pino) com foto e medidas em cima dela. Abre câmera/galeria, guarda a foto no Detalhe e abre a tela de medidas.
+function levFotoMedidasNova(a) {
+  if (!a) return;
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.style.display = "none"; document.body.appendChild(inp);
+  inp.addEventListener("cancel", () => inp.remove());
+  inp.addEventListener("change", async () => {
+    const arq = (inp.files || [])[0]; inp.remove(); if (!arq) return;
+    const g = (a.fechado !== false && a.cantos.length >= 3 && typeof levGeo === "function" ? levGeo(a).pontos : a.cantos), pts = g && g.length ? g : [[0, 0]];
+    const p = { id: "n" + levId(), numero: levNumeroPino(a), titulo: "Foto com medidas", obs: "", x: Math.round(pts.reduce((t, q) => t + q[0], 0) / pts.length), y: Math.round(pts.reduce((t, q) => t + q[1], 0) / pts.length), parede: null, altura: null, fotos: [], novas: [] };
+    a.pinos = a.pinos || []; a.pinos.push(p);
+    try { const fid = await levDetGuardarFoto(a, p, arq); levTocar(); await levDetFotoAbrir(a, p, fid, () => levTocar()); avisar("Marque dois pontos de uma medida conhecida, digite o valor e toque em Usar como referência."); }
+    catch (e) { a.pinos = a.pinos.filter((q) => q !== p); levTocar(); avisar("Não consegui guardar a foto."); }
+  });
+  inp.click();
+}
 function levDetFotoFechar() {
   levDetCampoFechar(); const el = document.getElementById("levf"); if (el) el.remove();
   const sair = levDF.sair; levDF.sair = null; if (sair) sair();
@@ -189,4 +219,9 @@ document.addEventListener("click", (e) => {
   else if (ac === "ant" || ac === "prox") { const n = p.fotos.length; levDF.fid = p.fotos[(p.fotos.indexOf(levDF.fid) + (ac === "prox" ? 1 : n - 1)) % n]; levDF.sel = ""; levDF.hist = []; levDetCarregar(); }
   else if (ac === "apaga") { const id = levDF.sel; if (!id) return; levDF.sel = ""; levDetMudar(() => { p.medidas_foto = p.medidas_foto.filter((m) => m.id !== id); if (!p.medidas_foto.length) delete p.medidas_foto; }); }
   else if (ac === "digita") levDetCampo(b.dataset.id);
+  else if (ac === "ref") {
+    const id = levDF.sel, m = levDetMedida(id); if (!m || !m.medida || m.estimada) return;
+    levDetMudar(() => { const tira = m.ref; levDetMedidasDe(p, levDF.fid).forEach((q) => delete q.ref); if (!tira) { m.ref = true; } });
+    if (m.ref) avisar("Referência marcada. As próximas medidas desta foto saem calculadas (≈).");
+  }
 }, true);

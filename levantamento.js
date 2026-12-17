@@ -37,6 +37,7 @@ function levNovoAmb(nome) {
   return { id: "a" + levId(), nome, modo: "desenho", foto: { cotas: [] }, cantos: [], paredes: [], geral_x: null, geral_y: null, pe_direito: null, vaos: [], pinos: [], escadas: [], zonas_pd: [], ficha: {}, estimadas: {},
     diagonais: { ativo: false, d1: null, d2: null }, pos: { x: 0, y: 0, giro: 0 } };
 }
+const levAlturaDaParede = (a, i) => ((a.paredes[i] || {}).altura) || a.pe_direito || LEV_PE_DIREITO;      // altura DESTA parede (17/12/2026): a própria, senão o pé-direito do ambiente
 function levNovaParede() { return { medida: null, obs: "", pontos: [], angulo: null, angular: null }; }
 function levNovoPav(nome, tipo) { return { id: "p" + levId(), nome, tipo: tipo === "externo" ? "externo" : "interno", pe_direito: LEV_PE_DIREITO, ambientes: [] }; }
 
@@ -241,15 +242,22 @@ function levSugFechamento(u, conhecida, por) {
 // Sugestão TRECHO A TRECHO (08/12/2026, Eduardo): com a medida inteira de um lado e os outros pedaços do lado oposto, o pedaço que falta sai por diferença, mesmo faltando paredes em outro canto.
 // Em cada eixo, cantos na mesma linha do croqui valem como a mesma posição; as paredes conhecidas ligam as posições; parede sem medida entre duas posições já ligadas é calculada. Medidas que se contradizem não sugerem nada
 // (`ruins` recebe a diferença, para o aviso).
+// Os dois caminhos que se contradizem (17/12/2026): da raiz do grupo até o canto `b` (já medido) e da raiz até `a` mais a parede `w` que fecha o ciclo; o começo em comum sai.
+function levSugCaminhos(pai, a, b, w, v) {
+  const cadeia = (n) => { const r = []; while (pai[n]) { r.unshift({ w: pai[n][1], v: pai[n][2] }); n = pai[n][0]; } return r; };
+  const A = cadeia(a).concat([{ w, v }]), B = cadeia(b);
+  while (A.length && B.length && A[0].w === B[0].w && A[0].v === B[0].v) { A.shift(); B.shift(); }
+  return { a: A, b: B };
+}
 function levSugTrechos(amb, u, conhecida, por, ruins) {
   const c = amb.cantos, n = c.length, nw = u.length;
   [0, 1].forEach((e) => {
     const vals = c.map((p) => p[e]), tol = Math.max(3, (Math.max(...vals) - Math.min(...vals)) * 0.015), no = []; let g = -1, ant = null;
     c.map((p, i) => i).sort((a, b) => c[a][e] - c[b][e]).forEach((i) => { if (ant == null || c[i][e] - ant > tol) g++; ant = c[i][e]; no[i] = g; });
     const eixo = (i) => Math.abs(u[i][e]) >= 0.99, lig = [];
-    for (let i = 0; i < nw; i++) { const m = conhecida(i); if (m && eixo(i)) { const j = (i + 1) % n, v = m * Math.sign(u[i][e]); (lig[no[i]] = lig[no[i]] || []).push([no[j], v]); (lig[no[j]] = lig[no[j]] || []).push([no[i], -v]); } }
-    const pos = [], grupo = [], ruim = new Set();
-    lig.forEach((_, ini) => { if (pos[ini] != null) return; pos[ini] = 0; grupo[ini] = ini; const fila = [ini]; while (fila.length) { const a = fila.pop(); lig[a].forEach(([b, v]) => { if (pos[b] == null) { pos[b] = pos[a] + v; grupo[b] = ini; fila.push(b); } else if (Math.abs(pos[b] - pos[a] - v) > 3) { ruim.add(ini); if (ruins) ruins[e] = Math.max(ruins[e] || 0, Math.abs(pos[b] - pos[a] - v)); } }); } });
+    for (let i = 0; i < nw; i++) { const m = conhecida(i); if (m && eixo(i)) { const j = (i + 1) % n, v = m * Math.sign(u[i][e]); (lig[no[i]] = lig[no[i]] || []).push([no[j], v, i]); (lig[no[j]] = lig[no[j]] || []).push([no[i], -v, i]); } }
+    const pos = [], grupo = [], ruim = new Set(), pai = [];
+    lig.forEach((_, ini) => { if (pos[ini] != null) return; pos[ini] = 0; grupo[ini] = ini; const fila = [ini]; while (fila.length) { const a = fila.pop(); lig[a].forEach(([b, v, w]) => { if (pos[b] == null) { pos[b] = pos[a] + v; grupo[b] = ini; pai[b] = [a, w, v]; fila.push(b); } else if (Math.abs(pos[b] - pos[a] - v) > 3) { ruim.add(ini); const dif = Math.abs(pos[b] - pos[a] - v); if (ruins && !(ruins[e] && ruins[e].diff >= dif)) ruins[e] = Object.assign({ diff: dif }, levSugCaminhos(pai, a, b, w, v)); } }); } });
     for (let i = 0; i < nw; i++) {
       const a = no[i], b = no[(i + 1) % n];
       if (conhecida(i) || !eixo(i) || a === b || pos[a] == null || pos[b] == null || grupo[a] !== grupo[b] || ruim.has(grupo[a])) continue;
@@ -296,12 +304,19 @@ function levSugAceitar(ids) {
   avisar(`${n} medida(s) aceita(s): calculadas pelas outras medidas.`);
 }
 // medidas digitadas que não fecham entre si (por eixo), mesmo com paredes ainda sem medida
-function levSugContradicoes(amb) {
+function levSugContradicoes(amb) { return levSugContradicoesDet(amb).map((x) => x.texto); }
+function levSugTexto(det, e) {                                           // "Horizontais: W2 1208 de um lado; W16 971 + W5 225 = 1196 do outro, diferença 12,5 cm (lado de W2 maior)."
+  const soma = (p) => p.reduce((t, x) => t + x.v, 0), sinal = soma(det.b) < 0 || (soma(det.b) === 0 && soma(det.a) < 0) ? -1 : 1;
+  const lado = (p) => { const tot = soma(p) * sinal, tx = p.map((x, k) => `${k ? (Math.sign(x.v) * sinal > 0 ? " + " : " − ") : (Math.sign(x.v) * sinal < 0 ? "−" : "")}${LEV_PAR}${x.w + 1} ${levFmt(Math.abs(x.v))}`).join(""); return { tx: p.length > 1 ? `${tx} = ${levFmt(Math.round(tot * 10) / 10)}` : tx, tot }; };
+  const A = lado(det.a), B = lado(det.b), maior = A.tot >= B.tot ? det.a : det.b;
+  return `${+e ? "Verticais" : "Horizontais"}: ${A.tx} de um lado; ${B.tx} do outro, diferença ${levFmt(Math.round(det.diff * 10) / 10)} cm (lado de ${LEV_PAR}${maior[0].w + 1} maior). Confira estas medidas antes de aceitar sugestões.`;
+}
+function levSugContradicoesDet(amb) {                                    // [{ texto, paredes: [índices], eixo }]
   const n = (amb.cantos || []).length, ruins = {};
   if (amb.modo === "foto" || n < 3 || (amb.paredes || []).some((p) => p.angulo || p.angular) || !(amb.paredes || []).some((p) => !p.medida)) return [];
   const u = []; for (let i = 0; i < (amb.fechado === false ? n - 1 : n); i++) { const a = amb.cantos[i], b = amb.cantos[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; u.push([(b[0] - a[0]) / L, (b[1] - a[1]) / L, L]); }
   levSugTrechos(amb, u, (i) => (amb.paredes[i] || {}).medida || null, () => {}, ruins);
-  return Object.keys(ruins).map((e) => `As medidas das paredes ${+e ? "verticais" : "horizontais"} não fecham entre si: sobram ${levFmt(Math.round(ruins[e] * 10) / 10)} cm. Confira antes de aceitar sugestões.`);
+  return Object.keys(ruins).map((e) => ({ texto: levSugTexto(ruins[e], e), eixo: +e, paredes: [...new Set(ruins[e].a.concat(ruins[e].b).map((x) => x.w))].sort((p, q) => p - q) }));
 }
 function levSugAvisos(amb) {
   const sg = levSugestoes(amb);
@@ -613,6 +628,7 @@ function levTelaAmbiente(el) {
         <button class="btn o peq" data-lev="pinos">Detalhes${(a.pinos || []).length ? " (" + a.pinos.length + ")" : ""}</button>
         <button class="btn o peq" data-lev="cortes">Detalhes em corte${(a.cortes || []).length ? " (" + a.cortes.length + ")" : ""}</button>
         <button class="btn peq" data-lev="detalhe-novo">Adicionar detalhe</button>
+        <button class="btn peq" data-lev="foto-medidas">Foto com medidas</button>
         ${f.pav.tipo === "externo" ? `<button class="btn o peq" data-lev="piscinas">Piscina${(a.piscinas || []).length ? " (" + a.piscinas.length + ")" : ""}</button>` : ""}
       </div>
       ${levAvisos(a).map((t) => `<div class="card pendente"><div class="p" style="margin:0">${esc(t)}</div></div>`).join("")}

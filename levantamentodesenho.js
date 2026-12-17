@@ -385,7 +385,50 @@ function levDesPintar(semPrevia) {
   if (ed.zonaPts.length) { ctx.strokeStyle = "#8a6d3b"; ctx.lineWidth = 2; ctx.beginPath(); ed.zonaPts.forEach(([x, y], k) => { const [sx, sy] = levDesTela(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke(); ed.zonaPts.forEach(([x, y]) => { const [sx, sy] = levDesTela(x, y); ctx.fillStyle = "#8a6d3b"; ctx.fillRect(sx - 4, sy - 4, 8, 8); }); }
   // avisos
   const av = levAvisos(a).concat(a.escadas.flatMap((e) => levEscadaCalc(e).avisos));
-  if (av.length) { ctx.fillStyle = "rgba(179,38,30,.92)"; ctx.fillRect(10, r.height - 34, Math.min(r.width - 20, 640), 26); ctx.fillStyle = "#fff"; ctx.font = "12px Jost, sans-serif"; ctx.textAlign = "left"; ctx.fillText(av[0].slice(0, 90), 18, r.height - 16); }
+  levDesPintarAlerta(ctx, a);
+  ed.avisoBox = null;
+  if (av.length && ed.avisoOculto !== av[0]) {                          // faixa de aviso: texto inteiro (quebra em linhas), botão X para fechar e toque para ver as paredes envolvidas
+    ctx.font = "12px Jost, sans-serif"; ctx.textAlign = "left";
+    const larg = Math.min(r.width - 20, 640), max = larg - 52, linhas = []; let atual = "";
+    av[0].split(" ").forEach((pl) => { const t = atual ? atual + " " + pl : pl; if (ctx.measureText(t).width > max && atual) { linhas.push(atual); atual = pl; } else atual = t; });
+    if (atual) linhas.push(atual);
+    const mostradas = linhas.slice(0, 5), extra = linhas.length > 5 || av.length > 1, alt = mostradas.length * 16 + 12 + (extra ? 16 : 0), y0 = r.height - alt - 8;
+    ctx.fillStyle = "rgba(179,38,30,.94)"; ctx.fillRect(10, y0, larg, alt); ctx.fillStyle = "#fff";
+    mostradas.forEach((t, k) => ctx.fillText(t, 18, y0 + 17 + k * 16));
+    if (extra) { ctx.font = "italic 11px Jost, sans-serif"; ctx.fillText(linhas.length > 5 ? "… toque para ler tudo" : `+ ${av.length - 1} aviso(s): toque para ver`, 18, y0 + alt - 8); }
+    ctx.font = "700 18px Jost, sans-serif"; ctx.textAlign = "center"; ctx.fillText("×", 10 + larg - 20, y0 + 22);
+    ed.avisoBox = { x: 10, y: y0, w: larg, h: alt, fechar: [10 + larg - 44, y0, 44, 40], texto: av[0] };
+  }
+}
+// Aviso de medidas que não fecham: tocar na faixa mostra as paredes envolvidas em vermelho na planta e diz o que fazer (remedir ou marcar parede torta).
+function levDesToqueAviso(px, py) {
+  const b = ed.avisoBox; if (!b || px < b.x || px > b.x + b.w || py < b.y || py > b.y + b.h) return false;
+  const [fx, fy, fw, fh] = b.fechar;
+  if (px >= fx && px <= fx + fw && py >= fy && py <= fy + fh) { ed.avisoOculto = b.texto; ed.alerta = null; levDesPintar(); return true; }
+  levDesAvisoAbrir(b.texto); return true;
+}
+function levDesAvisoAbrir(texto) {
+  const a = ed.amb, det = levSugContradicoesDet(a).find((x) => x.texto === texto);
+  if (!det) { abrirFolha("Aviso", `<div class="mini">${esc(texto)}</div>`, "Entendi", () => {}); return; }
+  ed.alerta = { texto, paredes: det.paredes }; levDesPintar();
+  const lista = det.paredes.map((i) => `<button type="button" class="btn o peq" data-av-medir="${i}">Remedir ${LEV_PAR}${i + 1}</button>`).join(" ");
+  abrirFolha("Medidas que não fecham", `<div class="mini" style="color:#B3261E">${esc(texto)}</div>
+    <div class="mini">As paredes envolvidas estão em vermelho na planta. Uma delas está com a medida errada, ou há uma parede levemente torta (fora de esquadro). O que fazer:</div>
+    <div class="levd-cota-l" style="flex-wrap:wrap;margin:8px 0">${lista}</div>
+    <div class="mini">Se a trena confirma as medidas, a causa mais provável é uma parede torta:</div>
+    <div class="levd-cota-l" style="margin-top:6px"><button type="button" class="btn peq" data-av-torta="1">Marcar parede torta (fora de esquadro)</button></div>`, "Fechar", () => {});
+  const f = document.getElementById("folha"); if (!f) return;
+  f.addEventListener("click", (ev) => {
+    const m = ev.target.closest("[data-av-medir]"), t = ev.target.closest("[data-av-torta]");
+    if (m) { fecharFolha(); levDesCota(+m.dataset.avMedir); } else if (t) { fecharFolha(); levAngulosAbrir(); }
+  });
+}
+function levDesPintarAlerta(ctx, a) {                                  // paredes do conflito em cor de alerta (some quando o conflito some)
+  const al = ed.alerta; if (!al) return;
+  if (!levSugContradicoesDet(a).some((x) => x.texto === al.texto)) { ed.alerta = null; return; }
+  ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = "rgba(179,38,30,.75)"; ctx.lineWidth = Math.max(3, levEsp(a) * ed.esc) + 8;
+  al.paredes.forEach((i) => { const s = levDesParedeSeg(i); if (!s) return; const [x0, y0] = levDesTela(...s[0]), [x1, y1] = levDesTela(...s[1]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); });
+  ctx.restore();
 }
 // Porta como na obra (04/12/2026): marco em C "abraçando" a ponta da parede nos dois lados do vão (batente dentro + guarnição nas duas faces) e a folha aberta a 90° com espessura,
 // em cinza claro. Mesma geometria de `desenho_da_porta` (levantamentoobra.py): q = distância a partir da face do batente para dentro da parede, t = para fora a partir da face interna.
@@ -723,6 +766,7 @@ function levDesToque(cx, cy) {
   const a = ed.amb, w = levDesMundo(cx, cy), r = document.getElementById("levd-cv").getBoundingClientRect(), px = cx - r.left, py = cy - r.top, pts = levDesPontosGeo(), raio = 20 / ed.esc;
   const rot = (ed.rotulos || []).find((l) => Math.abs(px - l.x) < Math.max(l.w / 2 + 4, 22) && Math.abs(py - l.y) < Math.max(14, l.i != null ? 22 : 0));
   if (levFolhaToqueVizinho(w, rot, px, py)) return;                     // vizinho: nome = um toque; área ou parede = dois toques; o 1º nunca cria nada
+  if (levDesToqueAviso(px, py)) return;                                 // faixa de aviso: fechar ou ver as paredes envolvidas
   if (ed.tool === "apagar") { levDesApagarEm(cx, cy); return; }
   { const pn = levDesPinoEm(w); if (pn) { levPinoEditar(a, pn.id); return; } }
   if (ed.tool === "proj") { levDesToqueProj(w, raio); return; }
