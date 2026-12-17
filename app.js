@@ -4,7 +4,7 @@
 "use strict";
 
 // Sobem sozinhas na publicação (tools/publicar_dudoo_web.py); o número é o mesmo do cache em service-worker.js.
-const VERSAO_WEB = '219';
+const VERSAO_WEB = '220';
 const VERSAO_WEB_DATA = '16/12/2026';
 const VERSAO_WEB_TEXTO = Math.floor(+VERSAO_WEB / 100) + '.' + String(+VERSAO_WEB % 100).padStart(2, '0');      // o contador (cache do app) mostrado como 1.55, 2.00...
 const CHAVE_CFG = "dudoo_web_cfg", CHAVE_FILA = "dudoo_web_fila", CHAVE_DADOS = "dudoo_web_dados", CHAVE_CRED = "dudoo_web_cred", CHAVE_PIN = "dudoo_web_pin", CHAVE_NOTAS_VISTAS = "dudoo_web_notas_vistas", CHAVE_PUSH_PREF = "dudoo_web_push_pref", CHAVE_CONFERIDA = "dudoo_web_conferida";
@@ -237,6 +237,21 @@ const pendentes = () => estado.fila.filter((i) => i.status === "pendente").lengt
 const numeroBr = (v) => parseFloat(String(v || "").replace(/\./g, "").replace(",", "."));
 
 // Popup de baixo (folha): fica fora do #app, então redesenhar a tela não apaga o que a pessoa digitou.
+// Versão do app (16/12/2026): aviso de versão nova com o levantamento aberto e "Atualizar app" (limpa só o cache do aplicativo; o trabalho, a fila e as plantas guardadas ficam).
+function mostrarAvisoAtualizacao() {
+  if (document.getElementById("aviso-versao")) return;
+  const d = document.createElement("div"); d.id = "aviso-versao";
+  d.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#1F1E1B;color:#fff;padding:12px 14px;border-radius:12px;font:14px/1.3 sans-serif;display:flex;gap:10px;align-items:center";
+  d.innerHTML = `<span style="flex:1">Há uma versão nova do app. Seu trabalho está salvo no aparelho.</span><button class="btn peq" data-atualizar-app="1">Atualizar agora</button>`;
+  document.body.appendChild(d);
+}
+async function atualizarApp() {
+  try { if (typeof levGravar === "function" && typeof lev !== "undefined" && lev.local) levGravar(); } catch (e) { /* segue */ }
+  try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) { /* sem service worker */ }
+  try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) { /* sem cache */ }
+  location.replace(location.pathname + "?v=" + Date.now());
+}
+document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-atualizar-app]")) { e.preventDefault(); atualizarApp(); } });
 function fecharFolha() { const f = document.getElementById("folha"); if (f) f.remove(); }
 function abrirFolha(titulo, camposHtml, rotulo, aoConfirmar) {
   fecharFolha();
@@ -845,7 +860,7 @@ function telaConfig() {
       ${cfg().chave && !estado.demo ? `<details class="reconectar"><summary class="p" style="margin:0;color:var(--texto2)">Reconectar / trocar aparelho</summary><div style="margin-top:8px">${blocoConexao()}</div></details>` : blocoConexao()}</div>
     ${blocoEnvios()}
     <h2 class="sec">Notificações</h2>${blocoNotificacoes()}
-    <h2 class="sec">Sobre</h2><div class="card"><div class="p" style="margin:0">Dudoo Web versão ${VERSAO_WEB_TEXTO} · ${VERSAO_WEB_DATA} · Adicione à Tela de Início para abrir como app.</div></div>`;
+    <h2 class="sec">Sobre</h2><div class="card"><div class="p" style="margin:0">Dudoo Web versão ${VERSAO_WEB_TEXTO} (v${VERSAO_WEB}) · ${VERSAO_WEB_DATA} · Adicione à Tela de Início para abrir como app. <button class="btn o peq" data-atualizar-app="1">Atualizar app</button></div></div>`;
 }
 
 function semConexao() { return !DudooPareamento.temCredencial(cfg()); }
@@ -1663,9 +1678,14 @@ function garantirRevisaoJs() {
   if ("serviceWorker" in navigator) {
     // Versão nova (27/11/2026): procura ao abrir e ao voltar pro app e recarrega sozinho; com uma janela aberta, espera a próxima vez.
     const tinhaControle = !!navigator.serviceWorker.controller;      // só recarrega em atualização, não na primeira instalação
-    navigator.serviceWorker.addEventListener("controllerchange", () => { if (tinhaControle && !document.querySelector("#folha, #lev, #levd, #levf")) location.reload(); });      // nunca no meio de um levantamento
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!tinhaControle) return;
+      if (!document.querySelector("#folha, #lev, #levd, #levf")) location.reload();       // nunca no meio de um levantamento
+      else mostrarAvisoAtualizacao();                                                       // 16/12/2026: dentro do levantamento o app nunca recarregava e ficava na versão velha; agora avisa e deixa o Eduardo decidir
+    });
     const procurar = () => navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
-    navigator.serviceWorker.register("service-worker.js").then(procurar).catch(() => {});
+    navigator.serviceWorker.register("service-worker.js", { updateViaCache: "none" }).then(procurar).catch(() => {});
     document.addEventListener("visibilitychange", () => { if (!document.hidden) procurar(); });
+    setInterval(() => { if (!document.hidden && navigator.onLine) procurar(); }, 300000);       // app aberto por horas (obra): confere a versão nova de 5 em 5 minutos
   }
 })();

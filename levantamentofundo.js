@@ -244,7 +244,7 @@ function levLoteTexto() {
   const feitas = r.chegou, base = `Baixando plantas ${feitas}/${r.total}`;
   if (lev.loteEstado && lev.loteEstado.rodando) {                         // sempre diz o que está acontecendo: nunca fica só em "0/21"
     const sem = feitas === 0 && Date.now() - lev.loteEstado.inicio > 120000;
-    return `${base} · ${levLoteTempo()}. ` + (sem ? "O Dudoo do computador não respondeu: confira se está aberto e com internet (sigo tentando). " : "Pedido enviado; o computador manda as plantas aos poucos (cerca de 1 minuto por lote). ")
+    return `${base} · ${levLoteTempo()}. ` + (sem ? "O Dudoo do computador não respondeu: confira se está aberto e com internet. Se ele estava aberto desde antes de hoje à noite, FECHE e ABRA o Dudoo no computador (ele precisa carregar a versão nova). Sigo tentando. " : "Pedido enviado; o computador manda as plantas aos poucos (cerca de 1 minuto por lote). ")
       + (lev.tela_ligada ? "" : "ATENÇÃO: a tela não está presa ligada, toque nela de vez em quando. ") + LEV_LOTE_AVISO;
   }
   if (r.pedido.length) return base + ": parado. Toque em Baixar de novo para continuar (pede só as que faltam).";

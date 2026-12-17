@@ -515,7 +515,7 @@ function levTopo(titulo, voltar, extra) {
 }
 function levIndicadores() {
   const pend = levPendentesEnvio();
-  return `<button class="lev-ind ${navigator.onLine ? "" : "lev-off"}${pend ? " lev-pend" : ""}" id="lev-rede" data-lev="enviar-agora" title="Enviar agora ao Dudoo">${levRedeTexto()}</button>` + `<button class="lev-ind" data-lev="cron-pausa" title="Pausar ou retomar o cronômetro"><span id="lev-cron-ind">${lev.cron.pausado ? "⏸" : "⏱"} ${levFmtHora(levCronSeg())}</span></button>${lev.tela_ligada ? '<span class="lev-ind" title="A tela não apaga enquanto o levantamento está aberto">☀ tela ligada</span>' : ""}`;
+  return `<button class="lev-ind ${navigator.onLine ? "" : "lev-off"}${pend ? " lev-pend" : ""}" id="lev-rede" data-lev="enviar-agora" title="Enviar agora ao Dudoo">${levRedeTexto()}</button>` + `<button class="lev-ind" data-lev="cron-menu" title="Tempo no levantamento: pausar, retomar ou ajustar"><span id="lev-cron-ind">${lev.cron.pausado ? "⏸" : "⏱"} ${levFmtHora(levCronSeg())}</span></button>${lev.tela_ligada ? '<span class="lev-ind" title="A tela não apaga enquanto o levantamento está aberto">☀ tela ligada</span>' : ""}`;
 }
 const levCor = (n) => (n ? "lev-falta" : "lev-ok");
 
@@ -536,7 +536,7 @@ function levDesenhar() {
       || '<div class="vazio">Nenhum pavimento ainda. Comece criando o térreo.</div>'}
     <button class="btn" data-lev="pav-novo">+ Pavimento</button>
     <div class="mini" style="margin-top:12px">Espessura da parede (cm), para os desenhos e o DXF: <input class="campo lev-peq" id="lev-esp" readonly value="${levFmt(lev.doc.espessura_parede)}"></div>
-    <div class="mini lev-tempo">Tempo no levantamento: <b id="lev-tempo-txt">${levFmtHora(levCronSeg())}</b> <button class="btn o peq" data-lev="cron-pausa">${lev.cron.pausado ? "Retomar" : "Pausar"}</button> <button class="btn o peq" data-lev="cron-ajusta">Ajustar</button></div>
+    <div class="mini" style="margin-top:8px">Dudoo Web v${typeof VERSAO_WEB !== "undefined" ? VERSAO_WEB : "?"} · <button class="btn o peq" data-atualizar-app="1">Atualizar app</button></div>
     <button class="btn o" data-lev="offline">Baixar projeto para a obra${lev.local.offlineOk ? " ✓" : ""}</button><div class="mini" id="lev-lote">${typeof levLoteTexto === "function" ? esc(levLoteTexto()) : ""}</div><button class="btn o peq" id="lev-lote-parar" data-lev="lote-parar" ${lev.loteEstado && lev.loteEstado.rodando ? "" : "hidden"}>Parar</button>
     <button class="btn o" data-lev="enviar">Enviar ao Dudoo agora</button>${lev.local.sujo ? '<div class="mini">Há alterações ainda não enviadas ao computador.</div>' : ""}</div>`;
 }
@@ -970,7 +970,11 @@ function levEstrutura(acao, el) {
     case "arrumar": levArrumarEmFila(levPav.pav); break;
     case "editar": { const a = levAchar(lev.amb).amb; if (a.modo === "foto") levFotoAbrir(a); else levDesAbrir(a); break; }
     case "finalizar-amb": levDesAbrir(levAchar(lev.amb).amb); if (!levDesFinalizar()) levDesSair(false); break;      // o MESMO Finalizar do desenho (confirmações, outros da folha, envio)
-    case "cron-pausa": if (lev.cron.pausado) levCronRetomar(); else levCronPausar(); levCronMostrar(); if (lev.tela === "inicio") levDesenhar(); break;
+    case "cron-menu":                                                    // o tempo aparece uma vez só (pílula do topo); pausar e ajustar ficam aqui
+      abrirFolha("Tempo no levantamento", `<div class="mini">Tempo: <b id="lev-tempo-txt">${levFmtHora(levCronSeg())}</b>${lev.cron.pausado ? " (pausado)" : ""}</div>
+        <button class="btn o" data-lev="cron-pausa">${lev.cron.pausado ? "Retomar" : "Pausar"}</button><button class="btn o" data-lev="cron-ajusta">Ajustar o tempo</button>`, "Fechar", () => true);
+      break;
+    case "cron-pausa": if (lev.cron.pausado) levCronRetomar(); else levCronPausar(); levCronMostrar(); fecharFolha(); if (lev.tela === "inicio") levDesenhar(); break;
     case "cron-ajusta": {
       abrirFolha("Ajustar o tempo", `<label class="rot">Minutos gastos no levantamento (antes de enviar)</label><input class="campo" id="lev-min" inputmode="numeric" value="${Math.round(levCronSeg() / 60)}">`, "Salvar", () => {
         const m = levNum(($("#lev-min") || {}).value); if (m == null) { avisar("Digite os minutos."); return false; }
